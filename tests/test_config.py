@@ -1,0 +1,169 @@
+"""Configuration validation and connection arguments."""
+
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+from trino.auth import BasicAuthentication
+from trino.dbapi import connect
+
+from just_another_mcp_trino.config import Settings
+
+
+@pytest.fixture(autouse=True)
+def clear_trino_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    import os
+
+    for key in os.environ:
+        if key.startswith("TRINO_"):
+            monkeypatch.delenv(key)
+
+
+def settings(**overrides: object) -> Settings:
+    return Settings(**{"host": "trino.example.com", "user": "analyst", **overrides})
+
+
+def test_environment_settings_and_safe_connection_defaults(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("TRINO_HOST", "trino.internal")
+    monkeypatch.setenv("TRINO_USER", "alice")
+    monkeypatch.setenv("TRINO_PASSWORD", "secret-password")
+    monkeypatch.setenv("TRINO_CATALOG", "hive")
+    monkeypatch.setenv("TRINO_SCHEMA", "analytics")
+    monkeypatch.setenv("TRINO_QUERY_TIMEOUT_SECONDS", "120")
+
+    config = Settings()
+    kwargs = config.connection_kwargs()
+
+    assert kwargs["host"] == "trino.internal"
+    assert kwargs["user"] == "alice"
+    assert kwargs["catalog"] == "hive"
+    assert kwargs["schema"] == "analytics"
+    assert isinstance(kwargs["auth"], BasicAuthentication)
+    assert kwargs["port"] == 443
+    assert kwargs["http_scheme"] == "https"
+    assert kwargs["verify"] is True
+    assert kwargs["request_timeout"] == 30
+    assert kwargs["session_properties"] == {"query_max_run_time": "120s"}
+    assert kwargs["max_attempts"] == 1
+    assert kwargs["timezone"] == "UTC"
+    assert kwargs["source"] == "just-another-mcp-trino"
+
+
+def test_password_never_appears_in_repr_or_formatted_validation_errors() -> None:
+    secret = "unique-test-password"
+    config = settings(password=secret)
+    assert secret not in repr(config)
+    assert secret not in str(config)
+
+    with pytest.raises(ValidationError) as error:
+        settings(password=secret, http_scheme="http")
+
+    assert "requires HTTPS" in str(error.value)
+    assert secret not in str(error.value)
+    assert "input_value" not in str(error.value)
+
+
+def test_no_auth_is_supported_and_tls_is_verified() -> None:
+    kwargs = settings(http_scheme="http", port=8080).connection_kwargs()
+    assert kwargs["auth"] is None
+    assert kwargs["verify"] is True
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "https://trino.example.com",
+        "trino.example.com:8443",
+        "alice:password@trino.example.com",
+        "trino.example.com/path",
+        "trino.example.com?key=value",
+        "trino.example.com#fragment",
+        "trino.example.com\\path",
+        "trino.example.com\r\nInjected: value",
+        "",
+    ],
+)
+def test_rejects_urls_credentials_paths_and_control_characters(host: str) -> None:
+    with pytest.raises(ValidationError):
+        settings(host=host)
+
+
+@pytest.mark.parametrize("host", ["localhost", "127.0.0.1", "::1", "trino.internal"])
+def test_accepts_hostnames_and_ip_addresses(host: str) -> None:
+    assert settings(host=host).host == host
+
+
+def test_ipv6_is_bracketed_for_trino_driver() -> None:
+    kwargs = settings(host="::1").connection_kwargs()
+    assert kwargs["host"] == "[::1]"
+    connection = connect(**kwargs)
+    try:
+        assert connection._create_request().statement_url == "https://[::1]:443/v1/statement"
+    finally:
+        connection.close()
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("port", 0),
+        ("port", 65536),
+        ("request_timeout_seconds", 0),
+        ("request_timeout_seconds", float("nan")),
+        ("request_timeout_seconds", float("inf")),
+        ("request_timeout_seconds", 301),
+        ("query_timeout_seconds", 0),
+        ("query_timeout_seconds", 3601),
+        ("max_rows", 0),
+        ("max_rows", 10001),
+        ("max_result_bytes", 1023),
+        ("max_result_bytes", 1000001),
+        ("user", " "),
+        ("user", "alice\nInjected"),
+        ("catalog", "hive\tInjected"),
+        ("schema", "analytics\x00Injected"),
+        ("password", ""),
+    ],
+)
+def test_rejects_invalid_limits_and_empty_values(name: str, value: object) -> None:
+    with pytest.raises(ValidationError):
+        settings(**{name: value})
+
+
+def test_ca_bundle_is_validated_and_passed_to_driver(tmp_path: Path) -> None:
+    ca_bundle = tmp_path / "company-ca.pem"
+    ca_bundle.write_text("test CA bundle", encoding="utf-8")
+    assert settings(ca_bundle=ca_bundle).connection_kwargs()["verify"] == str(ca_bundle)
+
+    with pytest.raises(ValidationError, match="existing CA bundle file"):
+        settings(ca_bundle=tmp_path / "missing.pem")
+
+    with pytest.raises(ValidationError, match="existing CA bundle file"):
+        settings(ca_bundle=tmp_path)
+
+
+def test_dotenv_file_is_explicit_and_environment_wins(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dotenv = tmp_path / ".env"
+    dotenv.write_text(
+        "TRINO_HOST=dotenv.example.com\nTRINO_USER=dotenv-user\n"
+        "TRINO_SCHEMA=analytics\nUNRELATED_SETTING=ignored\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(ValidationError):
+        Settings()
+
+    monkeypatch.setenv("TRINO_USER", "environment-user")
+    config = Settings(_env_file=dotenv)
+    assert config.host == "dotenv.example.com"
+    assert config.user == "environment-user"
+    assert config.schema_ == "analytics"
+
+
+def test_schema_constructor_alias() -> None:
+    assert settings(schema="analytics").schema_ == "analytics"
+    assert settings(schema_="analytics").schema_ == "analytics"

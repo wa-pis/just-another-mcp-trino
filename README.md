@@ -1,0 +1,145 @@
+# just-another-mcp-trino
+
+A small Python MCP server for exploring Trino and running queries with bounded,
+structured results. Connect it to Codex, Claude Desktop, or another MCP client
+over stdio.
+
+## Run locally
+
+Requires Python 3.11+, [uv](https://docs.astral.sh/uv/), and access to a Trino
+coordinator.
+
+```sh
+uv sync
+cp .env.example .env
+```
+
+Edit `.env` with your coordinator hostname and username, then run:
+
+```sh
+uv run just-another-mcp-trino --env-file .env
+```
+
+This command starts an MCP stdio process; it waits for an MCP client rather than
+opening an interactive SQL prompt. Configuration is validated at startup and
+the connection is opened when a tool runs. Dotenv files are loaded only when
+passed explicitly; environment variables take precedence.
+
+The first version supports password authentication and connections without
+authentication. Password authentication requires HTTPS. TLS certificates are
+verified; use `TRINO_CA_BUNDLE` for a private certificate authority.
+
+## Connect an MCP client
+
+Replace the example paths with absolute paths on your machine.
+
+Codex (`~/.codex/config.toml`):
+
+```toml
+[mcp_servers.trino]
+command = "uv"
+args = ["--directory", "/absolute/path/just-another-mcp-trino", "run", "just-another-mcp-trino", "--env-file", "/absolute/path/just-another-mcp-trino/.env"]
+```
+
+Clients using `mcpServers`, including Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "trino": {
+      "command": "uv",
+      "args": [
+        "--directory",
+        "/absolute/path/just-another-mcp-trino",
+        "run",
+        "just-another-mcp-trino",
+        "--env-file",
+        "/absolute/path/just-another-mcp-trino/.env"
+      ]
+    }
+  }
+}
+```
+
+The client must be able to find `uv`; use its absolute executable path if needed.
+Only stdio is supported in this version.
+
+## Tools
+
+| Tool | Purpose |
+| --- | --- |
+| `list_catalogs()` | List available catalogs. |
+| `list_schemas(catalog)` | List schemas in a catalog. |
+| `list_tables(catalog, schema)` | List tables and views in a schema. |
+| `describe_table(catalog, schema, table)` | Inspect column names, types, and comments. |
+| `query(sql, max_rows=100)` | Run one supported query and return at most the requested number of rows. |
+| `explain(sql)` | Get a query plan without executing the query. |
+
+Results contain column definitions and row arrays, alongside `truncated`,
+`query_id`, and query statistics. Separate columns and rows preserve duplicate
+column names. Check `truncated` before treating a result as complete. Discovery
+and explain results have the same limits as query results.
+
+Decimals use strings to preserve precision; dates and timestamps use ISO 8601.
+Binary values use `{"base64": "..."}`. Maps with non-string keys use
+`{"entries": [[key, value], ...]}` so keys retain their types.
+
+Each call uses its own connection. Fetching stops at the row or response-size
+limit and unfinished queries are cancelled. Requests use no automatic retries,
+so an uncertain query submission is not silently repeated.
+
+## Configuration
+
+| Environment variable | Default | Description |
+| --- | --- | --- |
+| `TRINO_HOST` | Required | Bare hostname or IP address, without scheme, port, or path. |
+| `TRINO_USER` | Required | Trino username. |
+| `TRINO_PASSWORD` | Unset | Password for Basic authentication; omit for no authentication. |
+| `TRINO_HTTP_SCHEME` | `https` | `https` or `http`; passwords require HTTPS. |
+| `TRINO_PORT` | `443` | Coordinator port. Set explicitly when using HTTP. |
+| `TRINO_CATALOG` | Unset | Default catalog for unqualified SQL names. |
+| `TRINO_SCHEMA` | Unset | Default schema for unqualified SQL names. |
+| `TRINO_CA_BUNDLE` | Unset | Path to an existing CA bundle for TLS verification. |
+| `TRINO_REQUEST_TIMEOUT_SECONDS` | `30` | Timeout for each HTTP request. |
+| `TRINO_QUERY_TIMEOUT_SECONDS` | `60` | Trino `query_max_run_time`, including queueing and planning. |
+| `TRINO_MAX_ROWS` | `1000` | Maximum rows per tool result; `query` defaults to 100. |
+| `TRINO_MAX_RESULT_BYTES` | `100000` | UTF-8 byte budget for the structured result JSON. |
+
+The byte budget includes result metadata. MCP framing and a client's text
+representation of the result are outside that budget. A result whose metadata
+alone exceeds the budget returns an error.
+
+For a local Trino installation without authentication, omit `TRINO_PASSWORD`
+and set `TRINO_HTTP_SCHEME=http` and `TRINO_PORT=8080`.
+
+## Query scope
+
+The SQL guard parses the Trino dialect and permits a single `SELECT`, CTE,
+set operation, or `VALUES` query. Write statements, multiple statements,
+procedures, and connector passthrough query functions are rejected. There is
+no write mode in the first version.
+
+Use a Trino identity restricted to the catalogs and tables it needs, with
+SELECT-only permissions. SQL validation cannot sandbox connector behavior or
+side effects from custom functions; database access control remains the
+authority for what the identity may do.
+
+## Development and packaging
+
+```sh
+uv run pytest
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy src
+uv build
+```
+
+The project is packaged now so local installs and MCP startup are reproducible.
+From the checkout, an isolated local run is also possible:
+
+```sh
+uvx --from . just-another-mcp-trino --env-file /absolute/path/to/.env
+```
+
+PyPI publication is pending. A public release should follow a smoke test against
+a real Trino cluster; this initial version has not yet been verified against one.
