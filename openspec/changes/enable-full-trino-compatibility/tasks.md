@@ -7,8 +7,8 @@
 
 ## 2. Полнота представления результатов
 
-- [ ] 2.1 Завершить scalar codecs для всех числовых, временных, interval, textual, JSON, UUID/IPADDRESS и binary семейств; wire/live тестами проверить границы, NULL, пустые значения, Unicode, NaN/Infinity и все 12 цифр.
-- [ ] 2.2 Проверить рекурсивные ARRAY/ROW, quoted/duplicate/unnamed fields и opaque siblings; тестами подтвердить порядок, NULL и сохранение известных дочерних представлений при неизвестном типе.
+- [x] 2.1 Завершить scalar codecs для всех числовых, временных, interval, textual, JSON, UUID/IPADDRESS и binary семейств; wire/live тестами проверить границы, NULL, пустые значения, Unicode, NaN/Infinity и все 12 цифр.
+- [x] 2.2 Проверить рекурсивные ARRAY/ROW, quoted/duplicate/unnamed fields и opaque siblings; тестами подтвердить порядок, NULL и сохранение известных дочерних представлений при неизвестном типе.
 - [ ] 2.3 Реализовать MAP со всеми доступными скалярными и составными ключами, включая tagged raw при необратимом wire format; проверить отсутствие коллизий, уплощения ключей и потери временной/числовой точности.
 - [ ] 2.4 Проверить доступные opaque, spatial, sketch, NUMBER и VARIANT representations; для каждого зафиксировать decoder/raw/ограничение с фактическим probe, не считать отсутствие модуля успешным декодированием.
 - [ ] 2.5 Расширить модель результата nullable update_type/update_count, warnings и completion metadata; тестами проверить SELECT, DML с нулём/ненулевым affected count, DDL/CALL без строк и позднюю ошибку после первой страницы.

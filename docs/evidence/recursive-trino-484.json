@@ -1,0 +1,199 @@
+{
+  "task": "2.2",
+  "checked_at_utc": "2026-12-16T17:11:14.984437+00:00",
+  "environment": "owned disposable loopback-only Trino fixture; HTTPS with verified CA and Basic",
+  "trino_version": "484",
+  "driver_version": "0.341.0",
+  "package_version": "0.1.1",
+  "python_version": "3.13.14",
+  "transport": "actual MCP stdio, official driver, sequential direct and MCP SELECTs",
+  "limits": {
+    "max_rows": 10,
+    "max_result_bytes": 8192,
+    "query_timeout_seconds": 20
+  },
+  "scope": "ARRAY/ROW recursion; opaque value preservation, not semantic sketch decoding",
+  "reproduce": ".venv/bin/python scripts/trino_recursive_smoke.py",
+  "cases": [
+    {
+      "name": "quoted_duplicate_row_fields",
+      "sql": "SELECT CAST(ROW(TIMESTAMP '9999-12-31 23:59:59.999999999999', X'00FF', DATE '-2001-08-22', '2024-01-02 03:04:05.123456789012') AS ROW(\"dup\" TIMESTAMP(12), \"dup\" VARBINARY, \"a,b()\"\"q\" DATE, \"text\" VARCHAR)) AS value",
+      "status": "verified-live",
+      "checks": {
+        "direct_declared_type": true,
+        "mcp_success": true,
+        "mcp_declared_type": true,
+        "exact_recursive_value": true,
+        "one_row": true,
+        "not_truncated": true
+      },
+      "columns": [
+        {
+          "name": "value",
+          "type": "row(dup timestamp(12), dup varbinary, \"a,b()\"\"q\" date, text varchar)"
+        }
+      ],
+      "rows": [
+        [
+          [
+            "9999-12-31T23:59:59.999999999999",
+            {
+              "base64": "AP8="
+            },
+            "-2001-08-22",
+            "2024-01-02 03:04:05.123456789012"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "nullable_array_of_quoted_rows",
+      "sql": "SELECT ARRAY[CAST(ROW(TIMESTAMP '9999-12-31 23:59:59.999999999999', X'00FF', DATE '-2001-08-22', '2024-01-02 03:04:05.123456789012') AS ROW(\"dup\" TIMESTAMP(12), \"dup\" VARBINARY, \"a,b()\"\"q\" DATE, \"text\" VARCHAR)), CAST(NULL AS ROW(\"dup\" TIMESTAMP(12), \"dup\" VARBINARY, \"a,b()\"\"q\" DATE, \"text\" VARCHAR))] AS value",
+      "status": "verified-live",
+      "checks": {
+        "direct_declared_type": true,
+        "mcp_success": true,
+        "mcp_declared_type": true,
+        "exact_recursive_value": true,
+        "one_row": true,
+        "not_truncated": true
+      },
+      "columns": [
+        {
+          "name": "value",
+          "type": "array(row(dup timestamp(12), dup varbinary, \"a,b()\"\"q\" date, text varchar))"
+        }
+      ],
+      "rows": [
+        [
+          [
+            [
+              "9999-12-31T23:59:59.999999999999",
+              {
+                "base64": "AP8="
+              },
+              "-2001-08-22",
+              "2024-01-02 03:04:05.123456789012"
+            ],
+            null
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "anonymous_row_nested_arrays_order_empty_null",
+      "sql": "SELECT ROW(TIMESTAMP '2024-01-02 03:04:05.123456789012', ARRAY[ARRAY[X'00ff', X''], CAST(NULL AS ARRAY(VARBINARY)), CAST(ARRAY[] AS ARRAY(VARBINARY))], ARRAY[ROW(2, 'two'), CAST(NULL AS ROW(INTEGER, VARCHAR)), ROW(1, CAST(NULL AS VARCHAR))]) AS value",
+      "status": "verified-live",
+      "checks": {
+        "direct_declared_type": true,
+        "mcp_success": true,
+        "mcp_declared_type": true,
+        "exact_recursive_value": true,
+        "one_row": true,
+        "not_truncated": true
+      },
+      "columns": [
+        {
+          "name": "value",
+          "type": "row(timestamp(12), array(array(varbinary)), array(row(integer, varchar)))"
+        }
+      ],
+      "rows": [
+        [
+          [
+            "2024-01-02T03:04:05.123456789012",
+            [
+              [
+                {
+                  "base64": "AP8="
+                },
+                {
+                  "base64": ""
+                }
+              ],
+              null,
+              []
+            ],
+            [
+              [
+                2,
+                "two"
+              ],
+              null,
+              [
+                1,
+                null
+              ]
+            ]
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "empty_array_and_null_row",
+      "sql": "SELECT ROW(CAST(ARRAY[] AS ARRAY(VARBINARY)), CAST(NULL AS ROW(TIMESTAMP(12), VARBINARY))) AS value",
+      "status": "verified-live",
+      "checks": {
+        "direct_declared_type": true,
+        "mcp_success": true,
+        "mcp_declared_type": true,
+        "exact_recursive_value": true,
+        "one_row": true,
+        "not_truncated": true
+      },
+      "columns": [
+        {
+          "name": "value",
+          "type": "row(array(varbinary), row(timestamp(12), varbinary))"
+        }
+      ],
+      "rows": [
+        [
+          [
+            [],
+            null
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "opaque_qdigest_siblings_inside_array_row",
+      "sql": "SELECT ARRAY[ROW(qdigest_agg(x), X'00FF', TIMESTAMP '9999-12-31 23:59:59.999999999999')] AS value FROM (VALUES DOUBLE '1.0', DOUBLE '2.0') AS t(x)",
+      "opaque_representation": {
+        "type": "qdigest(double)",
+        "encoding": "raw coordinator base64 text",
+        "semantic_decoding": "not claimed"
+      },
+      "status": "verified-live",
+      "checks": {
+        "direct_declared_type": true,
+        "mcp_success": true,
+        "mcp_declared_type": true,
+        "exact_recursive_value": true,
+        "one_row": true,
+        "not_truncated": true,
+        "opaque_raw_is_nonempty_base64": true
+      },
+      "columns": [
+        {
+          "name": "value",
+          "type": "array(row(qdigest(double), varbinary, timestamp(12)))"
+        }
+      ],
+      "rows": [
+        [
+          [
+            [
+              "AHsUrkfheoQ/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAPA/AAAAAAAAAEADAAAAAAAAAAAAAPA/AAAAAAAA8L8AAAAAAAAA8D8AAAAAAAAAwPsAAAAAAAAAAAAAAAAAAPC/",
+              {
+                "base64": "AP8="
+              },
+              "9999-12-31T23:59:59.999999999999"
+            ]
+          ]
+        ]
+      ]
+    }
+  ],
+  "success": true
+}

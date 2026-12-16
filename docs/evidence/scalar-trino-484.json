@@ -1,0 +1,4484 @@
+{
+  "scope": "MCP stdio -> official driver -> disposable localhost HTTPS Basic",
+  "server_version": "484",
+  "image": "trinodb/trino:484",
+  "image_id": "sha256:0d22d9d4333a49dbb3194118d9a14e6726ed90f7eb76afdfe883df90a8b6ece1",
+  "tls_verification": true,
+  "python": "3.13.14",
+  "trino_driver": "0.341.0",
+  "mcp_sdk": "2.3.0",
+  "package": "0.1.1",
+  "stock_driver_reference": {
+    "scope": "stock official driver; raw mode; no PARAMETRIC_INTERVAL extension",
+    "sql": "SELECT INTERVAL '1.123456789012' SECOND AS \"second\", INTERVAL '-12 03:04:05.123456789012' DAY(2) TO SECOND(12) AS \"day_second\", INTERVAL '37:42' HOUR TO MINUTE AS \"hour_minute\"",
+    "expected_rows": [
+      [
+        "0 00:00:01.123",
+        "-12 03:04:05.123",
+        "1 13:42:00.000"
+      ]
+    ],
+    "expected_columns": [
+      {
+        "name": "second",
+        "type": "interval day to second"
+      },
+      {
+        "name": "day_second",
+        "type": "interval day to second"
+      },
+      {
+        "name": "hour_minute",
+        "type": "interval day to second"
+      }
+    ],
+    "actual_rows": [
+      [
+        "0 00:00:01.123",
+        "-12 03:04:05.123",
+        "1 13:42:00.000"
+      ]
+    ],
+    "actual_columns": [
+      {
+        "name": "second",
+        "type": "interval day to second"
+      },
+      {
+        "name": "day_second",
+        "type": "interval day to second"
+      },
+      {
+        "name": "hour_minute",
+        "type": "interval day to second"
+      }
+    ],
+    "status": "verified-live"
+  },
+  "mcp_profiles": [
+    {
+      "profile": "standard",
+      "settings": {
+        "TRINO_MAX_ROWS": "100",
+        "TRINO_MAX_RESULT_BYTES": "100000",
+        "TRINO_QUERY_TIMEOUT_SECONDS": "30",
+        "TRINO_REQUEST_TIMEOUT_SECONDS": "10"
+      },
+      "cases": [
+        {
+          "id": "integer_boolean",
+          "sql": "SELECT true AS \"true_value\", false AS \"false_value\", TINYINT '-128' AS \"tiny_min\", TINYINT '127' AS \"tiny_max\", SMALLINT '-32768' AS \"small_min\", SMALLINT '32767' AS \"small_max\", INTEGER '-2147483648' AS \"int_min\", INTEGER '2147483647' AS \"int_max\", BIGINT '-9223372036854775808' AS \"big_min\", BIGINT '9223372036854775807' AS \"big_max\", BIGINT '9007199254740993' AS \"beyond_js\"",
+          "expected_columns": [
+            {
+              "name": "true_value",
+              "type": "boolean"
+            },
+            {
+              "name": "false_value",
+              "type": "boolean"
+            },
+            {
+              "name": "tiny_min",
+              "type": "tinyint"
+            },
+            {
+              "name": "tiny_max",
+              "type": "tinyint"
+            },
+            {
+              "name": "small_min",
+              "type": "smallint"
+            },
+            {
+              "name": "small_max",
+              "type": "smallint"
+            },
+            {
+              "name": "int_min",
+              "type": "integer"
+            },
+            {
+              "name": "int_max",
+              "type": "integer"
+            },
+            {
+              "name": "big_min",
+              "type": "bigint"
+            },
+            {
+              "name": "big_max",
+              "type": "bigint"
+            },
+            {
+              "name": "beyond_js",
+              "type": "bigint"
+            }
+          ],
+          "expected_rows": [
+            [
+              true,
+              false,
+              -128,
+              127,
+              -32768,
+              32767,
+              -2147483648,
+              2147483647,
+              -9223372036854775808,
+              9223372036854775807,
+              9007199254740993
+            ]
+          ],
+          "seconds": 0.048632,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "true_value",
+                "type": "boolean"
+              },
+              {
+                "name": "false_value",
+                "type": "boolean"
+              },
+              {
+                "name": "tiny_min",
+                "type": "tinyint"
+              },
+              {
+                "name": "tiny_max",
+                "type": "tinyint"
+              },
+              {
+                "name": "small_min",
+                "type": "smallint"
+              },
+              {
+                "name": "small_max",
+                "type": "smallint"
+              },
+              {
+                "name": "int_min",
+                "type": "integer"
+              },
+              {
+                "name": "int_max",
+                "type": "integer"
+              },
+              {
+                "name": "big_min",
+                "type": "bigint"
+              },
+              {
+                "name": "big_max",
+                "type": "bigint"
+              },
+              {
+                "name": "beyond_js",
+                "type": "bigint"
+              }
+            ],
+            "rows": [
+              [
+                true,
+                false,
+                -128,
+                127,
+                -32768,
+                32767,
+                -2147483648,
+                2147483647,
+                -9223372036854775808,
+                9223372036854775807,
+                9007199254740993
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_171734_00127_rbiei",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 12,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 344,
+              "spilledBytes": 0
+            },
+            "duration_ms": 24.283
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "floating_point",
+          "sql": "SELECT REAL '1.5' AS \"real_exact\", DOUBLE '-1.5' AS \"double_exact\", REAL '0.0' AS \"real_pos_zero\", REAL '-0.0' AS \"real_neg_zero\", DOUBLE '0.0' AS \"double_pos_zero\", DOUBLE '-0.0' AS \"double_neg_zero\", CAST(nan() AS REAL) AS \"real_nan\", CAST(infinity() AS REAL) AS \"real_pos_inf\", CAST(-infinity() AS REAL) AS \"real_neg_inf\", nan() AS \"double_nan\", infinity() AS \"double_pos_inf\", -infinity() AS \"double_neg_inf\"",
+          "expected_columns": [
+            {
+              "name": "real_exact",
+              "type": "real"
+            },
+            {
+              "name": "double_exact",
+              "type": "double"
+            },
+            {
+              "name": "real_pos_zero",
+              "type": "real"
+            },
+            {
+              "name": "real_neg_zero",
+              "type": "real"
+            },
+            {
+              "name": "double_pos_zero",
+              "type": "double"
+            },
+            {
+              "name": "double_neg_zero",
+              "type": "double"
+            },
+            {
+              "name": "real_nan",
+              "type": "real"
+            },
+            {
+              "name": "real_pos_inf",
+              "type": "real"
+            },
+            {
+              "name": "real_neg_inf",
+              "type": "real"
+            },
+            {
+              "name": "double_nan",
+              "type": "double"
+            },
+            {
+              "name": "double_pos_inf",
+              "type": "double"
+            },
+            {
+              "name": "double_neg_inf",
+              "type": "double"
+            }
+          ],
+          "expected_rows": [
+            [
+              1.5,
+              -1.5,
+              0.0,
+              -0.0,
+              0.0,
+              -0.0,
+              "NaN",
+              "Infinity",
+              "-Infinity",
+              "NaN",
+              "Infinity",
+              "-Infinity"
+            ]
+          ],
+          "seconds": 0.020393,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "real_exact",
+                "type": "real"
+              },
+              {
+                "name": "double_exact",
+                "type": "double"
+              },
+              {
+                "name": "real_pos_zero",
+                "type": "real"
+              },
+              {
+                "name": "real_neg_zero",
+                "type": "real"
+              },
+              {
+                "name": "double_pos_zero",
+                "type": "double"
+              },
+              {
+                "name": "double_neg_zero",
+                "type": "double"
+              },
+              {
+                "name": "real_nan",
+                "type": "real"
+              },
+              {
+                "name": "real_pos_inf",
+                "type": "real"
+              },
+              {
+                "name": "real_neg_inf",
+                "type": "real"
+              },
+              {
+                "name": "double_nan",
+                "type": "double"
+              },
+              {
+                "name": "double_pos_inf",
+                "type": "double"
+              },
+              {
+                "name": "double_neg_inf",
+                "type": "double"
+              }
+            ],
+            "rows": [
+              [
+                1.5,
+                -1.5,
+                0.0,
+                -0.0,
+                0.0,
+                -0.0,
+                "NaN",
+                "Infinity",
+                "-Infinity",
+                "NaN",
+                "Infinity",
+                "-Infinity"
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_171734_00128_rbiei",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 2,
+              "elapsedTimeMillis": 12,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 504,
+              "spilledBytes": 0
+            },
+            "duration_ms": 18.201
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "decimal",
+          "sql": "SELECT DECIMAL '9' AS \"decimal_p1\", DECIMAL '999999999999999999' AS \"decimal_p18\", DECIMAL '-9999999999999999999' AS \"decimal_p19\", DECIMAL '99999999999999999999999999999999999999' AS \"decimal_p38\", CAST('0.12345678901234567890123456789012345678' AS DECIMAL(38,38)) AS \"decimal_scale38\", DECIMAL '999999999999999999999999999999.99999999' AS \"decimal_max\", DECIMAL '-999999999999999999999999999999.99999999' AS \"decimal_min\", CAST(1 AS DECIMAL(10,4)) AS \"decimal_scale\", CAST(0 AS DECIMAL(38,8)) AS \"decimal_zero\"",
+          "expected_columns": [
+            {
+              "name": "decimal_p1",
+              "type": "decimal(1, 0)"
+            },
+            {
+              "name": "decimal_p18",
+              "type": "decimal(18, 0)"
+            },
+            {
+              "name": "decimal_p19",
+              "type": "decimal(19, 0)"
+            },
+            {
+              "name": "decimal_p38",
+              "type": "decimal(38, 0)"
+            },
+            {
+              "name": "decimal_scale38",
+              "type": "decimal(38, 38)"
+            },
+            {
+              "name": "decimal_max",
+              "type": "decimal(38, 8)"
+            },
+            {
+              "name": "decimal_min",
+              "type": "decimal(38, 8)"
+            },
+            {
+              "name": "decimal_scale",
+              "type": "decimal(10, 4)"
+            },
+            {
+              "name": "decimal_zero",
+              "type": "decimal(38, 8)"
+            }
+          ],
+          "expected_rows": [
+            [
+              "9",
+              "999999999999999999",
+              "-9999999999999999999",
+              "99999999999999999999999999999999999999",
+              "0.12345678901234567890123456789012345678",
+              "999999999999999999999999999999.99999999",
+              "-999999999999999999999999999999.99999999",
+              "1.0000",
+              "0.00000000"
+            ]
+          ],
+          "seconds": 0.019209,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "decimal_p1",
+                "type": "decimal(1, 0)"
+              },
+              {
+                "name": "decimal_p18",
+                "type": "decimal(18, 0)"
+              },
+              {
+                "name": "decimal_p19",
+                "type": "decimal(19, 0)"
+              },
+              {
+                "name": "decimal_p38",
+                "type": "decimal(38, 0)"
+              },
+              {
+                "name": "decimal_scale38",
+                "type": "decimal(38, 38)"
+              },
+              {
+                "name": "decimal_max",
+                "type": "decimal(38, 8)"
+              },
+              {
+                "name": "decimal_min",
+                "type": "decimal(38, 8)"
+              },
+              {
+                "name": "decimal_scale",
+                "type": "decimal(10, 4)"
+              },
+              {
+                "name": "decimal_zero",
+                "type": "decimal(38, 8)"
+              }
+            ],
+            "rows": [
+              [
+                "9",
+                "999999999999999999",
+                "-9999999999999999999",
+                "99999999999999999999999999999999999999",
+                "0.12345678901234567890123456789012345678",
+                "999999999999999999999999999999.99999999",
+                "-999999999999999999999999999999.99999999",
+                "1.0000",
+                "0.00000000"
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_171734_00129_rbiei",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 10,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 384,
+              "spilledBytes": 0
+            },
+            "duration_ms": 17.247
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "text_binary",
+          "sql": "SELECT CAST('Привет 😀 雪' AS VARCHAR) AS \"unicode_text\", CAST('' AS VARCHAR) AS \"empty_text\", CAST('a' AS CHAR(4)) AS \"padded_char\", CAST('Я' AS CHAR(2)) AS \"unicode_char\", CAST('-2001-08-22' AS VARCHAR) AS \"date_like\", CAST('2024-01-02 03:04:05.123456789012' AS VARCHAR) AS \"timestamp_like\", CAST('AP8=' AS VARCHAR) AS \"binary_like\", X'' AS \"empty_binary\", X'00017F80FF' AS \"bytes_binary\"",
+          "expected_columns": [
+            {
+              "name": "unicode_text",
+              "type": "varchar"
+            },
+            {
+              "name": "empty_text",
+              "type": "varchar"
+            },
+            {
+              "name": "padded_char",
+              "type": "char(4)"
+            },
+            {
+              "name": "unicode_char",
+              "type": "char(2)"
+            },
+            {
+              "name": "date_like",
+              "type": "varchar"
+            },
+            {
+              "name": "timestamp_like",
+              "type": "varchar"
+            },
+            {
+              "name": "binary_like",
+              "type": "varchar"
+            },
+            {
+              "name": "empty_binary",
+              "type": "varbinary"
+            },
+            {
+              "name": "bytes_binary",
+              "type": "varbinary"
+            }
+          ],
+          "expected_rows": [
+            [
+              "Привет 😀 雪",
+              "",
+              "a   ",
+              "Я ",
+              "-2001-08-22",
+              "2024-01-02 03:04:05.123456789012",
+              "AP8=",
+              {
+                "base64": ""
+              },
+              {
+                "base64": "AAF/gP8="
+              }
+            ]
+          ],
+          "seconds": 0.024968,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "unicode_text",
+                "type": "varchar"
+              },
+              {
+                "name": "empty_text",
+                "type": "varchar"
+              },
+              {
+                "name": "padded_char",
+                "type": "char(4)"
+              },
+              {
+                "name": "unicode_char",
+                "type": "char(2)"
+              },
+              {
+                "name": "date_like",
+                "type": "varchar"
+              },
+              {
+                "name": "timestamp_like",
+                "type": "varchar"
+              },
+              {
+                "name": "binary_like",
+                "type": "varchar"
+              },
+              {
+                "name": "empty_binary",
+                "type": "varbinary"
+              },
+              {
+                "name": "bytes_binary",
+                "type": "varbinary"
+              }
+            ],
+            "rows": [
+              [
+                "Привет 😀 雪",
+                "",
+                "a   ",
+                "Я ",
+                "-2001-08-22",
+                "2024-01-02 03:04:05.123456789012",
+                "AP8=",
+                {
+                  "base64": ""
+                },
+                {
+                  "base64": "AAF/gP8="
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_171734_00130_rbiei",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 15,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 680,
+              "spilledBytes": 0
+            },
+            "duration_ms": 22.859
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "json_identifiers",
+          "sql": "SELECT JSON '{\"s\":\"-2001-08-22\",\"n\":9007199254740993}' AS \"json_object\", JSON '\"AP8=\"' AS \"json_string\", JSON 'null' AS \"json_null\", UUID '123e4567-e89b-12d3-a456-426614174000' AS \"uuid_value\", IPADDRESS '192.0.2.1' AS \"ipv4\", IPADDRESS '2001:db8::1' AS \"ipv6\"",
+          "expected_columns": [
+            {
+              "name": "json_object",
+              "type": "json"
+            },
+            {
+              "name": "json_string",
+              "type": "json"
+            },
+            {
+              "name": "json_null",
+              "type": "json"
+            },
+            {
+              "name": "uuid_value",
+              "type": "uuid"
+            },
+            {
+              "name": "ipv4",
+              "type": "ipaddress"
+            },
+            {
+              "name": "ipv6",
+              "type": "ipaddress"
+            }
+          ],
+          "expected_rows": [
+            [
+              "{\"s\":\"-2001-08-22\",\"n\":9007199254740993}",
+              "\"AP8=\"",
+              "null",
+              "123e4567-e89b-12d3-a456-426614174000",
+              "192.0.2.1",
+              "2001:db8::1"
+            ]
+          ],
+          "seconds": 0.021734,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "json_object",
+                "type": "json"
+              },
+              {
+                "name": "json_string",
+                "type": "json"
+              },
+              {
+                "name": "json_null",
+                "type": "json"
+              },
+              {
+                "name": "uuid_value",
+                "type": "uuid"
+              },
+              {
+                "name": "ipv4",
+                "type": "ipaddress"
+              },
+              {
+                "name": "ipv6",
+                "type": "ipaddress"
+              }
+            ],
+            "rows": [
+              [
+                "{\"s\":\"-2001-08-22\",\"n\":9007199254740993}",
+                "\"AP8=\"",
+                "null",
+                "123e4567-e89b-12d3-a456-426614174000",
+                "192.0.2.1",
+                "2001:db8::1"
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_171734_00131_rbiei",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 11,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 0,
+              "spilledBytes": 0
+            },
+            "duration_ms": 19.985
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "date",
+          "sql": "SELECT DATE '-2001-08-22' AS \"negative_date\", DATE '2024-02-29' AS \"positive_date\", DATE '0000-01-02' AS \"year_zero\", DATE '10000-01-02' AS \"above_python\"",
+          "expected_columns": [
+            {
+              "name": "negative_date",
+              "type": "date"
+            },
+            {
+              "name": "positive_date",
+              "type": "date"
+            },
+            {
+              "name": "year_zero",
+              "type": "date"
+            },
+            {
+              "name": "above_python",
+              "type": "date"
+            }
+          ],
+          "expected_rows": [
+            [
+              "-2001-08-22",
+              "2024-02-29",
+              "0000-01-02",
+              "+10000-01-02"
+            ]
+          ],
+          "seconds": 0.01758,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "negative_date",
+                "type": "date"
+              },
+              {
+                "name": "positive_date",
+                "type": "date"
+              },
+              {
+                "name": "year_zero",
+                "type": "date"
+              },
+              {
+                "name": "above_python",
+                "type": "date"
+              }
+            ],
+            "rows": [
+              [
+                "-2001-08-22",
+                "2024-02-29",
+                "0000-01-02",
+                "+10000-01-02"
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_171734_00132_rbiei",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 9,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 0,
+              "spilledBytes": 0
+            },
+            "duration_ms": 15.97
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "time",
+          "sql": "SELECT TIME '00:00:00' AS \"time_zero\", TIME '23:59:59.999999999999' AS \"time_precise\", TIME '03:04:05.123456789012+00:00' AS \"time_utc\", TIME '03:04:05.123456789012+05:30' AS \"time_offset\"",
+          "expected_columns": [
+            {
+              "name": "time_zero",
+              "type": "time(0)"
+            },
+            {
+              "name": "time_precise",
+              "type": "time(12)"
+            },
+            {
+              "name": "time_utc",
+              "type": "time(12) with time zone"
+            },
+            {
+              "name": "time_offset",
+              "type": "time(12) with time zone"
+            }
+          ],
+          "expected_rows": [
+            [
+              "00:00:00",
+              "23:59:59.999999999999",
+              "03:04:05.123456789012+00:00",
+              "03:04:05.123456789012+05:30"
+            ]
+          ],
+          "seconds": 0.018405,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "time_zero",
+                "type": "time(0)"
+              },
+              {
+                "name": "time_precise",
+                "type": "time(12)"
+              },
+              {
+                "name": "time_utc",
+                "type": "time(12) with time zone"
+              },
+              {
+                "name": "time_offset",
+                "type": "time(12) with time zone"
+              }
+            ],
+            "rows": [
+              [
+                "00:00:00",
+                "23:59:59.999999999999",
+                "03:04:05.123456789012+00:00",
+                "03:04:05.123456789012+05:30"
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_171734_00133_rbiei",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 10,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 184,
+              "spilledBytes": 0
+            },
+            "duration_ms": 16.82
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "timestamp",
+          "sql": "SELECT TIMESTAMP '2024-01-02 03:04:05.123456789012' AS \"timestamp_precise\", TIMESTAMP '9999-12-31 23:59:59.999999999999' AS \"timestamp_upper\", TIMESTAMP '-2001-08-22 03:04:05.123456789012' AS \"timestamp_negative\", TIMESTAMP '10000-01-02 03:04:05.123456789012' AS \"timestamp_above\", TIMESTAMP '0000-01-02 00:00:00' AS \"timestamp_zero\"",
+          "expected_columns": [
+            {
+              "name": "timestamp_precise",
+              "type": "timestamp(12)"
+            },
+            {
+              "name": "timestamp_upper",
+              "type": "timestamp(12)"
+            },
+            {
+              "name": "timestamp_negative",
+              "type": "timestamp(12)"
+            },
+            {
+              "name": "timestamp_above",
+              "type": "timestamp(12)"
+            },
+            {
+              "name": "timestamp_zero",
+              "type": "timestamp(0)"
+            }
+          ],
+          "expected_rows": [
+            [
+              "2024-01-02T03:04:05.123456789012",
+              "9999-12-31T23:59:59.999999999999",
+              "-2001-08-22T03:04:05.123456789012",
+              "+10000-01-02T03:04:05.123456789012",
+              "0000-01-02T00:00:00"
+            ]
+          ],
+          "seconds": 0.018712,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "timestamp_precise",
+                "type": "timestamp(12)"
+              },
+              {
+                "name": "timestamp_upper",
+                "type": "timestamp(12)"
+              },
+              {
+                "name": "timestamp_negative",
+                "type": "timestamp(12)"
+              },
+              {
+                "name": "timestamp_above",
+                "type": "timestamp(12)"
+              },
+              {
+                "name": "timestamp_zero",
+                "type": "timestamp(0)"
+              }
+            ],
+            "rows": [
+              [
+                "2024-01-02T03:04:05.123456789012",
+                "9999-12-31T23:59:59.999999999999",
+                "-2001-08-22T03:04:05.123456789012",
+                "+10000-01-02T03:04:05.123456789012",
+                "0000-01-02T00:00:00"
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_171734_00134_rbiei",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 10,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 224,
+              "spilledBytes": 0
+            },
+            "duration_ms": 17.041
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "timestamp_zones",
+          "sql": "SELECT TIMESTAMP '2024-01-02 03:04:05.123456789012 UTC' AS \"timestamp_utc\", TIMESTAMP '2024-01-02 03:04:05.123456789012 +05:30' AS \"timestamp_offset\", TIMESTAMP '2024-01-02 03:04:05.123456789012 Europe/Paris' AS \"timestamp_region\"",
+          "expected_columns": [
+            {
+              "name": "timestamp_utc",
+              "type": "timestamp(12) with time zone"
+            },
+            {
+              "name": "timestamp_offset",
+              "type": "timestamp(12) with time zone"
+            },
+            {
+              "name": "timestamp_region",
+              "type": "timestamp(12) with time zone"
+            }
+          ],
+          "expected_rows": [
+            [
+              "2024-01-02T03:04:05.123456789012 UTC",
+              "2024-01-02T03:04:05.123456789012 +05:30",
+              "2024-01-02T03:04:05.123456789012 Europe/Paris"
+            ]
+          ],
+          "seconds": 0.019491,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "timestamp_utc",
+                "type": "timestamp(12) with time zone"
+              },
+              {
+                "name": "timestamp_offset",
+                "type": "timestamp(12) with time zone"
+              },
+              {
+                "name": "timestamp_region",
+                "type": "timestamp(12) with time zone"
+              }
+            ],
+            "rows": [
+              [
+                "2024-01-02T03:04:05.123456789012 UTC",
+                "2024-01-02T03:04:05.123456789012 +05:30",
+                "2024-01-02T03:04:05.123456789012 Europe/Paris"
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_171734_00135_rbiei",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 12,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 168,
+              "spilledBytes": 0
+            },
+            "duration_ms": 17.903
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "interval",
+          "sql": "SELECT INTERVAL '12' YEAR AS \"year\", INTERVAL '15' MONTH AS \"month\", INTERVAL '-123-4' YEAR TO MONTH AS \"year_month\", INTERVAL '12345' DAY AS \"day\", INTERVAL '123' HOUR AS \"hour\", INTERVAL '7' MINUTE AS \"minute\", INTERVAL '1.123456789012' SECOND AS \"second\", INTERVAL '12 03' DAY TO HOUR AS \"day_hour\", INTERVAL '12 03:04' DAY TO MINUTE AS \"day_minute\", INTERVAL '-12 03:04:05.123456789012' DAY(2) TO SECOND(12) AS \"day_second\", INTERVAL '37:42' HOUR TO MINUTE AS \"hour_minute\", INTERVAL '37:42:05.123456789012' HOUR(2) TO SECOND(12) AS \"hour_second\", INTERVAL '123:45.123456789012' MINUTE(3) TO SECOND(12) AS \"minute_second\", INTERVAL '-0.000000000001' SECOND AS \"negative_pico\"",
+          "expected_columns": [
+            {
+              "name": "year",
+              "type": "INTERVAL YEAR(2)"
+            },
+            {
+              "name": "month",
+              "type": "INTERVAL MONTH(2)"
+            },
+            {
+              "name": "year_month",
+              "type": "INTERVAL YEAR(3) TO MONTH"
+            },
+            {
+              "name": "day",
+              "type": "INTERVAL DAY(5)"
+            },
+            {
+              "name": "hour",
+              "type": "INTERVAL HOUR(3)"
+            },
+            {
+              "name": "minute",
+              "type": "INTERVAL MINUTE(1)"
+            },
+            {
+              "name": "second",
+              "type": "INTERVAL SECOND(1, 12)"
+            },
+            {
+              "name": "day_hour",
+              "type": "INTERVAL DAY(2) TO HOUR"
+            },
+            {
+              "name": "day_minute",
+              "type": "INTERVAL DAY(2) TO MINUTE"
+            },
+            {
+              "name": "day_second",
+              "type": "INTERVAL DAY(2) TO SECOND(12)"
+            },
+            {
+              "name": "hour_minute",
+              "type": "INTERVAL HOUR(2) TO MINUTE"
+            },
+            {
+              "name": "hour_second",
+              "type": "INTERVAL HOUR(2) TO SECOND(12)"
+            },
+            {
+              "name": "minute_second",
+              "type": "INTERVAL MINUTE(3) TO SECOND(12)"
+            },
+            {
+              "name": "negative_pico",
+              "type": "INTERVAL SECOND(1, 12)"
+            }
+          ],
+          "expected_rows": [
+            [
+              "12-0",
+              "1-3",
+              "-123-4",
+              "12345 00:00:00",
+              "5 03:00:00",
+              "0 00:07:00",
+              "0 00:00:01.123456789012",
+              "12 03:00:00",
+              "12 03:04:00",
+              "-12 03:04:05.123456789012",
+              "1 13:42:00",
+              "1 13:42:05.123456789012",
+              "0 02:03:45.123456789012",
+              "-0 00:00:00.000000000001"
+            ]
+          ],
+          "seconds": 0.021041,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "year",
+                "type": "INTERVAL YEAR(2)"
+              },
+              {
+                "name": "month",
+                "type": "INTERVAL MONTH(2)"
+              },
+              {
+                "name": "year_month",
+                "type": "INTERVAL YEAR(3) TO MONTH"
+              },
+              {
+                "name": "day",
+                "type": "INTERVAL DAY(5)"
+              },
+              {
+                "name": "hour",
+                "type": "INTERVAL HOUR(3)"
+              },
+              {
+                "name": "minute",
+                "type": "INTERVAL MINUTE(1)"
+              },
+              {
+                "name": "second",
+                "type": "INTERVAL SECOND(1, 12)"
+              },
+              {
+                "name": "day_hour",
+                "type": "INTERVAL DAY(2) TO HOUR"
+              },
+              {
+                "name": "day_minute",
+                "type": "INTERVAL DAY(2) TO MINUTE"
+              },
+              {
+                "name": "day_second",
+                "type": "INTERVAL DAY(2) TO SECOND(12)"
+              },
+              {
+                "name": "hour_minute",
+                "type": "INTERVAL HOUR(2) TO MINUTE"
+              },
+              {
+                "name": "hour_second",
+                "type": "INTERVAL HOUR(2) TO SECOND(12)"
+              },
+              {
+                "name": "minute_second",
+                "type": "INTERVAL MINUTE(3) TO SECOND(12)"
+              },
+              {
+                "name": "negative_pico",
+                "type": "INTERVAL SECOND(1, 12)"
+              }
+            ],
+            "rows": [
+              [
+                "12-0",
+                "1-3",
+                "-123-4",
+                "12345 00:00:00",
+                "5 03:00:00",
+                "0 00:07:00",
+                "0 00:00:01.123456789012",
+                "12 03:00:00",
+                "12 03:04:00",
+                "-12 03:04:05.123456789012",
+                "1 13:42:00",
+                "1 13:42:05.123456789012",
+                "0 02:03:45.123456789012",
+                "-0 00:00:00.000000000001"
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_171734_00136_rbiei",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 11,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 744,
+              "spilledBytes": 0
+            },
+            "duration_ms": 18.815
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "typed_null",
+          "sql": "SELECT CAST(NULL AS boolean) AS \"null_boolean\", CAST(NULL AS tinyint) AS \"null_tiny\", CAST(NULL AS smallint) AS \"null_small\", CAST(NULL AS integer) AS \"null_integer\", CAST(NULL AS bigint) AS \"null_bigint\", CAST(NULL AS real) AS \"null_real\", CAST(NULL AS double) AS \"null_double\", CAST(NULL AS decimal(38, 8)) AS \"null_decimal\", CAST(NULL AS varchar) AS \"null_text\", CAST(NULL AS char(4)) AS \"null_char\", CAST(NULL AS varbinary) AS \"null_binary\", CAST(NULL AS json) AS \"null_json\", CAST(NULL AS uuid) AS \"null_uuid\", CAST(NULL AS ipaddress) AS \"null_ip\", CAST(NULL AS date) AS \"null_date\", CAST(NULL AS time(12)) AS \"null_time\", CAST(NULL AS time(12) with time zone) AS \"null_time_zone\", CAST(NULL AS timestamp(12)) AS \"null_timestamp\", CAST(NULL AS timestamp(12) with time zone) AS \"null_timestamp_zone\", IF(false, INTERVAL '-123-4' YEAR TO MONTH, NULL) AS \"null_interval_year\", IF(false, INTERVAL '-12 03:04:05.123456789012' DAY(2) TO SECOND(12), NULL) AS \"null_interval_day\"",
+          "expected_columns": [
+            {
+              "name": "null_boolean",
+              "type": "boolean"
+            },
+            {
+              "name": "null_tiny",
+              "type": "tinyint"
+            },
+            {
+              "name": "null_small",
+              "type": "smallint"
+            },
+            {
+              "name": "null_integer",
+              "type": "integer"
+            },
+            {
+              "name": "null_bigint",
+              "type": "bigint"
+            },
+            {
+              "name": "null_real",
+              "type": "real"
+            },
+            {
+              "name": "null_double",
+              "type": "double"
+            },
+            {
+              "name": "null_decimal",
+              "type": "decimal(38, 8)"
+            },
+            {
+              "name": "null_text",
+              "type": "varchar"
+            },
+            {
+              "name": "null_char",
+              "type": "char(4)"
+            },
+            {
+              "name": "null_binary",
+              "type": "varbinary"
+            },
+            {
+              "name": "null_json",
+              "type": "json"
+            },
+            {
+              "name": "null_uuid",
+              "type": "uuid"
+            },
+            {
+              "name": "null_ip",
+              "type": "ipaddress"
+            },
+            {
+              "name": "null_date",
+              "type": "date"
+            },
+            {
+              "name": "null_time",
+              "type": "time(12)"
+            },
+            {
+              "name": "null_time_zone",
+              "type": "time(12) with time zone"
+            },
+            {
+              "name": "null_timestamp",
+              "type": "timestamp(12)"
+            },
+            {
+              "name": "null_timestamp_zone",
+              "type": "timestamp(12) with time zone"
+            },
+            {
+              "name": "null_interval_year",
+              "type": "INTERVAL YEAR(3) TO MONTH"
+            },
+            {
+              "name": "null_interval_day",
+              "type": "INTERVAL DAY(2) TO SECOND(12)"
+            }
+          ],
+          "expected_rows": [
+            [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          ],
+          "seconds": 0.023675,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "null_boolean",
+                "type": "boolean"
+              },
+              {
+                "name": "null_tiny",
+                "type": "tinyint"
+              },
+              {
+                "name": "null_small",
+                "type": "smallint"
+              },
+              {
+                "name": "null_integer",
+                "type": "integer"
+              },
+              {
+                "name": "null_bigint",
+                "type": "bigint"
+              },
+              {
+                "name": "null_real",
+                "type": "real"
+              },
+              {
+                "name": "null_double",
+                "type": "double"
+              },
+              {
+                "name": "null_decimal",
+                "type": "decimal(38, 8)"
+              },
+              {
+                "name": "null_text",
+                "type": "varchar"
+              },
+              {
+                "name": "null_char",
+                "type": "char(4)"
+              },
+              {
+                "name": "null_binary",
+                "type": "varbinary"
+              },
+              {
+                "name": "null_json",
+                "type": "json"
+              },
+              {
+                "name": "null_uuid",
+                "type": "uuid"
+              },
+              {
+                "name": "null_ip",
+                "type": "ipaddress"
+              },
+              {
+                "name": "null_date",
+                "type": "date"
+              },
+              {
+                "name": "null_time",
+                "type": "time(12)"
+              },
+              {
+                "name": "null_time_zone",
+                "type": "time(12) with time zone"
+              },
+              {
+                "name": "null_timestamp",
+                "type": "timestamp(12)"
+              },
+              {
+                "name": "null_timestamp_zone",
+                "type": "timestamp(12) with time zone"
+              },
+              {
+                "name": "null_interval_year",
+                "type": "INTERVAL YEAR(3) TO MONTH"
+              },
+              {
+                "name": "null_interval_day",
+                "type": "INTERVAL DAY(2) TO SECOND(12)"
+              }
+            ],
+            "rows": [
+              [
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_171734_00137_rbiei",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 15,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 944,
+              "spilledBytes": 0
+            },
+            "duration_ms": 21.017
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "time_precision",
+          "sql": "SELECT CAST(TIME '03:04:05.123456789012' AS time(0)) AS \"p0\", CAST(TIME '03:04:05.123456789012' AS time(1)) AS \"p1\", CAST(TIME '03:04:05.123456789012' AS time(2)) AS \"p2\", CAST(TIME '03:04:05.123456789012' AS time(3)) AS \"p3\", CAST(TIME '03:04:05.123456789012' AS time(4)) AS \"p4\", CAST(TIME '03:04:05.123456789012' AS time(5)) AS \"p5\", CAST(TIME '03:04:05.123456789012' AS time(6)) AS \"p6\", CAST(TIME '03:04:05.123456789012' AS time(7)) AS \"p7\", CAST(TIME '03:04:05.123456789012' AS time(8)) AS \"p8\", CAST(TIME '03:04:05.123456789012' AS time(9)) AS \"p9\", CAST(TIME '03:04:05.123456789012' AS time(10)) AS \"p10\", CAST(TIME '03:04:05.123456789012' AS time(11)) AS \"p11\", CAST(TIME '03:04:05.123456789012' AS time(12)) AS \"p12\"",
+          "expected_columns": [
+            {
+              "name": "p0",
+              "type": "time(0)"
+            },
+            {
+              "name": "p1",
+              "type": "time(1)"
+            },
+            {
+              "name": "p2",
+              "type": "time(2)"
+            },
+            {
+              "name": "p3",
+              "type": "time(3)"
+            },
+            {
+              "name": "p4",
+              "type": "time(4)"
+            },
+            {
+              "name": "p5",
+              "type": "time(5)"
+            },
+            {
+              "name": "p6",
+              "type": "time(6)"
+            },
+            {
+              "name": "p7",
+              "type": "time(7)"
+            },
+            {
+              "name": "p8",
+              "type": "time(8)"
+            },
+            {
+              "name": "p9",
+              "type": "time(9)"
+            },
+            {
+              "name": "p10",
+              "type": "time(10)"
+            },
+            {
+              "name": "p11",
+              "type": "time(11)"
+            },
+            {
+              "name": "p12",
+              "type": "time(12)"
+            }
+          ],
+          "expected_rows": [
+            [
+              "03:04:05",
+              "03:04:05.1",
+              "03:04:05.12",
+              "03:04:05.123",
+              "03:04:05.1235",
+              "03:04:05.12346",
+              "03:04:05.123457",
+              "03:04:05.1234568",
+              "03:04:05.12345679",
+              "03:04:05.123456789",
+              "03:04:05.1234567890",
+              "03:04:05.12345678901",
+              "03:04:05.123456789012"
+            ]
+          ],
+          "seconds": 0.02445,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "p0",
+                "type": "time(0)"
+              },
+              {
+                "name": "p1",
+                "type": "time(1)"
+              },
+              {
+                "name": "p2",
+                "type": "time(2)"
+              },
+              {
+                "name": "p3",
+                "type": "time(3)"
+              },
+              {
+                "name": "p4",
+                "type": "time(4)"
+              },
+              {
+                "name": "p5",
+                "type": "time(5)"
+              },
+              {
+                "name": "p6",
+                "type": "time(6)"
+              },
+              {
+                "name": "p7",
+                "type": "time(7)"
+              },
+              {
+                "name": "p8",
+                "type": "time(8)"
+              },
+              {
+                "name": "p9",
+                "type": "time(9)"
+              },
+              {
+                "name": "p10",
+                "type": "time(10)"
+              },
+              {
+                "name": "p11",
+                "type": "time(11)"
+              },
+              {
+                "name": "p12",
+                "type": "time(12)"
+              }
+            ],
+            "rows": [
+              [
+                "03:04:05",
+                "03:04:05.1",
+                "03:04:05.12",
+                "03:04:05.123",
+                "03:04:05.1235",
+                "03:04:05.12346",
+                "03:04:05.123457",
+                "03:04:05.1234568",
+                "03:04:05.12345679",
+                "03:04:05.123456789",
+                "03:04:05.1234567890",
+                "03:04:05.12345678901",
+                "03:04:05.123456789012"
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_171734_00138_rbiei",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 2,
+              "elapsedTimeMillis": 15,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 656,
+              "spilledBytes": 0
+            },
+            "duration_ms": 21.978
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "time_zone_precision",
+          "sql": "SELECT CAST(TIME '03:04:05.123456789012+05:30' AS time(0) with time zone) AS \"p0\", CAST(TIME '03:04:05.123456789012+05:30' AS time(1) with time zone) AS \"p1\", CAST(TIME '03:04:05.123456789012+05:30' AS time(2) with time zone) AS \"p2\", CAST(TIME '03:04:05.123456789012+05:30' AS time(3) with time zone) AS \"p3\", CAST(TIME '03:04:05.123456789012+05:30' AS time(4) with time zone) AS \"p4\", CAST(TIME '03:04:05.123456789012+05:30' AS time(5) with time zone) AS \"p5\", CAST(TIME '03:04:05.123456789012+05:30' AS time(6) with time zone) AS \"p6\", CAST(TIME '03:04:05.123456789012+05:30' AS time(7) with time zone) AS \"p7\", CAST(TIME '03:04:05.123456789012+05:30' AS time(8) with time zone) AS \"p8\", CAST(TIME '03:04:05.123456789012+05:30' AS time(9) with time zone) AS \"p9\", CAST(TIME '03:04:05.123456789012+05:30' AS time(10) with time zone) AS \"p10\", CAST(TIME '03:04:05.123456789012+05:30' AS time(11) with time zone) AS \"p11\", CAST(TIME '03:04:05.123456789012+05:30' AS time(12) with time zone) AS \"p12\"",
+          "expected_columns": [
+            {
+              "name": "p0",
+              "type": "time(0) with time zone"
+            },
+            {
+              "name": "p1",
+              "type": "time(1) with time zone"
+            },
+            {
+              "name": "p2",
+              "type": "time(2) with time zone"
+            },
+            {
+              "name": "p3",
+              "type": "time(3) with time zone"
+            },
+            {
+              "name": "p4",
+              "type": "time(4) with time zone"
+            },
+            {
+              "name": "p5",
+              "type": "time(5) with time zone"
+            },
+            {
+              "name": "p6",
+              "type": "time(6) with time zone"
+            },
+            {
+              "name": "p7",
+              "type": "time(7) with time zone"
+            },
+            {
+              "name": "p8",
+              "type": "time(8) with time zone"
+            },
+            {
+              "name": "p9",
+              "type": "time(9) with time zone"
+            },
+            {
+              "name": "p10",
+              "type": "time(10) with time zone"
+            },
+            {
+              "name": "p11",
+              "type": "time(11) with time zone"
+            },
+            {
+              "name": "p12",
+              "type": "time(12) with time zone"
+            }
+          ],
+          "expected_rows": [
+            [
+              "03:04:05+05:30",
+              "03:04:05.1+05:30",
+              "03:04:05.12+05:30",
+              "03:04:05.123+05:30",
+              "03:04:05.1235+05:30",
+              "03:04:05.12346+05:30",
+              "03:04:05.123457+05:30",
+              "03:04:05.1234568+05:30",
+              "03:04:05.12345679+05:30",
+              "03:04:05.123456789+05:30",
+              "03:04:05.1234567890+05:30",
+              "03:04:05.12345678901+05:30",
+              "03:04:05.123456789012+05:30"
+            ]
+          ],
+          "seconds": 0.036069,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "p0",
+                "type": "time(0) with time zone"
+              },
+              {
+                "name": "p1",
+                "type": "time(1) with time zone"
+              },
+              {
+                "name": "p2",
+                "type": "time(2) with time zone"
+              },
+              {
+                "name": "p3",
+                "type": "time(3) with time zone"
+              },
+              {
+                "name": "p4",
+                "type": "time(4) with time zone"
+              },
+              {
+                "name": "p5",
+                "type": "time(5) with time zone"
+              },
+              {
+                "name": "p6",
+                "type": "time(6) with time zone"
+              },
+              {
+                "name": "p7",
+                "type": "time(7) with time zone"
+              },
+              {
+                "name": "p8",
+                "type": "time(8) with time zone"
+              },
+              {
+                "name": "p9",
+                "type": "time(9) with time zone"
+              },
+              {
+                "name": "p10",
+                "type": "time(10) with time zone"
+              },
+              {
+                "name": "p11",
+                "type": "time(11) with time zone"
+              },
+              {
+                "name": "p12",
+                "type": "time(12) with time zone"
+              }
+            ],
+            "rows": [
+              [
+                "03:04:05+05:30",
+                "03:04:05.1+05:30",
+                "03:04:05.12+05:30",
+                "03:04:05.123+05:30",
+                "03:04:05.1235+05:30",
+                "03:04:05.12346+05:30",
+                "03:04:05.123457+05:30",
+                "03:04:05.1234568+05:30",
+                "03:04:05.12345679+05:30",
+                "03:04:05.123456789+05:30",
+                "03:04:05.1234567890+05:30",
+                "03:04:05.12345678901+05:30",
+                "03:04:05.123456789012+05:30"
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_171734_00139_rbiei",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 2,
+              "elapsedTimeMillis": 23,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 720,
+              "spilledBytes": 0
+            },
+            "duration_ms": 32.188
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "timestamp_precision",
+          "sql": "SELECT CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012' AS timestamp(0)) AS \"p0\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012' AS timestamp(1)) AS \"p1\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012' AS timestamp(2)) AS \"p2\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012' AS timestamp(3)) AS \"p3\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012' AS timestamp(4)) AS \"p4\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012' AS timestamp(5)) AS \"p5\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012' AS timestamp(6)) AS \"p6\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012' AS timestamp(7)) AS \"p7\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012' AS timestamp(8)) AS \"p8\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012' AS timestamp(9)) AS \"p9\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012' AS timestamp(10)) AS \"p10\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012' AS timestamp(11)) AS \"p11\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012' AS timestamp(12)) AS \"p12\"",
+          "expected_columns": [
+            {
+              "name": "p0",
+              "type": "timestamp(0)"
+            },
+            {
+              "name": "p1",
+              "type": "timestamp(1)"
+            },
+            {
+              "name": "p2",
+              "type": "timestamp(2)"
+            },
+            {
+              "name": "p3",
+              "type": "timestamp(3)"
+            },
+            {
+              "name": "p4",
+              "type": "timestamp(4)"
+            },
+            {
+              "name": "p5",
+              "type": "timestamp(5)"
+            },
+            {
+              "name": "p6",
+              "type": "timestamp(6)"
+            },
+            {
+              "name": "p7",
+              "type": "timestamp(7)"
+            },
+            {
+              "name": "p8",
+              "type": "timestamp(8)"
+            },
+            {
+              "name": "p9",
+              "type": "timestamp(9)"
+            },
+            {
+              "name": "p10",
+              "type": "timestamp(10)"
+            },
+            {
+              "name": "p11",
+              "type": "timestamp(11)"
+            },
+            {
+              "name": "p12",
+              "type": "timestamp(12)"
+            }
+          ],
+          "expected_rows": [
+            [
+              "2024-01-02T03:04:05",
+              "2024-01-02T03:04:05.1",
+              "2024-01-02T03:04:05.12",
+              "2024-01-02T03:04:05.123",
+              "2024-01-02T03:04:05.1235",
+              "2024-01-02T03:04:05.12346",
+              "2024-01-02T03:04:05.123457",
+              "2024-01-02T03:04:05.1234568",
+              "2024-01-02T03:04:05.12345679",
+              "2024-01-02T03:04:05.123456789",
+              "2024-01-02T03:04:05.1234567890",
+              "2024-01-02T03:04:05.12345678901",
+              "2024-01-02T03:04:05.123456789012"
+            ]
+          ],
+          "seconds": 0.026708,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "p0",
+                "type": "timestamp(0)"
+              },
+              {
+                "name": "p1",
+                "type": "timestamp(1)"
+              },
+              {
+                "name": "p2",
+                "type": "timestamp(2)"
+              },
+              {
+                "name": "p3",
+                "type": "timestamp(3)"
+              },
+              {
+                "name": "p4",
+                "type": "timestamp(4)"
+              },
+              {
+                "name": "p5",
+                "type": "timestamp(5)"
+              },
+              {
+                "name": "p6",
+                "type": "timestamp(6)"
+              },
+              {
+                "name": "p7",
+                "type": "timestamp(7)"
+              },
+              {
+                "name": "p8",
+                "type": "timestamp(8)"
+              },
+              {
+                "name": "p9",
+                "type": "timestamp(9)"
+              },
+              {
+                "name": "p10",
+                "type": "timestamp(10)"
+              },
+              {
+                "name": "p11",
+                "type": "timestamp(11)"
+              },
+              {
+                "name": "p12",
+                "type": "timestamp(12)"
+              }
+            ],
+            "rows": [
+              [
+                "2024-01-02T03:04:05",
+                "2024-01-02T03:04:05.1",
+                "2024-01-02T03:04:05.12",
+                "2024-01-02T03:04:05.123",
+                "2024-01-02T03:04:05.1235",
+                "2024-01-02T03:04:05.12346",
+                "2024-01-02T03:04:05.123457",
+                "2024-01-02T03:04:05.1234568",
+                "2024-01-02T03:04:05.12345679",
+                "2024-01-02T03:04:05.123456789",
+                "2024-01-02T03:04:05.1234567890",
+                "2024-01-02T03:04:05.12345678901",
+                "2024-01-02T03:04:05.123456789012"
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_171734_00140_rbiei",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 2,
+              "elapsedTimeMillis": 15,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 776,
+              "spilledBytes": 0
+            },
+            "duration_ms": 24.317
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "timestamp_zone_precision",
+          "sql": "SELECT CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012 UTC' AS timestamp(0) with time zone) AS \"p0\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012 UTC' AS timestamp(1) with time zone) AS \"p1\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012 UTC' AS timestamp(2) with time zone) AS \"p2\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012 UTC' AS timestamp(3) with time zone) AS \"p3\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012 UTC' AS timestamp(4) with time zone) AS \"p4\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012 UTC' AS timestamp(5) with time zone) AS \"p5\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012 UTC' AS timestamp(6) with time zone) AS \"p6\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012 UTC' AS timestamp(7) with time zone) AS \"p7\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012 UTC' AS timestamp(8) with time zone) AS \"p8\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012 UTC' AS timestamp(9) with time zone) AS \"p9\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012 UTC' AS timestamp(10) with time zone) AS \"p10\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012 UTC' AS timestamp(11) with time zone) AS \"p11\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012 UTC' AS timestamp(12) with time zone) AS \"p12\"",
+          "expected_columns": [
+            {
+              "name": "p0",
+              "type": "timestamp(0) with time zone"
+            },
+            {
+              "name": "p1",
+              "type": "timestamp(1) with time zone"
+            },
+            {
+              "name": "p2",
+              "type": "timestamp(2) with time zone"
+            },
+            {
+              "name": "p3",
+              "type": "timestamp(3) with time zone"
+            },
+            {
+              "name": "p4",
+              "type": "timestamp(4) with time zone"
+            },
+            {
+              "name": "p5",
+              "type": "timestamp(5) with time zone"
+            },
+            {
+              "name": "p6",
+              "type": "timestamp(6) with time zone"
+            },
+            {
+              "name": "p7",
+              "type": "timestamp(7) with time zone"
+            },
+            {
+              "name": "p8",
+              "type": "timestamp(8) with time zone"
+            },
+            {
+              "name": "p9",
+              "type": "timestamp(9) with time zone"
+            },
+            {
+              "name": "p10",
+              "type": "timestamp(10) with time zone"
+            },
+            {
+              "name": "p11",
+              "type": "timestamp(11) with time zone"
+            },
+            {
+              "name": "p12",
+              "type": "timestamp(12) with time zone"
+            }
+          ],
+          "expected_rows": [
+            [
+              "2024-01-02T03:04:05 UTC",
+              "2024-01-02T03:04:05.1 UTC",
+              "2024-01-02T03:04:05.12 UTC",
+              "2024-01-02T03:04:05.123 UTC",
+              "2024-01-02T03:04:05.1235 UTC",
+              "2024-01-02T03:04:05.12346 UTC",
+              "2024-01-02T03:04:05.123457 UTC",
+              "2024-01-02T03:04:05.1234568 UTC",
+              "2024-01-02T03:04:05.12345679 UTC",
+              "2024-01-02T03:04:05.123456789 UTC",
+              "2024-01-02T03:04:05.1234567890 UTC",
+              "2024-01-02T03:04:05.12345678901 UTC",
+              "2024-01-02T03:04:05.123456789012 UTC"
+            ]
+          ],
+          "seconds": 0.024098,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "p0",
+                "type": "timestamp(0) with time zone"
+              },
+              {
+                "name": "p1",
+                "type": "timestamp(1) with time zone"
+              },
+              {
+                "name": "p2",
+                "type": "timestamp(2) with time zone"
+              },
+              {
+                "name": "p3",
+                "type": "timestamp(3) with time zone"
+              },
+              {
+                "name": "p4",
+                "type": "timestamp(4) with time zone"
+              },
+              {
+                "name": "p5",
+                "type": "timestamp(5) with time zone"
+              },
+              {
+                "name": "p6",
+                "type": "timestamp(6) with time zone"
+              },
+              {
+                "name": "p7",
+                "type": "timestamp(7) with time zone"
+              },
+              {
+                "name": "p8",
+                "type": "timestamp(8) with time zone"
+              },
+              {
+                "name": "p9",
+                "type": "timestamp(9) with time zone"
+              },
+              {
+                "name": "p10",
+                "type": "timestamp(10) with time zone"
+              },
+              {
+                "name": "p11",
+                "type": "timestamp(11) with time zone"
+              },
+              {
+                "name": "p12",
+                "type": "timestamp(12) with time zone"
+              }
+            ],
+            "rows": [
+              [
+                "2024-01-02T03:04:05 UTC",
+                "2024-01-02T03:04:05.1 UTC",
+                "2024-01-02T03:04:05.12 UTC",
+                "2024-01-02T03:04:05.123 UTC",
+                "2024-01-02T03:04:05.1235 UTC",
+                "2024-01-02T03:04:05.12346 UTC",
+                "2024-01-02T03:04:05.123457 UTC",
+                "2024-01-02T03:04:05.1234568 UTC",
+                "2024-01-02T03:04:05.12345679 UTC",
+                "2024-01-02T03:04:05.123456789 UTC",
+                "2024-01-02T03:04:05.1234567890 UTC",
+                "2024-01-02T03:04:05.12345678901 UTC",
+                "2024-01-02T03:04:05.123456789012 UTC"
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_171734_00141_rbiei",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 15,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 440,
+              "spilledBytes": 0
+            },
+            "duration_ms": 21.597
+          },
+          "failures": [],
+          "status": "verified-live"
+        }
+      ]
+    },
+    {
+      "profile": "bounded",
+      "settings": {
+        "TRINO_MAX_ROWS": "1",
+        "TRINO_MAX_RESULT_BYTES": "8192",
+        "TRINO_QUERY_TIMEOUT_SECONDS": "20",
+        "TRINO_REQUEST_TIMEOUT_SECONDS": "5"
+      },
+      "cases": [
+        {
+          "id": "integer_boolean",
+          "sql": "SELECT true AS \"true_value\", false AS \"false_value\", TINYINT '-128' AS \"tiny_min\", TINYINT '127' AS \"tiny_max\", SMALLINT '-32768' AS \"small_min\", SMALLINT '32767' AS \"small_max\", INTEGER '-2147483648' AS \"int_min\", INTEGER '2147483647' AS \"int_max\", BIGINT '-9223372036854775808' AS \"big_min\", BIGINT '9223372036854775807' AS \"big_max\", BIGINT '9007199254740993' AS \"beyond_js\"",
+          "expected_columns": [
+            {
+              "name": "true_value",
+              "type": "boolean"
+            },
+            {
+              "name": "false_value",
+              "type": "boolean"
+            },
+            {
+              "name": "tiny_min",
+              "type": "tinyint"
+            },
+            {
+              "name": "tiny_max",
+              "type": "tinyint"
+            },
+            {
+              "name": "small_min",
+              "type": "smallint"
+            },
+            {
+              "name": "small_max",
+              "type": "smallint"
+            },
+            {
+              "name": "int_min",
+              "type": "integer"
+            },
+            {
+              "name": "int_max",
+              "type": "integer"
+            },
+            {
+              "name": "big_min",
+              "type": "bigint"
+            },
+            {
+              "name": "big_max",
+              "type": "bigint"
+            },
+            {
+              "name": "beyond_js",
+              "type": "bigint"
+            }
+          ],
+          "expected_rows": [
+            [
+              true,
+              false,
+              -128,
+              127,
+              -32768,
+              32767,
+              -2147483648,
+              2147483647,
+              -9223372036854775808,
+              9223372036854775807,
+              9007199254740993
+            ]
+          ],
+          "seconds": 0.029829,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "true_value",
+                "type": "boolean"
+              },
+              {
+                "name": "false_value",
+                "type": "boolean"
+              },
+              {
+                "name": "tiny_min",
+                "type": "tinyint"
+              },
+              {
+                "name": "tiny_max",
+                "type": "tinyint"
+              },
+              {
+                "name": "small_min",
+                "type": "smallint"
+              },
+              {
+                "name": "small_max",
+                "type": "smallint"
+              },
+              {
+                "name": "int_min",
+                "type": "integer"
+              },
+              {
+                "name": "int_max",
+                "type": "integer"
+              },
+              {
+                "name": "big_min",
+                "type": "bigint"
+              },
+              {
+                "name": "big_max",
+                "type": "bigint"
+              },
+              {
+                "name": "beyond_js",
+                "type": "bigint"
+              }
+            ],
+            "rows": [
+              [
+                true,
+                false,
+                -128,
+                127,
+                -32768,
+                32767,
+                -2147483648,
+                2147483647,
+                -9223372036854775808,
+                9223372036854775807,
+                9007199254740993
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_171734_00142_rbiei",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 9,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 344,
+              "spilledBytes": 0
+            },
+            "duration_ms": 19.74
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "floating_point",
+          "sql": "SELECT REAL '1.5' AS \"real_exact\", DOUBLE '-1.5' AS \"double_exact\", REAL '0.0' AS \"real_pos_zero\", REAL '-0.0' AS \"real_neg_zero\", DOUBLE '0.0' AS \"double_pos_zero\", DOUBLE '-0.0' AS \"double_neg_zero\", CAST(nan() AS REAL) AS \"real_nan\", CAST(infinity() AS REAL) AS \"real_pos_inf\", CAST(-infinity() AS REAL) AS \"real_neg_inf\", nan() AS \"double_nan\", infinity() AS \"double_pos_inf\", -infinity() AS \"double_neg_inf\"",
+          "expected_columns": [
+            {
+              "name": "real_exact",
+              "type": "real"
+            },
+            {
+              "name": "double_exact",
+              "type": "double"
+            },
+            {
+              "name": "real_pos_zero",
+              "type": "real"
+            },
+            {
+              "name": "real_neg_zero",
+              "type": "real"
+            },
+            {
+              "name": "double_pos_zero",
+              "type": "double"
+            },
+            {
+              "name": "double_neg_zero",
+              "type": "double"
+            },
+            {
+              "name": "real_nan",
+              "type": "real"
+            },
+            {
+              "name": "real_pos_inf",
+              "type": "real"
+            },
+            {
+              "name": "real_neg_inf",
+              "type": "real"
+            },
+            {
+              "name": "double_nan",
+              "type": "double"
+            },
+            {
+              "name": "double_pos_inf",
+              "type": "double"
+            },
+            {
+              "name": "double_neg_inf",
+              "type": "double"
+            }
+          ],
+          "expected_rows": [
+            [
+              1.5,
+              -1.5,
+              0.0,
+              -0.0,
+              0.0,
+              -0.0,
+              "NaN",
+              "Infinity",
+              "-Infinity",
+              "NaN",
+              "Infinity",
+              "-Infinity"
+            ]
+          ],
+          "seconds": 0.019867,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "real_exact",
+                "type": "real"
+              },
+              {
+                "name": "double_exact",
+                "type": "double"
+              },
+              {
+                "name": "real_pos_zero",
+                "type": "real"
+              },
+              {
+                "name": "real_neg_zero",
+                "type": "real"
+              },
+              {
+                "name": "double_pos_zero",
+                "type": "double"
+              },
+              {
+                "name": "double_neg_zero",
+                "type": "double"
+              },
+              {
+                "name": "real_nan",
+                "type": "real"
+              },
+              {
+                "name": "real_pos_inf",
+                "type": "real"
+              },
+              {
+                "name": "real_neg_inf",
+                "type": "real"
+              },
+              {
+                "name": "double_nan",
+                "type": "double"
+              },
+              {
+                "name": "double_pos_inf",
+                "type": "double"
+              },
+              {
+                "name": "double_neg_inf",
+                "type": "double"
+              }
+            ],
+            "rows": [
+              [
+                1.5,
+                -1.5,
+                0.0,
+                -0.0,
+                0.0,
+                -0.0,
+                "NaN",
+                "Infinity",
+                "-Infinity",
+                "NaN",
+                "Infinity",
+                "-Infinity"
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_171734_00143_rbiei",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 11,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 504,
+              "spilledBytes": 0
+            },
+            "duration_ms": 17.747
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "decimal",
+          "sql": "SELECT DECIMAL '9' AS \"decimal_p1\", DECIMAL '999999999999999999' AS \"decimal_p18\", DECIMAL '-9999999999999999999' AS \"decimal_p19\", DECIMAL '99999999999999999999999999999999999999' AS \"decimal_p38\", CAST('0.12345678901234567890123456789012345678' AS DECIMAL(38,38)) AS \"decimal_scale38\", DECIMAL '999999999999999999999999999999.99999999' AS \"decimal_max\", DECIMAL '-999999999999999999999999999999.99999999' AS \"decimal_min\", CAST(1 AS DECIMAL(10,4)) AS \"decimal_scale\", CAST(0 AS DECIMAL(38,8)) AS \"decimal_zero\"",
+          "expected_columns": [
+            {
+              "name": "decimal_p1",
+              "type": "decimal(1, 0)"
+            },
+            {
+              "name": "decimal_p18",
+              "type": "decimal(18, 0)"
+            },
+            {
+              "name": "decimal_p19",
+              "type": "decimal(19, 0)"
+            },
+            {
+              "name": "decimal_p38",
+              "type": "decimal(38, 0)"
+            },
+            {
+              "name": "decimal_scale38",
+              "type": "decimal(38, 38)"
+            },
+            {
+              "name": "decimal_max",
+              "type": "decimal(38, 8)"
+            },
+            {
+              "name": "decimal_min",
+              "type": "decimal(38, 8)"
+            },
+            {
+              "name": "decimal_scale",
+              "type": "decimal(10, 4)"
+            },
+            {
+              "name": "decimal_zero",
+              "type": "decimal(38, 8)"
+            }
+          ],
+          "expected_rows": [
+            [
+              "9",
+              "999999999999999999",
+              "-9999999999999999999",
+              "99999999999999999999999999999999999999",
+              "0.12345678901234567890123456789012345678",
+              "999999999999999999999999999999.99999999",
+              "-999999999999999999999999999999.99999999",
+              "1.0000",
+              "0.00000000"
+            ]
+          ],
+          "seconds": 0.01904,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "decimal_p1",
+                "type": "decimal(1, 0)"
+              },
+              {
+                "name": "decimal_p18",
+                "type": "decimal(18, 0)"
+              },
+              {
+                "name": "decimal_p19",
+                "type": "decimal(19, 0)"
+              },
+              {
+                "name": "decimal_p38",
+                "type": "decimal(38, 0)"
+              },
+              {
+                "name": "decimal_scale38",
+                "type": "decimal(38, 38)"
+              },
+              {
+                "name": "decimal_max",
+                "type": "decimal(38, 8)"
+              },
+              {
+                "name": "decimal_min",
+                "type": "decimal(38, 8)"
+              },
+              {
+                "name": "decimal_scale",
+                "type": "decimal(10, 4)"
+              },
+              {
+                "name": "decimal_zero",
+                "type": "decimal(38, 8)"
+              }
+            ],
+            "rows": [
+              [
+                "9",
+                "999999999999999999",
+                "-9999999999999999999",
+                "99999999999999999999999999999999999999",
+                "0.12345678901234567890123456789012345678",
+                "999999999999999999999999999999.99999999",
+                "-999999999999999999999999999999.99999999",
+                "1.0000",
+                "0.00000000"
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_171734_00144_rbiei",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 10,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 384,
+              "spilledBytes": 0
+            },
+            "duration_ms": 17.109
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "text_binary",
+          "sql": "SELECT CAST('Привет 😀 雪' AS VARCHAR) AS \"unicode_text\", CAST('' AS VARCHAR) AS \"empty_text\", CAST('a' AS CHAR(4)) AS \"padded_char\", CAST('Я' AS CHAR(2)) AS \"unicode_char\", CAST('-2001-08-22' AS VARCHAR) AS \"date_like\", CAST('2024-01-02 03:04:05.123456789012' AS VARCHAR) AS \"timestamp_like\", CAST('AP8=' AS VARCHAR) AS \"binary_like\", X'' AS \"empty_binary\", X'00017F80FF' AS \"bytes_binary\"",
+          "expected_columns": [
+            {
+              "name": "unicode_text",
+              "type": "varchar"
+            },
+            {
+              "name": "empty_text",
+              "type": "varchar"
+            },
+            {
+              "name": "padded_char",
+              "type": "char(4)"
+            },
+            {
+              "name": "unicode_char",
+              "type": "char(2)"
+            },
+            {
+              "name": "date_like",
+              "type": "varchar"
+            },
+            {
+              "name": "timestamp_like",
+              "type": "varchar"
+            },
+            {
+              "name": "binary_like",
+              "type": "varchar"
+            },
+            {
+              "name": "empty_binary",
+              "type": "varbinary"
+            },
+            {
+              "name": "bytes_binary",
+              "type": "varbinary"
+            }
+          ],
+          "expected_rows": [
+            [
+              "Привет 😀 雪",
+              "",
+              "a   ",
+              "Я ",
+              "-2001-08-22",
+              "2024-01-02 03:04:05.123456789012",
+              "AP8=",
+              {
+                "base64": ""
+              },
+              {
+                "base64": "AAF/gP8="
+              }
+            ]
+          ],
+          "seconds": 0.02181,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "unicode_text",
+                "type": "varchar"
+              },
+              {
+                "name": "empty_text",
+                "type": "varchar"
+              },
+              {
+                "name": "padded_char",
+                "type": "char(4)"
+              },
+              {
+                "name": "unicode_char",
+                "type": "char(2)"
+              },
+              {
+                "name": "date_like",
+                "type": "varchar"
+              },
+              {
+                "name": "timestamp_like",
+                "type": "varchar"
+              },
+              {
+                "name": "binary_like",
+                "type": "varchar"
+              },
+              {
+                "name": "empty_binary",
+                "type": "varbinary"
+              },
+              {
+                "name": "bytes_binary",
+                "type": "varbinary"
+              }
+            ],
+            "rows": [
+              [
+                "Привет 😀 雪",
+                "",
+                "a   ",
+                "Я ",
+                "-2001-08-22",
+                "2024-01-02 03:04:05.123456789012",
+                "AP8=",
+                {
+                  "base64": ""
+                },
+                {
+                  "base64": "AAF/gP8="
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_171734_00145_rbiei",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 9,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 680,
+              "spilledBytes": 0
+            },
+            "duration_ms": 19.814
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "json_identifiers",
+          "sql": "SELECT JSON '{\"s\":\"-2001-08-22\",\"n\":9007199254740993}' AS \"json_object\", JSON '\"AP8=\"' AS \"json_string\", JSON 'null' AS \"json_null\", UUID '123e4567-e89b-12d3-a456-426614174000' AS \"uuid_value\", IPADDRESS '192.0.2.1' AS \"ipv4\", IPADDRESS '2001:db8::1' AS \"ipv6\"",
+          "expected_columns": [
+            {
+              "name": "json_object",
+              "type": "json"
+            },
+            {
+              "name": "json_string",
+              "type": "json"
+            },
+            {
+              "name": "json_null",
+              "type": "json"
+            },
+            {
+              "name": "uuid_value",
+              "type": "uuid"
+            },
+            {
+              "name": "ipv4",
+              "type": "ipaddress"
+            },
+            {
+              "name": "ipv6",
+              "type": "ipaddress"
+            }
+          ],
+          "expected_rows": [
+            [
+              "{\"s\":\"-2001-08-22\",\"n\":9007199254740993}",
+              "\"AP8=\"",
+              "null",
+              "123e4567-e89b-12d3-a456-426614174000",
+              "192.0.2.1",
+              "2001:db8::1"
+            ]
+          ],
+          "seconds": 0.019527,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "json_object",
+                "type": "json"
+              },
+              {
+                "name": "json_string",
+                "type": "json"
+              },
+              {
+                "name": "json_null",
+                "type": "json"
+              },
+              {
+                "name": "uuid_value",
+                "type": "uuid"
+              },
+              {
+                "name": "ipv4",
+                "type": "ipaddress"
+              },
+              {
+                "name": "ipv6",
+                "type": "ipaddress"
+              }
+            ],
+            "rows": [
+              [
+                "{\"s\":\"-2001-08-22\",\"n\":9007199254740993}",
+                "\"AP8=\"",
+                "null",
+                "123e4567-e89b-12d3-a456-426614174000",
+                "192.0.2.1",
+                "2001:db8::1"
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_171734_00146_rbiei",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 11,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 376,
+              "spilledBytes": 0
+            },
+            "duration_ms": 17.79
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "date",
+          "sql": "SELECT DATE '-2001-08-22' AS \"negative_date\", DATE '2024-02-29' AS \"positive_date\", DATE '0000-01-02' AS \"year_zero\", DATE '10000-01-02' AS \"above_python\"",
+          "expected_columns": [
+            {
+              "name": "negative_date",
+              "type": "date"
+            },
+            {
+              "name": "positive_date",
+              "type": "date"
+            },
+            {
+              "name": "year_zero",
+              "type": "date"
+            },
+            {
+              "name": "above_python",
+              "type": "date"
+            }
+          ],
+          "expected_rows": [
+            [
+              "-2001-08-22",
+              "2024-02-29",
+              "0000-01-02",
+              "+10000-01-02"
+            ]
+          ],
+          "seconds": 0.018624,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "negative_date",
+                "type": "date"
+              },
+              {
+                "name": "positive_date",
+                "type": "date"
+              },
+              {
+                "name": "year_zero",
+                "type": "date"
+              },
+              {
+                "name": "above_python",
+                "type": "date"
+              }
+            ],
+            "rows": [
+              [
+                "-2001-08-22",
+                "2024-02-29",
+                "0000-01-02",
+                "+10000-01-02"
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_171734_00147_rbiei",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 10,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 0,
+              "spilledBytes": 0
+            },
+            "duration_ms": 17.089
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "time",
+          "sql": "SELECT TIME '00:00:00' AS \"time_zero\", TIME '23:59:59.999999999999' AS \"time_precise\", TIME '03:04:05.123456789012+00:00' AS \"time_utc\", TIME '03:04:05.123456789012+05:30' AS \"time_offset\"",
+          "expected_columns": [
+            {
+              "name": "time_zero",
+              "type": "time(0)"
+            },
+            {
+              "name": "time_precise",
+              "type": "time(12)"
+            },
+            {
+              "name": "time_utc",
+              "type": "time(12) with time zone"
+            },
+            {
+              "name": "time_offset",
+              "type": "time(12) with time zone"
+            }
+          ],
+          "expected_rows": [
+            [
+              "00:00:00",
+              "23:59:59.999999999999",
+              "03:04:05.123456789012+00:00",
+              "03:04:05.123456789012+05:30"
+            ]
+          ],
+          "seconds": 0.016736,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "time_zero",
+                "type": "time(0)"
+              },
+              {
+                "name": "time_precise",
+                "type": "time(12)"
+              },
+              {
+                "name": "time_utc",
+                "type": "time(12) with time zone"
+              },
+              {
+                "name": "time_offset",
+                "type": "time(12) with time zone"
+              }
+            ],
+            "rows": [
+              [
+                "00:00:00",
+                "23:59:59.999999999999",
+                "03:04:05.123456789012+00:00",
+                "03:04:05.123456789012+05:30"
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_171734_00148_rbiei",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 9,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 184,
+              "spilledBytes": 0
+            },
+            "duration_ms": 15.039
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "timestamp",
+          "sql": "SELECT TIMESTAMP '2024-01-02 03:04:05.123456789012' AS \"timestamp_precise\", TIMESTAMP '9999-12-31 23:59:59.999999999999' AS \"timestamp_upper\", TIMESTAMP '-2001-08-22 03:04:05.123456789012' AS \"timestamp_negative\", TIMESTAMP '10000-01-02 03:04:05.123456789012' AS \"timestamp_above\", TIMESTAMP '0000-01-02 00:00:00' AS \"timestamp_zero\"",
+          "expected_columns": [
+            {
+              "name": "timestamp_precise",
+              "type": "timestamp(12)"
+            },
+            {
+              "name": "timestamp_upper",
+              "type": "timestamp(12)"
+            },
+            {
+              "name": "timestamp_negative",
+              "type": "timestamp(12)"
+            },
+            {
+              "name": "timestamp_above",
+              "type": "timestamp(12)"
+            },
+            {
+              "name": "timestamp_zero",
+              "type": "timestamp(0)"
+            }
+          ],
+          "expected_rows": [
+            [
+              "2024-01-02T03:04:05.123456789012",
+              "9999-12-31T23:59:59.999999999999",
+              "-2001-08-22T03:04:05.123456789012",
+              "+10000-01-02T03:04:05.123456789012",
+              "0000-01-02T00:00:00"
+            ]
+          ],
+          "seconds": 0.018317,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "timestamp_precise",
+                "type": "timestamp(12)"
+              },
+              {
+                "name": "timestamp_upper",
+                "type": "timestamp(12)"
+              },
+              {
+                "name": "timestamp_negative",
+                "type": "timestamp(12)"
+              },
+              {
+                "name": "timestamp_above",
+                "type": "timestamp(12)"
+              },
+              {
+                "name": "timestamp_zero",
+                "type": "timestamp(0)"
+              }
+            ],
+            "rows": [
+              [
+                "2024-01-02T03:04:05.123456789012",
+                "9999-12-31T23:59:59.999999999999",
+                "-2001-08-22T03:04:05.123456789012",
+                "+10000-01-02T03:04:05.123456789012",
+                "0000-01-02T00:00:00"
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_171735_00149_rbiei",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 9,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 224,
+              "spilledBytes": 0
+            },
+            "duration_ms": 16.555
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "timestamp_zones",
+          "sql": "SELECT TIMESTAMP '2024-01-02 03:04:05.123456789012 UTC' AS \"timestamp_utc\", TIMESTAMP '2024-01-02 03:04:05.123456789012 +05:30' AS \"timestamp_offset\", TIMESTAMP '2024-01-02 03:04:05.123456789012 Europe/Paris' AS \"timestamp_region\"",
+          "expected_columns": [
+            {
+              "name": "timestamp_utc",
+              "type": "timestamp(12) with time zone"
+            },
+            {
+              "name": "timestamp_offset",
+              "type": "timestamp(12) with time zone"
+            },
+            {
+              "name": "timestamp_region",
+              "type": "timestamp(12) with time zone"
+            }
+          ],
+          "expected_rows": [
+            [
+              "2024-01-02T03:04:05.123456789012 UTC",
+              "2024-01-02T03:04:05.123456789012 +05:30",
+              "2024-01-02T03:04:05.123456789012 Europe/Paris"
+            ]
+          ],
+          "seconds": 0.019383,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "timestamp_utc",
+                "type": "timestamp(12) with time zone"
+              },
+              {
+                "name": "timestamp_offset",
+                "type": "timestamp(12) with time zone"
+              },
+              {
+                "name": "timestamp_region",
+                "type": "timestamp(12) with time zone"
+              }
+            ],
+            "rows": [
+              [
+                "2024-01-02T03:04:05.123456789012 UTC",
+                "2024-01-02T03:04:05.123456789012 +05:30",
+                "2024-01-02T03:04:05.123456789012 Europe/Paris"
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_171735_00150_rbiei",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 9,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 168,
+              "spilledBytes": 0
+            },
+            "duration_ms": 17.727
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "interval",
+          "sql": "SELECT INTERVAL '12' YEAR AS \"year\", INTERVAL '15' MONTH AS \"month\", INTERVAL '-123-4' YEAR TO MONTH AS \"year_month\", INTERVAL '12345' DAY AS \"day\", INTERVAL '123' HOUR AS \"hour\", INTERVAL '7' MINUTE AS \"minute\", INTERVAL '1.123456789012' SECOND AS \"second\", INTERVAL '12 03' DAY TO HOUR AS \"day_hour\", INTERVAL '12 03:04' DAY TO MINUTE AS \"day_minute\", INTERVAL '-12 03:04:05.123456789012' DAY(2) TO SECOND(12) AS \"day_second\", INTERVAL '37:42' HOUR TO MINUTE AS \"hour_minute\", INTERVAL '37:42:05.123456789012' HOUR(2) TO SECOND(12) AS \"hour_second\", INTERVAL '123:45.123456789012' MINUTE(3) TO SECOND(12) AS \"minute_second\", INTERVAL '-0.000000000001' SECOND AS \"negative_pico\"",
+          "expected_columns": [
+            {
+              "name": "year",
+              "type": "INTERVAL YEAR(2)"
+            },
+            {
+              "name": "month",
+              "type": "INTERVAL MONTH(2)"
+            },
+            {
+              "name": "year_month",
+              "type": "INTERVAL YEAR(3) TO MONTH"
+            },
+            {
+              "name": "day",
+              "type": "INTERVAL DAY(5)"
+            },
+            {
+              "name": "hour",
+              "type": "INTERVAL HOUR(3)"
+            },
+            {
+              "name": "minute",
+              "type": "INTERVAL MINUTE(1)"
+            },
+            {
+              "name": "second",
+              "type": "INTERVAL SECOND(1, 12)"
+            },
+            {
+              "name": "day_hour",
+              "type": "INTERVAL DAY(2) TO HOUR"
+            },
+            {
+              "name": "day_minute",
+              "type": "INTERVAL DAY(2) TO MINUTE"
+            },
+            {
+              "name": "day_second",
+              "type": "INTERVAL DAY(2) TO SECOND(12)"
+            },
+            {
+              "name": "hour_minute",
+              "type": "INTERVAL HOUR(2) TO MINUTE"
+            },
+            {
+              "name": "hour_second",
+              "type": "INTERVAL HOUR(2) TO SECOND(12)"
+            },
+            {
+              "name": "minute_second",
+              "type": "INTERVAL MINUTE(3) TO SECOND(12)"
+            },
+            {
+              "name": "negative_pico",
+              "type": "INTERVAL SECOND(1, 12)"
+            }
+          ],
+          "expected_rows": [
+            [
+              "12-0",
+              "1-3",
+              "-123-4",
+              "12345 00:00:00",
+              "5 03:00:00",
+              "0 00:07:00",
+              "0 00:00:01.123456789012",
+              "12 03:00:00",
+              "12 03:04:00",
+              "-12 03:04:05.123456789012",
+              "1 13:42:00",
+              "1 13:42:05.123456789012",
+              "0 02:03:45.123456789012",
+              "-0 00:00:00.000000000001"
+            ]
+          ],
+          "seconds": 0.018692,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "year",
+                "type": "INTERVAL YEAR(2)"
+              },
+              {
+                "name": "month",
+                "type": "INTERVAL MONTH(2)"
+              },
+              {
+                "name": "year_month",
+                "type": "INTERVAL YEAR(3) TO MONTH"
+              },
+              {
+                "name": "day",
+                "type": "INTERVAL DAY(5)"
+              },
+              {
+                "name": "hour",
+                "type": "INTERVAL HOUR(3)"
+              },
+              {
+                "name": "minute",
+                "type": "INTERVAL MINUTE(1)"
+              },
+              {
+                "name": "second",
+                "type": "INTERVAL SECOND(1, 12)"
+              },
+              {
+                "name": "day_hour",
+                "type": "INTERVAL DAY(2) TO HOUR"
+              },
+              {
+                "name": "day_minute",
+                "type": "INTERVAL DAY(2) TO MINUTE"
+              },
+              {
+                "name": "day_second",
+                "type": "INTERVAL DAY(2) TO SECOND(12)"
+              },
+              {
+                "name": "hour_minute",
+                "type": "INTERVAL HOUR(2) TO MINUTE"
+              },
+              {
+                "name": "hour_second",
+                "type": "INTERVAL HOUR(2) TO SECOND(12)"
+              },
+              {
+                "name": "minute_second",
+                "type": "INTERVAL MINUTE(3) TO SECOND(12)"
+              },
+              {
+                "name": "negative_pico",
+                "type": "INTERVAL SECOND(1, 12)"
+              }
+            ],
+            "rows": [
+              [
+                "12-0",
+                "1-3",
+                "-123-4",
+                "12345 00:00:00",
+                "5 03:00:00",
+                "0 00:07:00",
+                "0 00:00:01.123456789012",
+                "12 03:00:00",
+                "12 03:04:00",
+                "-12 03:04:05.123456789012",
+                "1 13:42:00",
+                "1 13:42:05.123456789012",
+                "0 02:03:45.123456789012",
+                "-0 00:00:00.000000000001"
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_171735_00151_rbiei",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 11,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 744,
+              "spilledBytes": 0
+            },
+            "duration_ms": 16.439
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "typed_null",
+          "sql": "SELECT CAST(NULL AS boolean) AS \"null_boolean\", CAST(NULL AS tinyint) AS \"null_tiny\", CAST(NULL AS smallint) AS \"null_small\", CAST(NULL AS integer) AS \"null_integer\", CAST(NULL AS bigint) AS \"null_bigint\", CAST(NULL AS real) AS \"null_real\", CAST(NULL AS double) AS \"null_double\", CAST(NULL AS decimal(38, 8)) AS \"null_decimal\", CAST(NULL AS varchar) AS \"null_text\", CAST(NULL AS char(4)) AS \"null_char\", CAST(NULL AS varbinary) AS \"null_binary\", CAST(NULL AS json) AS \"null_json\", CAST(NULL AS uuid) AS \"null_uuid\", CAST(NULL AS ipaddress) AS \"null_ip\", CAST(NULL AS date) AS \"null_date\", CAST(NULL AS time(12)) AS \"null_time\", CAST(NULL AS time(12) with time zone) AS \"null_time_zone\", CAST(NULL AS timestamp(12)) AS \"null_timestamp\", CAST(NULL AS timestamp(12) with time zone) AS \"null_timestamp_zone\", IF(false, INTERVAL '-123-4' YEAR TO MONTH, NULL) AS \"null_interval_year\", IF(false, INTERVAL '-12 03:04:05.123456789012' DAY(2) TO SECOND(12), NULL) AS \"null_interval_day\"",
+          "expected_columns": [
+            {
+              "name": "null_boolean",
+              "type": "boolean"
+            },
+            {
+              "name": "null_tiny",
+              "type": "tinyint"
+            },
+            {
+              "name": "null_small",
+              "type": "smallint"
+            },
+            {
+              "name": "null_integer",
+              "type": "integer"
+            },
+            {
+              "name": "null_bigint",
+              "type": "bigint"
+            },
+            {
+              "name": "null_real",
+              "type": "real"
+            },
+            {
+              "name": "null_double",
+              "type": "double"
+            },
+            {
+              "name": "null_decimal",
+              "type": "decimal(38, 8)"
+            },
+            {
+              "name": "null_text",
+              "type": "varchar"
+            },
+            {
+              "name": "null_char",
+              "type": "char(4)"
+            },
+            {
+              "name": "null_binary",
+              "type": "varbinary"
+            },
+            {
+              "name": "null_json",
+              "type": "json"
+            },
+            {
+              "name": "null_uuid",
+              "type": "uuid"
+            },
+            {
+              "name": "null_ip",
+              "type": "ipaddress"
+            },
+            {
+              "name": "null_date",
+              "type": "date"
+            },
+            {
+              "name": "null_time",
+              "type": "time(12)"
+            },
+            {
+              "name": "null_time_zone",
+              "type": "time(12) with time zone"
+            },
+            {
+              "name": "null_timestamp",
+              "type": "timestamp(12)"
+            },
+            {
+              "name": "null_timestamp_zone",
+              "type": "timestamp(12) with time zone"
+            },
+            {
+              "name": "null_interval_year",
+              "type": "INTERVAL YEAR(3) TO MONTH"
+            },
+            {
+              "name": "null_interval_day",
+              "type": "INTERVAL DAY(2) TO SECOND(12)"
+            }
+          ],
+          "expected_rows": [
+            [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          ],
+          "seconds": 0.024579,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "null_boolean",
+                "type": "boolean"
+              },
+              {
+                "name": "null_tiny",
+                "type": "tinyint"
+              },
+              {
+                "name": "null_small",
+                "type": "smallint"
+              },
+              {
+                "name": "null_integer",
+                "type": "integer"
+              },
+              {
+                "name": "null_bigint",
+                "type": "bigint"
+              },
+              {
+                "name": "null_real",
+                "type": "real"
+              },
+              {
+                "name": "null_double",
+                "type": "double"
+              },
+              {
+                "name": "null_decimal",
+                "type": "decimal(38, 8)"
+              },
+              {
+                "name": "null_text",
+                "type": "varchar"
+              },
+              {
+                "name": "null_char",
+                "type": "char(4)"
+              },
+              {
+                "name": "null_binary",
+                "type": "varbinary"
+              },
+              {
+                "name": "null_json",
+                "type": "json"
+              },
+              {
+                "name": "null_uuid",
+                "type": "uuid"
+              },
+              {
+                "name": "null_ip",
+                "type": "ipaddress"
+              },
+              {
+                "name": "null_date",
+                "type": "date"
+              },
+              {
+                "name": "null_time",
+                "type": "time(12)"
+              },
+              {
+                "name": "null_time_zone",
+                "type": "time(12) with time zone"
+              },
+              {
+                "name": "null_timestamp",
+                "type": "timestamp(12)"
+              },
+              {
+                "name": "null_timestamp_zone",
+                "type": "timestamp(12) with time zone"
+              },
+              {
+                "name": "null_interval_year",
+                "type": "INTERVAL YEAR(3) TO MONTH"
+              },
+              {
+                "name": "null_interval_day",
+                "type": "INTERVAL DAY(2) TO SECOND(12)"
+              }
+            ],
+            "rows": [
+              [
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_171735_00152_rbiei",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 1,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 14,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 1008,
+              "spilledBytes": 0
+            },
+            "duration_ms": 21.77
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "time_precision",
+          "sql": "SELECT CAST(TIME '03:04:05.123456789012' AS time(0)) AS \"p0\", CAST(TIME '03:04:05.123456789012' AS time(1)) AS \"p1\", CAST(TIME '03:04:05.123456789012' AS time(2)) AS \"p2\", CAST(TIME '03:04:05.123456789012' AS time(3)) AS \"p3\", CAST(TIME '03:04:05.123456789012' AS time(4)) AS \"p4\", CAST(TIME '03:04:05.123456789012' AS time(5)) AS \"p5\", CAST(TIME '03:04:05.123456789012' AS time(6)) AS \"p6\", CAST(TIME '03:04:05.123456789012' AS time(7)) AS \"p7\", CAST(TIME '03:04:05.123456789012' AS time(8)) AS \"p8\", CAST(TIME '03:04:05.123456789012' AS time(9)) AS \"p9\", CAST(TIME '03:04:05.123456789012' AS time(10)) AS \"p10\", CAST(TIME '03:04:05.123456789012' AS time(11)) AS \"p11\", CAST(TIME '03:04:05.123456789012' AS time(12)) AS \"p12\"",
+          "expected_columns": [
+            {
+              "name": "p0",
+              "type": "time(0)"
+            },
+            {
+              "name": "p1",
+              "type": "time(1)"
+            },
+            {
+              "name": "p2",
+              "type": "time(2)"
+            },
+            {
+              "name": "p3",
+              "type": "time(3)"
+            },
+            {
+              "name": "p4",
+              "type": "time(4)"
+            },
+            {
+              "name": "p5",
+              "type": "time(5)"
+            },
+            {
+              "name": "p6",
+              "type": "time(6)"
+            },
+            {
+              "name": "p7",
+              "type": "time(7)"
+            },
+            {
+              "name": "p8",
+              "type": "time(8)"
+            },
+            {
+              "name": "p9",
+              "type": "time(9)"
+            },
+            {
+              "name": "p10",
+              "type": "time(10)"
+            },
+            {
+              "name": "p11",
+              "type": "time(11)"
+            },
+            {
+              "name": "p12",
+              "type": "time(12)"
+            }
+          ],
+          "expected_rows": [
+            [
+              "03:04:05",
+              "03:04:05.1",
+              "03:04:05.12",
+              "03:04:05.123",
+              "03:04:05.1235",
+              "03:04:05.12346",
+              "03:04:05.123457",
+              "03:04:05.1234568",
+              "03:04:05.12345679",
+              "03:04:05.123456789",
+              "03:04:05.1234567890",
+              "03:04:05.12345678901",
+              "03:04:05.123456789012"
+            ]
+          ],
+          "seconds": 0.023331,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "p0",
+                "type": "time(0)"
+              },
+              {
+                "name": "p1",
+                "type": "time(1)"
+              },
+              {
+                "name": "p2",
+                "type": "time(2)"
+              },
+              {
+                "name": "p3",
+                "type": "time(3)"
+              },
+              {
+                "name": "p4",
+                "type": "time(4)"
+              },
+              {
+                "name": "p5",
+                "type": "time(5)"
+              },
+              {
+                "name": "p6",
+                "type": "time(6)"
+              },
+              {
+                "name": "p7",
+                "type": "time(7)"
+              },
+              {
+                "name": "p8",
+                "type": "time(8)"
+              },
+              {
+                "name": "p9",
+                "type": "time(9)"
+              },
+              {
+                "name": "p10",
+                "type": "time(10)"
+              },
+              {
+                "name": "p11",
+                "type": "time(11)"
+              },
+              {
+                "name": "p12",
+                "type": "time(12)"
+              }
+            ],
+            "rows": [
+              [
+                "03:04:05",
+                "03:04:05.1",
+                "03:04:05.12",
+                "03:04:05.123",
+                "03:04:05.1235",
+                "03:04:05.12346",
+                "03:04:05.123457",
+                "03:04:05.1234568",
+                "03:04:05.12345679",
+                "03:04:05.123456789",
+                "03:04:05.1234567890",
+                "03:04:05.12345678901",
+                "03:04:05.123456789012"
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_171735_00153_rbiei",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 13,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 656,
+              "spilledBytes": 0
+            },
+            "duration_ms": 20.925
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "time_zone_precision",
+          "sql": "SELECT CAST(TIME '03:04:05.123456789012+05:30' AS time(0) with time zone) AS \"p0\", CAST(TIME '03:04:05.123456789012+05:30' AS time(1) with time zone) AS \"p1\", CAST(TIME '03:04:05.123456789012+05:30' AS time(2) with time zone) AS \"p2\", CAST(TIME '03:04:05.123456789012+05:30' AS time(3) with time zone) AS \"p3\", CAST(TIME '03:04:05.123456789012+05:30' AS time(4) with time zone) AS \"p4\", CAST(TIME '03:04:05.123456789012+05:30' AS time(5) with time zone) AS \"p5\", CAST(TIME '03:04:05.123456789012+05:30' AS time(6) with time zone) AS \"p6\", CAST(TIME '03:04:05.123456789012+05:30' AS time(7) with time zone) AS \"p7\", CAST(TIME '03:04:05.123456789012+05:30' AS time(8) with time zone) AS \"p8\", CAST(TIME '03:04:05.123456789012+05:30' AS time(9) with time zone) AS \"p9\", CAST(TIME '03:04:05.123456789012+05:30' AS time(10) with time zone) AS \"p10\", CAST(TIME '03:04:05.123456789012+05:30' AS time(11) with time zone) AS \"p11\", CAST(TIME '03:04:05.123456789012+05:30' AS time(12) with time zone) AS \"p12\"",
+          "expected_columns": [
+            {
+              "name": "p0",
+              "type": "time(0) with time zone"
+            },
+            {
+              "name": "p1",
+              "type": "time(1) with time zone"
+            },
+            {
+              "name": "p2",
+              "type": "time(2) with time zone"
+            },
+            {
+              "name": "p3",
+              "type": "time(3) with time zone"
+            },
+            {
+              "name": "p4",
+              "type": "time(4) with time zone"
+            },
+            {
+              "name": "p5",
+              "type": "time(5) with time zone"
+            },
+            {
+              "name": "p6",
+              "type": "time(6) with time zone"
+            },
+            {
+              "name": "p7",
+              "type": "time(7) with time zone"
+            },
+            {
+              "name": "p8",
+              "type": "time(8) with time zone"
+            },
+            {
+              "name": "p9",
+              "type": "time(9) with time zone"
+            },
+            {
+              "name": "p10",
+              "type": "time(10) with time zone"
+            },
+            {
+              "name": "p11",
+              "type": "time(11) with time zone"
+            },
+            {
+              "name": "p12",
+              "type": "time(12) with time zone"
+            }
+          ],
+          "expected_rows": [
+            [
+              "03:04:05+05:30",
+              "03:04:05.1+05:30",
+              "03:04:05.12+05:30",
+              "03:04:05.123+05:30",
+              "03:04:05.1235+05:30",
+              "03:04:05.12346+05:30",
+              "03:04:05.123457+05:30",
+              "03:04:05.1234568+05:30",
+              "03:04:05.12345679+05:30",
+              "03:04:05.123456789+05:30",
+              "03:04:05.1234567890+05:30",
+              "03:04:05.12345678901+05:30",
+              "03:04:05.123456789012+05:30"
+            ]
+          ],
+          "seconds": 0.021672,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "p0",
+                "type": "time(0) with time zone"
+              },
+              {
+                "name": "p1",
+                "type": "time(1) with time zone"
+              },
+              {
+                "name": "p2",
+                "type": "time(2) with time zone"
+              },
+              {
+                "name": "p3",
+                "type": "time(3) with time zone"
+              },
+              {
+                "name": "p4",
+                "type": "time(4) with time zone"
+              },
+              {
+                "name": "p5",
+                "type": "time(5) with time zone"
+              },
+              {
+                "name": "p6",
+                "type": "time(6) with time zone"
+              },
+              {
+                "name": "p7",
+                "type": "time(7) with time zone"
+              },
+              {
+                "name": "p8",
+                "type": "time(8) with time zone"
+              },
+              {
+                "name": "p9",
+                "type": "time(9) with time zone"
+              },
+              {
+                "name": "p10",
+                "type": "time(10) with time zone"
+              },
+              {
+                "name": "p11",
+                "type": "time(11) with time zone"
+              },
+              {
+                "name": "p12",
+                "type": "time(12) with time zone"
+              }
+            ],
+            "rows": [
+              [
+                "03:04:05+05:30",
+                "03:04:05.1+05:30",
+                "03:04:05.12+05:30",
+                "03:04:05.123+05:30",
+                "03:04:05.1235+05:30",
+                "03:04:05.12346+05:30",
+                "03:04:05.123457+05:30",
+                "03:04:05.1234568+05:30",
+                "03:04:05.12345679+05:30",
+                "03:04:05.123456789+05:30",
+                "03:04:05.1234567890+05:30",
+                "03:04:05.12345678901+05:30",
+                "03:04:05.123456789012+05:30"
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_171735_00154_rbiei",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 11,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 720,
+              "spilledBytes": 0
+            },
+            "duration_ms": 17.878
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "timestamp_precision",
+          "sql": "SELECT CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012' AS timestamp(0)) AS \"p0\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012' AS timestamp(1)) AS \"p1\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012' AS timestamp(2)) AS \"p2\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012' AS timestamp(3)) AS \"p3\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012' AS timestamp(4)) AS \"p4\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012' AS timestamp(5)) AS \"p5\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012' AS timestamp(6)) AS \"p6\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012' AS timestamp(7)) AS \"p7\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012' AS timestamp(8)) AS \"p8\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012' AS timestamp(9)) AS \"p9\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012' AS timestamp(10)) AS \"p10\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012' AS timestamp(11)) AS \"p11\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012' AS timestamp(12)) AS \"p12\"",
+          "expected_columns": [
+            {
+              "name": "p0",
+              "type": "timestamp(0)"
+            },
+            {
+              "name": "p1",
+              "type": "timestamp(1)"
+            },
+            {
+              "name": "p2",
+              "type": "timestamp(2)"
+            },
+            {
+              "name": "p3",
+              "type": "timestamp(3)"
+            },
+            {
+              "name": "p4",
+              "type": "timestamp(4)"
+            },
+            {
+              "name": "p5",
+              "type": "timestamp(5)"
+            },
+            {
+              "name": "p6",
+              "type": "timestamp(6)"
+            },
+            {
+              "name": "p7",
+              "type": "timestamp(7)"
+            },
+            {
+              "name": "p8",
+              "type": "timestamp(8)"
+            },
+            {
+              "name": "p9",
+              "type": "timestamp(9)"
+            },
+            {
+              "name": "p10",
+              "type": "timestamp(10)"
+            },
+            {
+              "name": "p11",
+              "type": "timestamp(11)"
+            },
+            {
+              "name": "p12",
+              "type": "timestamp(12)"
+            }
+          ],
+          "expected_rows": [
+            [
+              "2024-01-02T03:04:05",
+              "2024-01-02T03:04:05.1",
+              "2024-01-02T03:04:05.12",
+              "2024-01-02T03:04:05.123",
+              "2024-01-02T03:04:05.1235",
+              "2024-01-02T03:04:05.12346",
+              "2024-01-02T03:04:05.123457",
+              "2024-01-02T03:04:05.1234568",
+              "2024-01-02T03:04:05.12345679",
+              "2024-01-02T03:04:05.123456789",
+              "2024-01-02T03:04:05.1234567890",
+              "2024-01-02T03:04:05.12345678901",
+              "2024-01-02T03:04:05.123456789012"
+            ]
+          ],
+          "seconds": 0.017447,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "p0",
+                "type": "timestamp(0)"
+              },
+              {
+                "name": "p1",
+                "type": "timestamp(1)"
+              },
+              {
+                "name": "p2",
+                "type": "timestamp(2)"
+              },
+              {
+                "name": "p3",
+                "type": "timestamp(3)"
+              },
+              {
+                "name": "p4",
+                "type": "timestamp(4)"
+              },
+              {
+                "name": "p5",
+                "type": "timestamp(5)"
+              },
+              {
+                "name": "p6",
+                "type": "timestamp(6)"
+              },
+              {
+                "name": "p7",
+                "type": "timestamp(7)"
+              },
+              {
+                "name": "p8",
+                "type": "timestamp(8)"
+              },
+              {
+                "name": "p9",
+                "type": "timestamp(9)"
+              },
+              {
+                "name": "p10",
+                "type": "timestamp(10)"
+              },
+              {
+                "name": "p11",
+                "type": "timestamp(11)"
+              },
+              {
+                "name": "p12",
+                "type": "timestamp(12)"
+              }
+            ],
+            "rows": [
+              [
+                "2024-01-02T03:04:05",
+                "2024-01-02T03:04:05.1",
+                "2024-01-02T03:04:05.12",
+                "2024-01-02T03:04:05.123",
+                "2024-01-02T03:04:05.1235",
+                "2024-01-02T03:04:05.12346",
+                "2024-01-02T03:04:05.123457",
+                "2024-01-02T03:04:05.1234568",
+                "2024-01-02T03:04:05.12345679",
+                "2024-01-02T03:04:05.123456789",
+                "2024-01-02T03:04:05.1234567890",
+                "2024-01-02T03:04:05.12345678901",
+                "2024-01-02T03:04:05.123456789012"
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_171735_00155_rbiei",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 9,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 776,
+              "spilledBytes": 0
+            },
+            "duration_ms": 15.056
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "timestamp_zone_precision",
+          "sql": "SELECT CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012 UTC' AS timestamp(0) with time zone) AS \"p0\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012 UTC' AS timestamp(1) with time zone) AS \"p1\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012 UTC' AS timestamp(2) with time zone) AS \"p2\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012 UTC' AS timestamp(3) with time zone) AS \"p3\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012 UTC' AS timestamp(4) with time zone) AS \"p4\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012 UTC' AS timestamp(5) with time zone) AS \"p5\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012 UTC' AS timestamp(6) with time zone) AS \"p6\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012 UTC' AS timestamp(7) with time zone) AS \"p7\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012 UTC' AS timestamp(8) with time zone) AS \"p8\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012 UTC' AS timestamp(9) with time zone) AS \"p9\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012 UTC' AS timestamp(10) with time zone) AS \"p10\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012 UTC' AS timestamp(11) with time zone) AS \"p11\", CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012 UTC' AS timestamp(12) with time zone) AS \"p12\"",
+          "expected_columns": [
+            {
+              "name": "p0",
+              "type": "timestamp(0) with time zone"
+            },
+            {
+              "name": "p1",
+              "type": "timestamp(1) with time zone"
+            },
+            {
+              "name": "p2",
+              "type": "timestamp(2) with time zone"
+            },
+            {
+              "name": "p3",
+              "type": "timestamp(3) with time zone"
+            },
+            {
+              "name": "p4",
+              "type": "timestamp(4) with time zone"
+            },
+            {
+              "name": "p5",
+              "type": "timestamp(5) with time zone"
+            },
+            {
+              "name": "p6",
+              "type": "timestamp(6) with time zone"
+            },
+            {
+              "name": "p7",
+              "type": "timestamp(7) with time zone"
+            },
+            {
+              "name": "p8",
+              "type": "timestamp(8) with time zone"
+            },
+            {
+              "name": "p9",
+              "type": "timestamp(9) with time zone"
+            },
+            {
+              "name": "p10",
+              "type": "timestamp(10) with time zone"
+            },
+            {
+              "name": "p11",
+              "type": "timestamp(11) with time zone"
+            },
+            {
+              "name": "p12",
+              "type": "timestamp(12) with time zone"
+            }
+          ],
+          "expected_rows": [
+            [
+              "2024-01-02T03:04:05 UTC",
+              "2024-01-02T03:04:05.1 UTC",
+              "2024-01-02T03:04:05.12 UTC",
+              "2024-01-02T03:04:05.123 UTC",
+              "2024-01-02T03:04:05.1235 UTC",
+              "2024-01-02T03:04:05.12346 UTC",
+              "2024-01-02T03:04:05.123457 UTC",
+              "2024-01-02T03:04:05.1234568 UTC",
+              "2024-01-02T03:04:05.12345679 UTC",
+              "2024-01-02T03:04:05.123456789 UTC",
+              "2024-01-02T03:04:05.1234567890 UTC",
+              "2024-01-02T03:04:05.12345678901 UTC",
+              "2024-01-02T03:04:05.123456789012 UTC"
+            ]
+          ],
+          "seconds": 0.020645,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "p0",
+                "type": "timestamp(0) with time zone"
+              },
+              {
+                "name": "p1",
+                "type": "timestamp(1) with time zone"
+              },
+              {
+                "name": "p2",
+                "type": "timestamp(2) with time zone"
+              },
+              {
+                "name": "p3",
+                "type": "timestamp(3) with time zone"
+              },
+              {
+                "name": "p4",
+                "type": "timestamp(4) with time zone"
+              },
+              {
+                "name": "p5",
+                "type": "timestamp(5) with time zone"
+              },
+              {
+                "name": "p6",
+                "type": "timestamp(6) with time zone"
+              },
+              {
+                "name": "p7",
+                "type": "timestamp(7) with time zone"
+              },
+              {
+                "name": "p8",
+                "type": "timestamp(8) with time zone"
+              },
+              {
+                "name": "p9",
+                "type": "timestamp(9) with time zone"
+              },
+              {
+                "name": "p10",
+                "type": "timestamp(10) with time zone"
+              },
+              {
+                "name": "p11",
+                "type": "timestamp(11) with time zone"
+              },
+              {
+                "name": "p12",
+                "type": "timestamp(12) with time zone"
+              }
+            ],
+            "rows": [
+              [
+                "2024-01-02T03:04:05 UTC",
+                "2024-01-02T03:04:05.1 UTC",
+                "2024-01-02T03:04:05.12 UTC",
+                "2024-01-02T03:04:05.123 UTC",
+                "2024-01-02T03:04:05.1235 UTC",
+                "2024-01-02T03:04:05.12346 UTC",
+                "2024-01-02T03:04:05.123457 UTC",
+                "2024-01-02T03:04:05.1234568 UTC",
+                "2024-01-02T03:04:05.12345679 UTC",
+                "2024-01-02T03:04:05.123456789 UTC",
+                "2024-01-02T03:04:05.1234567890 UTC",
+                "2024-01-02T03:04:05.12345678901 UTC",
+                "2024-01-02T03:04:05.123456789012 UTC"
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_171735_00156_rbiei",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 12,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 440,
+              "spilledBytes": 0
+            },
+            "duration_ms": 18.018
+          },
+          "failures": [],
+          "status": "verified-live"
+        }
+      ]
+    }
+  ],
+  "limitations": [
+    "SELECT-only scalar corpus; not write/session/auth-provider coverage",
+    "Does not establish spooled-storage equivalence or nested type coverage",
+    "No performance comparison is inferred from per-call timings"
+  ],
+  "success": true
+}

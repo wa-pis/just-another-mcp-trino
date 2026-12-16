@@ -106,3 +106,104 @@ CPython 3.13.14, driver 0.341.0, локальный Colima profile `mcp-trino-co
 активен, образ 484 кеширован. Новый writable fixture поднимать скриптом, не брать
 credentials внешней БД. Текущих blockers нет. OAuth/Kerberos live-среды пока
 отсутствуют; их contract checks не требуют выдуманного внешнего live-успеха.
+
+## 2026-12-16 — scalar precision и рекурсивные результаты, задачи 2.1–2.2
+
+Входной checkpoint — `9f73c91`; повторно использованы существующие branch и
+прикреплённый worktree. Перед работой прочитаны config, apply instructions,
+proposal/design, все семь specs, tasks и automation. Чужих изменений и
+конкурирующего этапа не было.
+
+### 2.1 — точность скаляров и протокольная negotiation
+
+В production connection factory включён отдельный `ResultSession` на каждый
+вызов: добавляет только `PARAMETRIC_INTERVAL` на statement endpoints своего
+coordinator. Официальный driver остаётся ответственным за auth, TLS и polling;
+legacy/raw mode сохраняется. Verify/CA явно копируется в публичный HTTP session,
+поскольку driver не применяет connect(verify=...) к supplied session. HTTP session
+освобождается и при ошибке создания/закрытия driver connection; retries не добавлены.
+SQL PATH adapter пока отдельный, его интеграция остаётся задачей 4.3. При этой
+интеграции нужно сохранить и interval capability.
+
+20 interval wire cases покрывают флаг off/on, scalar и nested precision, знак,
+NULL, page requests, ошибки без повторного submission, scope/redirect и IPv6 zone
+`%en0` / `%25en0` (отдельный interface остаётся за пределами origin). Stock driver
+без флага возвращает millisecond-rounded legacy interval; расширение сохраняет
+все 12 цифр и qualifier metadata. Ещё 4 connection setup cases проверяют отдельные
+HTTP sessions, default/private CA verify и cleanup при ошибках connect/close.
+
+Live corpus обнаружил отдельную потерю точности **до получения результата**:
+SQLGlot превращал `DECIMAL '999999999999999999999999999999.99999999'` в
+CAST с default scale=0. Read-only guard теперь выполняет прежние AST-проверки,
+затем возвращает исходный span по public tokenizer offsets без SQL regeneration.
+Удаляются только наружные comments и trailing delimiters. Проверки запрета
+записи, batch, state changes и passthrough сохранены; 7 новых precision cases
+включают фактический HTTP/MCP submission неизменённого DECIMAL literal.
+
+Неподдерживаемый SQLGlot синтаксис остаётся fail-closed, включая некоторые явные
+CAST к новым parametric interval types. Nullable interval проверен через
+IF(false, literal, NULL), а не через обход policy. Общий native SQL относится к 3.2.
+Параметризованные interval result types уже проходят через существующий raw
+converter, включая nested children; values.py менять не потребовалось.
+
+### 2.2 — ARRAY/ROW
+
+[Recursive evidence](../../../docs/evidence/recursive-trino-484.json):
+5 SELECT-only live cases через настоящий MCP stdio и отдельный raw driver reference,
+31 applicable checks — pass. Проверены quoted/duplicate ROW fields (в том числе
+comma/parentheses/escaped quote), unnamed ROW, порядок и глубина ARRAY, empty/NULL
+контейнеры и дети, timestamp(12) у верхней границы, отрицательная DATE, binary
+empty/null. qdigest внутри ARRAY(ROW) сравнивается как точный raw coordinator
+base64 рядом с VARBINARY/timestamp; семантический sketch decoder не заявляется.
+Два новых wire/MCP cases подтверждают те же границы с несколькими строками,
+включая synthetic unknown connector leaf. Исходный рекурсивный codec прошёл эти
+проверки без изменения реализации.
+
+Воспроизведение: `scripts/local_trino.py up` с локальным Unix Docker socket,
+затем `scripts/trino_scalar_smoke.py` и `scripts/trino_recursive_smoke.py` через
+`.venv/bin/python`, после чего `scripts/local_trino.py down`. Только generated
+fixture state; `.env` внешней БД не читается. Политика тестов — SELECT-only,
+HTTPS с private CA verification и собственный Basic user; credentials и runtime
+не входят в evidence. Успех не распространяется на spooled-storage equivalence,
+внешние OAuth/Kerberos providers, все MAP keys или NUMBER/VARIANT.
+
+### Итоговые acceptance checks этого checkpoint
+
+[Scalar evidence](../../../docs/evidence/scalar-trino-484.json) и
+[воспроизведение](../../../docs/scalar-compatibility.md): **30/30 MCP calls**,
+15 групп × 2 settings profiles, **300 scalar values**. Это число вызовов MCP,
+не всех SQL/HTTP requests fixture. Прямой stock-driver interval reference
+проверен отдельно и подтверждает потерю precision/qualifier без capability.
+
+Подтверждены BOOLEAN и границы всех integer размеров, точный BIGINT >2^53,
+REAL/DOUBLE finite/±0/NaN/±Infinity, DECIMAL p=1/18/19/38 со scale=0/8/38 и знаком,
+CHAR padding, пустой/Unicode/date-like VARCHAR, JSON text, binary empty/00ff,
+UUID и IPv4/IPv6. DATE включает отрицательный/нулевой/расширенный год; time и
+оба timestamp семейства — зоны и верхние границы. Дополнительный sweep
+**P=0..12 для всех четырёх TIME/TIMESTAMP семейств** (52 значения на profile)
+сравнивает независимое ожидаемое SQL CAST округление через Decimal ROUND_HALF_UP.
+Интервалы покрывают все qualifiers YEAR/MONTH/DAY/HOUR/MINUTE/SECOND, отрицательные
+и picosecond значения, соответствующие declared types и nullable результаты.
+Для всех live cases проверены exact JSON kinds/values/types и отсутствие truncation
+при обоих profiles. Два новых scalar wire/MCP cases отдельно проверяют 38 колонок
+и typed NULL без внешнего coordinator.
+
+- `.venv/bin/pytest -q` — **219 passed / 5.00 s** (все 184 предыдущих + 35 новых).
+- `.venv/bin/ruff check . --no-cache` — pass.
+- `.venv/bin/ruff format --check . --no-cache` — 49 files already formatted.
+- `.venv/bin/mypy src --cache-dir /tmp/just-another-mcp-trino-mypy-cache` —
+  success, 9 source files.
+- Новые corpus scripts прошли live acceptance; `.env`, generated state, CA и
+  credentials не включены в отчёты. Runtime и свой контейнер удалены через `down`.
+- `openspec validate enable-full-trino-compatibility --strict --no-interactive --json` —
+  valid=true, issues=[]. `git diff --check` и локальные Markdown links — pass.
+- Docker context остался `colima-pg17-three-servers`; исходный read-only Trino
+  остался healthy, disposable контейнер отсутствует.
+- Матрица и [codec contract](../../../docs/result-codecs.md) обновлены с отдельными
+  границами live, contract, stock-driver limitation и оставшихся gaps.
+
+После проверки отмечены 2.1 и 2.2: **6/37 завершено, 31 осталось**. Следующая
+готовая задача — 2.3 (scalar/composite MAP keys и tagged raw при необратимом wire),
+затем 2.4 и 2.5. Внешние auth providers по-прежнему не проверены live; это не
+blocker для следующих codec задач. Текущих blockers нет. Пакет остаётся в feature
+branch; новый full API, session lifecycle и финальная поставка ещё не завершены.

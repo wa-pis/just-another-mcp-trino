@@ -1,4 +1,4 @@
-"""Small public HTTP-session extension for SQL PATH in Trino 484.
+"""Small public HTTP-session extensions for missing Trino 484 capabilities.
 
 Use one instance per connection. The official driver remains responsible for
 authentication, TLS, requests, result pages, and its supported session headers.
@@ -27,9 +27,17 @@ def _origin(url: str | None) -> tuple[str, str, int] | None:
             or parts.password is not None
         ):
             return None
+        hostname = parts.hostname.lower()
+        if ":" in hostname:
+            address, delimiter, zone = hostname.partition("%")
+            if delimiter and zone.startswith("25"):
+                # RFC 6874 encodes only the IPv6 zone delimiter as %25.
+                # requests performs this encoding on prepared URLs, while the
+                # configured origin may contain the raw % interface delimiter.
+                hostname = f"{address}%{zone[2:]}"
         return (
             parts.scheme,
-            parts.hostname.lower(),
+            hostname,
             parts.port or (443 if parts.scheme == "https" else 80),
         )
     except ValueError:
@@ -138,3 +146,50 @@ class SqlPathSession(Session):
         with self._path_lock:
             self._sql_path = None
         super().close()
+
+
+class ResultSession(Session):
+    """Request exact interval results through the public http_session hook.
+
+    PARAMETRIC_INTERVAL preserves interval qualifiers and fractional precision
+    before the driver's raw values reach application codecs. This session does
+    not advertise PATH or VARIANT, parse values, retry SQL, or retain SQL state.
+    Configure verify/auth through requests and use one instance per connection.
+    """
+
+    def __init__(self, coordinator_url: str) -> None:
+        super().__init__()
+        origin = _origin(coordinator_url)
+        parts = urlsplit(coordinator_url)
+        if origin is None or parts.path not in {"", "/"} or parts.query or parts.fragment:
+            raise ValueError("coordinator_url must be an absolute HTTP or HTTPS origin.")
+        self._coordinator_origin = origin
+
+    def _is_statement(self, url: str | None) -> bool:
+        if _origin(url) != self._coordinator_origin:
+            return False
+        path = urlsplit(url or "").path
+        return path == "/v1/statement" or path.startswith("/v1/statement/")
+
+    def send(self, request: PreparedRequest, **kwargs: Any) -> Response:
+        if self._is_statement(request.url):
+            capabilities = _capabilities(request.headers.get(_CAPABILITIES, ""))
+            if "PARAMETRIC_INTERVAL" not in capabilities:
+                capabilities.append("PARAMETRIC_INTERVAL")
+            request.headers[_CAPABILITIES] = ",".join(capabilities)
+        return super().send(request, **kwargs)
+
+    def rebuild_auth(self, prepared_request: PreparedRequest, response: Response) -> None:
+        super().rebuild_auth(prepared_request, response)
+        if self._is_statement(response.request.url) and not self._is_statement(
+            prepared_request.url
+        ):
+            capabilities = [
+                value
+                for value in _capabilities(prepared_request.headers.get(_CAPABILITIES, ""))
+                if value != "PARAMETRIC_INTERVAL"
+            ]
+            if capabilities:
+                prepared_request.headers[_CAPABILITIES] = ",".join(capabilities)
+            else:
+                prepared_request.headers.pop(_CAPABILITIES, None)

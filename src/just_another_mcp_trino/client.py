@@ -12,6 +12,7 @@ from requests import exceptions as request_errors
 from trino.exceptions import HttpError, TrinoAuthError, TrinoConnectionError, TrinoQueryError
 
 from just_another_mcp_trino.config import Settings
+from just_another_mcp_trino.protocol import ResultSession
 from just_another_mcp_trino.values import json_value, result_converter
 
 _STAT_KEYS = frozenset(
@@ -90,11 +91,18 @@ class TrinoClient:
             raise ExecutionError(f"max_rows must be an integer from 1 to {self.settings.max_rows}.")
 
         connection: Any = None
+        http_session: ResultSession | None = None
         cursor: Any = None
         started = time.monotonic()
         try:
+            kwargs = self.settings.connection_kwargs()
+            http_session = ResultSession(
+                f"{kwargs['http_scheme']}://{kwargs['host']}:{kwargs['port']}"
+            )
+            # The driver does not apply connect(verify=...) to a supplied Session.
+            http_session.verify = kwargs["verify"]
             connection = trino.dbapi.connect(  # type: ignore[no-untyped-call]
-                **self.settings.connection_kwargs()
+                **kwargs, http_session=http_session
             )
             cursor = connection.cursor()
             if parameters is None:
@@ -198,6 +206,10 @@ class TrinoClient:
             if connection is not None:
                 with suppress(Exception):
                     connection.close()
+            # Also release the public HTTP resource if connect/close failed.
+            if http_session is not None:
+                with suppress(Exception):
+                    http_session.close()
 
     def _result(
         self,

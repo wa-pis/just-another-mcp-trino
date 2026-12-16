@@ -93,7 +93,10 @@ For example, `TIMESTAMP '2024-01-02 03:04:05.123456789012'` becomes
 
 Binary values use `{"base64": "..."}`. Maps with non-character SQL keys use
 `{"entries": [[key, value], ...]}`, including date and decimal keys whose JSON
-values are strings. Arrays and row fields retain their order and null values.
+values are strings. Arrays and row fields retain their order and null values,
+including duplicate or quoted field names. On Trino 484, interval precision and
+qualifiers are negotiated with `PARAMETRIC_INTERVAL` before raw conversion.
+See the [result codecs and precision contract](docs/result-codecs.md) for details.
 
 Each call uses its own connection. Fetching stops at the row or response-size
 limit and unfinished queries are cancelled. Requests use no automatic retries,
@@ -126,8 +129,10 @@ and set `TRINO_HTTP_SCHEME=http` and `TRINO_PORT=8080`.
 ## Query scope
 
 The SQL guard parses the Trino dialect and permits a single `SELECT`, CTE,
-set operation, or `VALUES` query. Write statements, multiple statements,
-procedures, and connector passthrough query functions are rejected. There is
+set operation, or `VALUES` query. Validated SQL retains its original literal
+spelling and precision; surrounding comments and trailing delimiters are removed.
+Write statements, multiple statements, procedures, and connector passthrough
+query functions are rejected. There is
 no write mode in the first version.
 
 Use a Trino identity restricted to the catalogs and tables it needs, with
