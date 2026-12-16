@@ -1,0 +1,61 @@
+schema: spec-driven
+
+context: |
+  Language: Russian
+  All artifacts must be written in Russian.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+  Project: just-another-mcp-trino, Python >=3.11, private GitHub wa-pis/just-another-mcp-trino.
+  Baseline: v0.1.1, commit dace483; official trino-python-client 0.341, MCP stdio,
+  Pydantic structured results and SQLGlot Trino dialect. Temporal precision/range fix
+  is complete: 152 tests, actual Trino 484 comparison 96/96, temporal/nested probes pass.
+  The user explicitly authorized expanding support to writes, DDL and procedures,
+  requested this OpenSpec plan, and authorized automated implementation afterwards.
+  Full compatibility means an explicit, tested Trino 484 capability matrix, native SQL
+  forwarding in full mode, complete result-type handling, sessions, transactions,
+  authentication supported by the selected official driver and lifecycle/protocol errors.
+  It does not mean every connector implements every operation or every future version
+  is certified. Coordinator permissions and connector capabilities remain authoritative.
+  Keep read-only as the backward-compatible default; full mode is an explicit setting.
+  Tests that mutate data must use disposable local catalogs/schemas, never an external
+  user database. Connection secrets, .env, private certificates and runtime files stay ignored.
+  Planning precedes implementation. Do not mark tasks complete without their checks.
+
+rules:
+  proposal:
+    - State observable scope and compatibility boundaries; list the new capability specs.
+  specs:
+    - Use normative SHALL requirements and concrete WHEN/THEN scenarios, including failure paths.
+  design:
+    - Cover native SQL, result encoding, session isolation, transactions, update counts and retry ambiguity.
+  tasks:
+    - Use dependency-ordered checkboxes with acceptance checks and checkpoints small enough for automation runs.
+
+operations:
+  apply:
+    guidance:
+      - Read the change proposal, design, all specs and tasks before implementation.
+      - Preserve the completed v0.1.1 fix and existing MCP tool contracts.
+      - Work on codex/full-trino-compatibility and update task checkboxes only after verification.
+      - Stop on a real blocker, preserve progress, and report exact evidence instead of bypassing a requirement.
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always include a "Non-goals" section
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing

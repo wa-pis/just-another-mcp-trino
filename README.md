@@ -155,3 +155,10 @@ uvx --from . just-another-mcp-trino --env-file /absolute/path/to/.env
 PyPI publication is pending. The server has been tested against a local Trino 484
 with TLS, password authentication, and TPCH data. See the
 [comparison with Akko](docs/comparison.md) for results and test scope.
+
+The next compatibility expansion, including native SQL, DML/DDL/CALL and managed
+sessions, is planned in OpenSpec:
+[proposal](openspec/changes/enable-full-trino-compatibility/proposal.md),
+[design](openspec/changes/enable-full-trino-compatibility/design.md), and
+[implementation tasks](openspec/changes/enable-full-trino-compatibility/tasks.md).
+These are planned capabilities, not features of 0.1.1.
