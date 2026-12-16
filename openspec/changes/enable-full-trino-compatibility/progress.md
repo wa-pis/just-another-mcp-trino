@@ -646,3 +646,96 @@ execute/get_capabilities с прежними read-tools, truthful annotations, r
 policy и MCP errors. Managed sessions, lifecycle/cancel, spooling и внешний auth
 остаются следующими задачами; текущих blockers нет. Автоматизация продолжается,
 main merge/PyPI/final draft PR не выполнялись.
+
+
+## 2026-12-16 — публичный stateless MCP execute, задачи 3.4–3.5
+
+База feature checkpoint `a1fa6f7`, прежний прикреплённый worktree. Main и
+feature branch перед работой чистые, параллельного исполнения этапа нет.
+Повторно получен apply status 12/37 complete, state=ready; текущие config,
+proposal/design/specs, tasks и automation использованы для scoped реализации.
+
+### Публичный контракт
+
+В обоих режимах добавлены `execute(sql, parameters?, session_id?, max_rows?)`
+и `get_capabilities`. Новый execute вызывает существующий mode-aware
+StatementExecutor; startup read-only остаётся default, запись требует явного
+`TRINO_ACCESS_MODE=full` и прав Trino. Исходный SQL и binding проходят тем же
+путём, что в 3.2–3.3. Любой non-null session_id отвергается до сети, как и
+stateful SQL без управляемой сессии; open/close/session ownership относятся к 4.x.
+
+В MCP SDK 2.3 публичная аннотация `Annotated[CallToolResult, StatementResult]`
+публикует success schema, сохраняет backward-compatible JSON text и выдаёт
+structured content. Ошибки имеют isError=true и пять полей: message, error_name,
+error_code, query_id, outcome. Native diagnostics сохраняются, настроенный
+пароль редактируется в сообщении и строковых metadata. Untyped non-integer
+error_code не выдаётся за настоящий code. Локальная ошибка возвращает null
+для недоступных native attrs. Строгая проверка raw arguments выполняется до
+SDK coercion, чтобы не принимать JSON-строки как массивы, строку `"null"` как
+пустой session ID или неизвестные аргументы и не выводить отвергнутые значения.
+Публикуется та же input schema с запретом extra keys. Настройки и шесть прежних
+функций/API не расширяют свои полномочия; добавлены только два инструмента.
+
+Execute аннотирован false/true/false/true для readOnly/destructive/idempotent/
+openWorld, capabilities — true/false/true/false. get_capabilities локально
+возвращает actual access mode, server/driver/tested Trino versions, семейства,
+request/query/row/byte/input limits и отсутствие managed sessions. При omitted
+max_rows действует min(100, cap); explicit overcap отвергается до сети. Tested
+Trino version не подменяет introspection подключённого coordinator.
+
+### Контрактные проверки
+
+9 новых [MCP tests](../../../tests/test_mcp_execute.py), включая реальный stdio
+и fake coordinator: обе schema/annotation группы, lazy tools/list/capabilities,
+pre-wire read-only, unknown session и strict rejected inputs без echo,
+row cap 2/150, native Unicode forwarding и driver binding. Native code/ID и
+structured isError прошли SDK auto и legacy. Pending truncation с query ID
+возвращает outcome_unknown и инициирует DELETE; это не доказательство active
+MCP request cancellation или taxonomy любого transport failure. Redaction
+контракт подтверждён реальными драйвером и fake HTTP через in-process MCP.
+Четыре прежних discovery assertions расширены на два имени; проверки точных
+полей/схем/annotations и поведения всех шести legacy tools сохранены.
+
+Targeted: **63 passed / 5.01 s**. Полный suite: **430 passed / 13.86 s**
+(все 421 предыдущий + 9 новых). Ruff check pass, format --check 73 files,
+mypy success 14 source files. Независимый review публичного MCP SDK path,
+матрицы ошибок и legacy assertions не нашёл существенных замечаний.
+
+### Live acceptance и cleanup
+
+[Сценарий](../../../scripts/trino_mcp_execute_smoke.py),
+[публичный контракт](../../../docs/mcp-execution.md),
+[обезличенный отчёт](../../../docs/evidence/mcp-execute-trino-484.json):
+**29 cases / 278 из 278 checks**. Реальные два stdio subprocess с явным full и
+read-only default. Trino 484 image
+`sha256:0d22d9d4333a49dbb3194118d9a14e6726ed90f7eb76afdfe883df90a8b6ece1`,
+driver 0.341.0, MCP SDK 2.3.0, CPython 3.13.14, HTTPS с CA verification и Basic,
+10 rows/8192 bytes, 20-second query и 5-second request limits. Проверки изменения
+данных и CALL использовали только собственную одноразовую Memory/TPCH/system fixture.
+
+- Ровно восемь tools в обоих режимах. Default legacy query и default execute
+  SELECT прошли; temporal/date/VARBINARY exact. SHOW CATALOGS/TABLES, DESCRIBE
+  и EXPLAIN вернули фактические результаты.
+- CREATE SCHEMA/TABLE, INSERT 0/2, CTAS 2, ADD COLUMN, TRUNCATE и DROP прошли.
+  Оба INSERT имеют row_count=1 при update_count=0/2; DDL без счётчика сохраняет
+  null. Independent reads подтвердили эффекты, nullable-столбец и пустую таблицу.
+- CALL system.runtime.kill_query с именованными bound parameters вызван только
+  для собственного held TPCH query, проверенного RUNNING→FAILED. Возвращены
+  metric_name/metric_value без строк; target закрыт.
+- Memory UPDATE/DELETE/MERGE вернули native NOT_SUPPORTED (13) с isError и
+  доступным query ID, данные не изменились. Invalid SQL сохранил SYNTAX_ERROR (1);
+  default write, legacy query write при full и full USE без сессии отвергнуты
+  локально. Отдельные wire tests доказали нулевое число SQL запросов при отказах.
+
+Отчёт независимо проверен на 29 cases/278 booleans, verified schema absence,
+закрытый CALL target и отсутствие generated password/user/CA path, endpoint,
+namespace, schema/query IDs. Внешняя .env/БД не использовались. Disposable
+контейнер `mcp-trino-compat-ba9db0a169d5d74c` и runtime удалены. Docker context
+остался colima-pg17-three-servers, исходный read-only container healthy на 18443.
+
+Matrix и README различают stateless API текущей ветки и старый релиз 0.1.1.
+Завершены только **3.4 и 3.5: 14/37 complete, 23 осталось**. Ближайшая задача —
+4.1: open_session/close_session, owner-scoped handles и проверяемый контекст.
+Full lifecycle, общий timeout/cancel/error contract, auth/spooling и упаковка
+остаются в плане. Блокеров и действий пользователя нет; автоматизация активна.
+Main, версия пакета, публичная публикация и финальный draft PR не менялись.

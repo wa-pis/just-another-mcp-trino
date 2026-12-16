@@ -98,6 +98,8 @@ def test_subprocess_stdio_negotiation_and_tool_discovery(mode: str) -> None:
                 "describe_table",
                 "query",
                 "explain",
+                "execute",
+                "get_capabilities",
             }
 
     asyncio.run(run())

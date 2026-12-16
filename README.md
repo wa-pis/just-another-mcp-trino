@@ -2,7 +2,7 @@
 
 A small Python MCP server for exploring Trino and running queries with bounded,
 structured results. Connect it to Codex, Claude Desktop, or another MCP client
-over stdio.
+over stdio. SQL access is read-only by default.
 
 ## Run locally
 
@@ -74,6 +74,8 @@ Only stdio is supported in this version.
 | `describe_table(catalog, schema, table)` | Inspect column names, types, and comments. |
 | `query(sql, max_rows=100)` | Run one supported query and return at most the requested number of rows. |
 | `explain(sql)` | Get a query plan without executing the query. |
+| `execute(sql, parameters?, session_id?, max_rows?)` | Run one statement under the startup policy and return its result and update metadata. |
+| `get_capabilities()` | Inspect access mode, limits and tested versions without contacting Trino. |
 
 Results contain column definitions and row arrays, alongside `truncated`,
 `query_id`, and query statistics. Separate columns and rows preserve duplicate
@@ -114,9 +116,11 @@ so an uncertain query submission is not silently repeated.
 | `TRINO_CATALOG` | Unset | Default catalog for unqualified SQL names. |
 | `TRINO_SCHEMA` | Unset | Default schema for unqualified SQL names. |
 | `TRINO_CA_BUNDLE` | Unset | Path to an existing CA bundle for TLS verification. |
+| `TRINO_ACCESS_MODE` | `read-only` | Set `full` explicitly to allow native SQL writes, DDL and procedures through `execute`. |
+| `TRINO_MAX_SQL_LENGTH` | `100000` | Character limit for `execute` input, from 1 to 100000. |
 | `TRINO_REQUEST_TIMEOUT_SECONDS` | `30` | Timeout for each HTTP request. |
 | `TRINO_QUERY_TIMEOUT_SECONDS` | `60` | Trino `query_max_run_time`, including queueing and planning. |
-| `TRINO_MAX_ROWS` | `1000` | Maximum rows per tool result; `query` defaults to 100. |
+| `TRINO_MAX_ROWS` | `1000` | Maximum rows per tool result; `query` and `execute` default to the smaller of 100 and this limit. |
 | `TRINO_MAX_RESULT_BYTES` | `100000` | UTF-8 byte budget for the structured result JSON. |
 
 The byte budget includes result metadata. MCP framing and a client's text
@@ -131,14 +135,17 @@ and set `TRINO_HTTP_SCHEME=http` and `TRINO_PORT=8080`.
 The SQL guard parses the Trino dialect and permits a single `SELECT`, CTE,
 set operation, or `VALUES` query. Validated SQL retains its original literal
 spelling and precision; surrounding comments and trailing delimiters are removed.
-Write statements, multiple statements, procedures, and connector passthrough
-query functions are rejected. There is
-no write mode in the first version.
+The existing `query` and `explain` tools always enforce their read policy.
+In the default mode, `execute` also permits recognized metadata and read plans.
+In `full`, `execute` sends the original statement through the Trino driver;
+the coordinator checks its grammar and permissions. Use separate calls for
+separate statements. Session commands require a managed session, which this
+checkpoint does not yet provide. See the [MCP execution contract](docs/mcp-execution.md)
+for parameters, update counts and structured errors.
 
-Use a Trino identity restricted to the catalogs and tables it needs, with
-SELECT-only permissions. SQL validation cannot sandbox connector behavior or
-side effects from custom functions; database access control remains the
-authority for what the identity may do.
+Give the Trino identity only the permissions and catalogs it needs. SQL
+validation cannot sandbox connector behavior or side effects from custom
+functions; Trino access control determines what the identity can do.
 
 ## Development and packaging
 
@@ -161,12 +168,13 @@ PyPI publication is pending. The server has been tested against a local Trino 48
 with TLS, password authentication, and TPCH data. See the
 [comparison with Akko](docs/comparison.md) for results and test scope.
 
-The next compatibility expansion, including native SQL, DML/DDL/CALL and managed
-sessions, is planned in OpenSpec:
+This branch implements stateless native SQL including DML, DDL and CALL.
+OpenSpec tracks that work and the remaining managed sessions, transactions and
+protocol expansion:
 [proposal](openspec/changes/enable-full-trino-compatibility/proposal.md),
 [design](openspec/changes/enable-full-trino-compatibility/design.md), and
 [implementation tasks](openspec/changes/enable-full-trino-compatibility/tasks.md).
-These are planned capabilities, not features of 0.1.1.
+The 0.1.1 release predates the new `execute` and `get_capabilities` tools.
 
 Compatibility work is tracked in the [capability matrix](docs/compatibility-matrix.md).
 The [disposable local Trino fixture](docs/local-trino.md) supports reproducible

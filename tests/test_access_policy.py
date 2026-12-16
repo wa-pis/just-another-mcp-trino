@@ -82,10 +82,10 @@ def test_full_mode_keeps_the_exact_legacy_tool_contract(
             assert settings.access_mode == (mode or "read-only")
             async with Client(create_server(settings)) as client:
                 tools = {tool.name: tool for tool in (await client.list_tools()).tools}
-            assert set(tools) == set(INPUT_FIELDS)
+            assert set(tools) == set(INPUT_FIELDS) | {"execute", "get_capabilities"}
             contract = {}
-            for name, tool in tools.items():
-                properties, required = INPUT_FIELDS[name]
+            for name, (properties, required) in INPUT_FIELDS.items():
+                tool = tools[name]
                 assert set(tool.input_schema["properties"]) == properties
                 assert tool.input_schema.get("required", []) == required
                 assert tool.output_schema is not None

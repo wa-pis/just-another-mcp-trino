@@ -18,8 +18,8 @@
 - [x] 3.1 Добавить валидируемый TRINO_ACCESS_MODE=read-only|full с read-only default; тестами проверить прежнюю конфигурацию, отклонение неверного режима и pre-wire отказ на пользовательские мутации в read-only.
 - [x] 3.2 Реализовать full-mode execute исходного SQL без SQLGlot round-trip и разбиения по semicolon; wire/live тестами проверить byte-for-byte SQL, SQL UDF с внутренними semicolon и отказ coordinator на batch до побочных эффектов.
 - [x] 3.3 Поддержать parameter binding официального драйвера и stateless EXECUTE IMMEDIATE; тестами проверить числа, даты, строки с кавычками, NULL и отсутствие ручной SQL-интерполяции или повтора изменяющего statement.
-- [ ] 3.4 Проверить end-to-end SELECT/SHOW/DESCRIBE/EXPLAIN, поддерживаемые DML/DDL и CALL; подтвердить rows/update counts и прозрачную ошибку Trino для неподдерживаемой connector операции.
-- [ ] 3.5 Добавить execute/get_capabilities и совместимые MCP schemas/annotations; tools/list и actual stdio tests должны подтверждать прежние read-tools, truthful annotations, runtime policy и isError=true на ошибках.
+- [x] 3.4 Проверить end-to-end SELECT/SHOW/DESCRIBE/EXPLAIN, поддерживаемые DML/DDL и CALL; подтвердить rows/update counts и прозрачную ошибку Trino для неподдерживаемой connector операции.
+- [x] 3.5 Добавить execute/get_capabilities и совместимые MCP schemas/annotations; tools/list и actual stdio tests должны подтверждать прежние read-tools, truthful annotations, runtime policy и isError=true на ошибках.
 
 ## 4. Сессии, prepared statements и транзакции
 

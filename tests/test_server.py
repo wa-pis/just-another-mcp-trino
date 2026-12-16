@@ -56,8 +56,11 @@ def test_tool_discovery_exposes_schemas_and_read_only_annotations(settings: Sett
             "describe_table",
             "query",
             "explain",
+            "execute",
+            "get_capabilities",
         }
-        for tool in tools.values():
+        for name in tools.keys() - {"execute", "get_capabilities"}:
+            tool = tools[name]
             assert tool.annotations is not None
             assert tool.annotations.read_only_hint is True
             assert tool.annotations.destructive_hint is False

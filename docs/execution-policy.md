@@ -16,12 +16,11 @@ TRINO_ACCESS_MODE=read-only
 
 ## Текущее состояние feature branch
 
-Checkpoint 3.1 добавил проверку настройки, 3.2–3.3 — внутренний
-[StatementExecutor](native-execution.md) с native SQL и параметрами драйвера.
-Публичный MCP `execute`, описание режима в `get_capabilities` и managed sessions
-ещё не реализованы: они относятся к задачам 3.5 и 4.x. Поэтому даже `TRINO_ACCESS_MODE=full` пока предоставляет
-только прежние шесть инструментов чтения. Настройка не является заявлением
-о готовности полного режима.
+`execute` и `get_capabilities` доступны через MCP в обоих режимах. При явном
+`TRINO_ACCESS_MODE=full` execute принимает исходный SQL для чтения, DML, DDL,
+CALL и административных команд в пределах прав Trino. `get_capabilities`
+показывает активный режим и лимиты без подключения. Управляемые сессии относятся
+к 4.x; текущие вызовы одноразовые. См. [публичный контракт](mcp-execution.md).
 
 `query` и `explain` сохраняют свой guard в обоих режимах. Распознанный SELECT,
 CTE, set operation или VALUES проходит прежнюю проверку, а мутации, DDL, CALL,
@@ -33,8 +32,8 @@ SQL из quoted identifiers и bound parameters; имена и коммента�
 
 Внутренние методы `TrinoClient` остаются адаптером официального драйвера;
 граница проверки пользовательского SQL — существующие MCP tool handlers и
-новый mode-aware StatementExecutor для будущего execute route. Прямые локальные
-statement probes не доказывают наличия публичного full-mode инструмента.
+mode-aware [StatementExecutor](native-execution.md) для MCP execute. Настройка
+режима проверяется при каждом вызове execute через этот слой.
 
 ## Проверка
 
@@ -47,7 +46,8 @@ statement probes не доказывают наличия публичного f
 режимах и чтение через настоящий MCP/официальный драйвер с fake coordinator.
 Для нового внутреннего сервиса [N-contract/N-live](native-execution.md)
 проверяют сохранение full SQL, single-statement parser coordinator, binding и
-stateful prefixes. Публичный live MCP full-mode API этим этапом не заявлен.
+stateful prefixes. Публичный путь отдельно проверен на [Trino 484](mcp-execution.md)
+и в [stdio/wire тестах](../tests/test_mcp_execute.py).
 
 Полная область будущей политики описана в
 [execution-policy spec](../openspec/changes/enable-full-trino-compatibility/specs/execution-policy/spec.md),

@@ -17,7 +17,9 @@ from just_another_mcp_trino.server import create_server
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Read-only Trino MCP server over stdio. Configure with TRINO_* variables."
+        description=(
+            "Trino MCP server over stdio (read-only by default). Configure with TRINO_* variables."
+        )
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument(

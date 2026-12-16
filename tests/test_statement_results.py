@@ -463,8 +463,12 @@ def test_legacy_read_mcp_schema_and_payload_remain_exact() -> None:
                 "describe_table",
                 "query",
                 "explain",
+                "execute",
+                "get_capabilities",
             }
             for tool in listing.tools:
+                if tool.name in {"execute", "get_capabilities"}:
+                    continue
                 assert tool.output_schema is not None
                 assert set(tool.output_schema["properties"]) == LEGACY_FIELDS
             result = await client.call_tool("query", {"sql": "SELECT 1 AS n"})
