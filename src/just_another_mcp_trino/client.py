@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 from contextlib import suppress
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 import trino.dbapi
 from pydantic import BaseModel, TypeAdapter
@@ -12,6 +12,7 @@ from requests import exceptions as request_errors
 from trino.exceptions import HttpError, TrinoAuthError, TrinoConnectionError, TrinoQueryError
 
 from just_another_mcp_trino.config import Settings
+from just_another_mcp_trino.execution_metadata import ExecutionMetadata, QueryWarning
 from just_another_mcp_trino.protocol import ResultSession
 from just_another_mcp_trino.result_protocol import ResultEncodingError
 from just_another_mcp_trino.values import json_value, result_converter
@@ -44,6 +45,21 @@ _ROW_ADAPTER = TypeAdapter(list[Any])
 class ExecutionError(Exception):
     """An execution error whose message is safe to show to an MCP client."""
 
+    def __init__(
+        self,
+        message: str,
+        *,
+        query_id: str | None = None,
+        error_name: str | None = None,
+        error_code: int | None = None,
+        outcome: str | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.query_id = query_id
+        self.error_name = error_name
+        self.error_code = error_code
+        self.outcome = outcome
+
 
 class Column(BaseModel):
     """Column metadata kept separate from row values to preserve duplicate names."""
@@ -65,6 +81,15 @@ class QueryResult(BaseModel):
     duration_ms: float
 
 
+class StatementResult(QueryResult):
+    """Add statement metadata without changing the existing read-tool schema."""
+
+    update_type: str | None
+    update_count: int | None
+    warnings: list[QueryWarning]
+    completion: Literal["completed", "not_confirmed"]
+
+
 def _result_size(result: QueryResult) -> int:
     """Count the actual compact UTF-8 structured result, excluding MCP framing."""
     return len(result.model_dump_json().encode("utf-8"))
@@ -81,6 +106,32 @@ class TrinoClient:
         sql: str,
         max_rows: int | None = None,
         parameters: list[Any] | None = None,
+    ) -> QueryResult:
+        """Fetch the legacy read-tool result with its established JSON contract."""
+        return self._execute(sql, max_rows, parameters, detailed=False)
+
+    def execute_statement(
+        self,
+        sql: str,
+        max_rows: int | None = None,
+        parameters: list[Any] | None = None,
+    ) -> StatementResult:
+        """Return native statement metadata after a proven terminal response.
+
+        This is the internal execution layer; public MCP access policy is still
+        enforced by the server. A bounded result without terminal proof raises
+        outcome_unknown rather than reporting potential effects as successful.
+        """
+        limit = min(100, self.settings.max_rows) if max_rows is None else max_rows
+        return cast(StatementResult, self._execute(sql, limit, parameters, detailed=True))
+
+    def _execute(
+        self,
+        sql: str,
+        max_rows: int | None,
+        parameters: list[Any] | None,
+        *,
+        detailed: bool,
     ) -> QueryResult:
         """Fetch only as much as fits, then cancel and release all DBAPI resources."""
         limit = self.settings.max_rows if max_rows is None else max_rows
@@ -100,6 +151,7 @@ class TrinoClient:
             http_session = ResultSession(
                 f"{kwargs['http_scheme']}://{kwargs['host']}:{kwargs['port']}",
                 variant_binary=True,
+                capture_metadata=detailed,
             )
             # The driver does not apply connect(verify=...) to a supplied Session.
             http_session.verify = kwargs["verify"]
@@ -123,7 +175,8 @@ class TrinoClient:
             reason: Literal["row_limit", "byte_limit"] | None = None
 
             # Validate column and query metadata before fetching potentially large data.
-            empty_result = self._result(cursor, columns, rows, reason, started)
+            metadata_session = http_session if detailed else None
+            empty_result = self._result(cursor, columns, rows, reason, started, metadata_session)
             self._require_metadata_fits(empty_result)
             initial_metadata_size = _result_size(empty_result)
 
@@ -151,7 +204,7 @@ class TrinoClient:
                 row_sizes.append(row_size)
                 rows_size += row_size
 
-            result = self._result(cursor, columns, rows, reason, started)
+            result = self._result(cursor, columns, rows, reason, started, metadata_session)
             # Stats and duration can grow while fetching. Recheck the entire final object.
             while (
                 _result_size(result.model_copy(update={"rows": []}))
@@ -167,6 +220,16 @@ class TrinoClient:
                 result.truncated = True
                 result.truncation_reason = "byte_limit"
             self._require_metadata_fits(result)
+            if isinstance(result, StatementResult) and result.completion != "completed":
+                raise ExecutionError(
+                    self._safe_message(
+                        f"Trino outcome_unknown (query {result.query_id or 'unknown'}): "
+                        "a terminal response was not received. Cancellation or result limits "
+                        "do not confirm rollback; automatic retry is unsafe."
+                    ),
+                    query_id=result.query_id,
+                    outcome="outcome_unknown",
+                )
             return result
         except ExecutionError:
             raise
@@ -176,13 +239,22 @@ class TrinoClient:
                 error = ResultEncodingError(
                     error.detail, trino_type=error.trino_type, query_id=query_id
                 )
-            raise ExecutionError(self._safe_message(str(error))) from None
+            raise ExecutionError(
+                self._safe_message(str(error)),
+                query_id=error.query_id,
+                error_name="RESULT_ENCODING_ERROR",
+            ) from None
         except TrinoQueryError as error:
             message = (
                 f"Trino {error.error_name or 'QUERY_ERROR'}"
                 f" (query {error.query_id or 'unknown'}): {error.message}"
             )
-            raise ExecutionError(self._safe_message(message)) from None
+            raise ExecutionError(
+                self._safe_message(message),
+                query_id=error.query_id,
+                error_name=error.error_name,
+                error_code=error.error_code,
+            ) from None
         except TrinoAuthError:
             raise ExecutionError(
                 "Trino authentication failed. Check your username and password."
@@ -227,13 +299,14 @@ class TrinoClient:
         rows: list[list[Any]],
         reason: Literal["row_limit", "byte_limit"] | None,
         started: float,
+        metadata_session: ResultSession | None = None,
     ) -> QueryResult:
         stats = {
             key: json_value(value)
             for key, value in (cursor.stats or {}).items()
             if key in _STAT_KEYS and isinstance(value, (str, bool, int, float))
         }
-        return QueryResult(
+        result = QueryResult(
             columns=columns,
             rows=rows,
             row_count=len(rows),
@@ -243,6 +316,31 @@ class TrinoClient:
             stats=stats,
             duration_ms=round((time.monotonic() - started) * 1000, 3),
         )
+        if metadata_session is None:
+            return result
+        tracker = metadata_session.execution_metadata
+        metadata = (
+            tracker.snapshot(cursor.query_id)
+            if tracker is not None
+            else ExecutionMetadata(query_id=cursor.query_id)
+        )
+        warnings = []
+        for warning in metadata.warnings:
+            value = warning.model_dump()
+            value["message"] = self._redact_text(value["message"])
+            value["warningCode"]["name"] = self._redact_text(value["warningCode"]["name"])
+            warnings.append(QueryWarning.model_validate(value))
+        return StatementResult(
+            **result.model_dump(),
+            update_type=(
+                self._redact_text(metadata.update_type)
+                if metadata.update_type is not None
+                else None
+            ),
+            update_count=metadata.update_count,
+            warnings=warnings,
+            completion=metadata.completion,
+        )
 
     def _require_metadata_fits(self, result: QueryResult) -> None:
         if _result_size(result) > self.settings.max_result_bytes:
@@ -251,7 +349,10 @@ class TrinoClient:
                 "Select fewer columns or increase the result limit."
             )
 
-    def _safe_message(self, message: str) -> str:
+    def _redact_text(self, message: str) -> str:
         if self.settings.password is not None:
             message = message.replace(self.settings.password.get_secret_value(), "[redacted]")
-        return message[:2000]
+        return message
+
+    def _safe_message(self, message: str) -> str:
+        return self._redact_text(message)[:2000]

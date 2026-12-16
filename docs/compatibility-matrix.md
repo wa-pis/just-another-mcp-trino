@@ -2,20 +2,21 @@
 
 Снимок на 2026-12-16 для базы **0.1.1, `dace483`** и плана OpenSpec
 `enable-full-trino-compatibility`, `b760250`. Матрица дополнена проверками
-scalar/recursive/MAP/opaque результатов задач 2.1–2.4 в рабочей реализации. Это не заявление
-о готовности полного режима: foundation write cases используют прямой driver,
-а новые value probes — существующий read-only MCP. Новые задачи не становятся
+scalar/recursive/MAP/opaque результатов задач 2.1–2.4 и metadata/completion в 2.5.
+Это не заявление о готовности полного режима: foundation write cases используют
+прямой driver, value probes — существующий read-only MCP, а E-live — внутренний
+TrinoClient.execute_statement без нового публичного MCP tool. Новые задачи не становятся
 реализованными от появления строки в этой таблице.
 
 ## Версии и границы доказательств
 
 | Компонент | Проверенная база / цель | Граница утверждения |
 | --- | --- | --- |
-| Сервер | База 0.1.1, `dace483`; рабочие изменения 2.1–2.4 | Шесть инструментов чтения; fresh connection с ResultSession и direct JSON на вызов; full-mode API и управляемых сессий ещё нет. Метаданные пакета пока 0.1.1; новые probes относятся к source feature branch. |
+| Сервер | База 0.1.1, `dace483`; рабочие изменения 2.1–2.5 | Шесть инструментов чтения; fresh connection с ResultSession и direct JSON на вызов; full-mode API и управляемых сессий ещё нет. Метаданные пакета пока 0.1.1; новые probes относятся к source feature branch. |
 | Trino | 484 | B-live: локальный TPCH `tiny`, HTTPS/Basic через MCP. F-live: отдельная disposable Memory/TPCH/system fixture через прямой driver. Это не сертификат других версий, connector или производственной нагрузки. |
 | Официальный Python driver | Установлен `trino==0.341.0`, диапазон проекта `>=0.341,<0.342` | [Релиз 0.341.0](https://pypi.org/project/trino/0.341.0/) объявляет Python >=3.11. Поддержка функции драйвером не означает, что MCP-сервер уже предоставляет её. |
 | MCP | Установлен SDK 2.3.0, stdio | Серверный HTTP hosting MCP не входит в этот change. HTTP-протокол Trino рассматривается отдельно. |
-| Python рабочего окружения | CPython 3.13.14 | Текущий checkpoint 2.3–2.4: 284 passed / 9.04 s; ruff и mypy прошли. Историческая foundation suite: 184 passed; прямой driver smoke повторён после clean restart. Остальные minor-версии требуют отдельных прогонов. |
+| Python рабочего окружения | CPython 3.13.14 | Текущий checkpoint 2.5: 344 passed / 9.79 s; ruff и mypy прошли. Историческая foundation suite: 184 passed; прямой driver smoke повторён после clean restart. Остальные minor-версии требуют отдельных прогонов. |
 | Планируемый диапазон проверки | CPython 3.11–3.14 | `requires-python >=3.11` в [pyproject.toml](../pyproject.toml) — метаданные установки, а не свидетельство прохождения тестов каждой версии. |
 
 Официальные страницы `/current/`, приведённые ниже, при проверке 2026-12-16
@@ -114,6 +115,22 @@ scalar/recursive/MAP/opaque результатов задач 2.1–2.4 в ра�
 - **O-contract** — 33 [opaque/Variant cases](../tests/test_opaque_results.py):
   documented encodings без изменения opaque values 0.1.1, строгий VARIANT raw
   wrapper, negotiation/redirect scope и nested nulls.
+- **E-live** — [statement report](evidence/statement-trino-484.json) и
+  [воспроизведение](statement-results.md): **8/8 внутренних execution cases,
+  94/94 checks**. Trino 484, driver 0.341.0, CPython 3.13.14, HTTPS/CA/Basic;
+  cap 10 rows/8192 bytes, query/request 20/5 s. SELECT timestamp12/binary,
+  CREATE/DROP, INSERT0/2 и CALL только над собственным running query. Affected
+  counts проверены независимо по Memory data; row_count обоих INSERT=1.
+  CALL вернул metric columns с пустыми rows/count=null; schema/table удалены,
+  target закрыт. Это internal TrinoClient.execute_statement, не публичный MCP
+  execute. Все live warnings пустые; генерация warning live не подтверждена.
+- **E-contract** — 38 [metadata unit cases](../tests/test_execution_metadata.py)
+  и 22 [real driver/wire cases](../tests/test_statement_results.py): nullable/zero
+  counters, last-present semantics, поздние warnings, native QueryError code/ID,
+  terminal proof без опоры на stats, UTF-8 metadata growth и whole-row truncation.
+  Query IDs parameter helper/PREPARE/DEALLOCATE изолированы; новый raw statement
+  до terminal при лимите даёт outcome_unknown, legacy query сохраняет контракт.
+  Actual MCP tools/list и query подтверждают ровно прежние 6 схем/наборов полей.
 - **L-contract** — 7 [literal regression cases](../tests/test_read_literal_precision.py)
   и policy corpus: AST allowlist сохранён, coordinator получает исходный проверенный
   token span; DECIMAL literal не теряет scale при SQLGlot generation.
@@ -177,8 +194,8 @@ JWT/OAuth2/certificate, Kerberos/GSSAPI extras и spooled encodings `json`,
 | SQL-01 Передача исходного SQL | `verified-contract` L-contract: read-only AST validation затем исходный token span сохраняют DECIMAL literal; `known-gap` native full API и неподдерживаемой parser грамматики. | В full `execute` отправляет исходный SQL драйверу; сравнить текст POST без parameters для SQL UDF с внутренним `;`, комментариями и CALL named args. Parameters передаются отдельно драйверу; их transport SQL может быть его собственным binding-протоколом. | 3.2–3.3 |
 | SQL-02 Один оператор проверяется coordinator | `verified-contract` только для read allowlist, B-contract; native full отсутствует. | POST целого `CREATE ...; DROP ...` получает SYNTAX_ERROR без создания первого объекта; `;` в строке/теле функции не разрезается; пустой/слишком большой ввод отклоняется до сети. | 3.2 |
 | SQL-03 Семейства SQL и границы connector | `verified-live` SELECT/CTE/metadata/EXPLAIN через MCP, B-live. F-live: CREATE/INSERT/SELECT/DROP/CALL и native DML rejection только через прямой driver; `known-gap` DML/DDL/CALL/admin в MCP. | Прямым driver, затем MCP: CREATE/INSERT/SELECT/DROP в Memory; доступные ALTER/TRUNCATE/views/UDF; UPDATE/DELETE/MERGE сохраняют реальный результат или native-ошибку. CALL — fixture-процедура или `system.runtime.kill_query` только собственного тестового запроса. | 1.4, 3.4 |
-| SQL-04 Результаты записи и команд без строк | F-live driver: INSERT count=2 при одной строке update-result; DDL с пустыми rows и nullable count. `known-gap`: MCP не предоставляет update_type/update_count. | Wire/live SELECT, INSERT с 0 и N affected rows, DDL/CALL без columns/data: rows не используются вместо affected rows; неизвестный count=null, известный ноль=0. | 2.5, 3.4 |
-| SQL-05 Подтверждённое завершение и ошибки | `verified-live` обычная ошибка CAST, B-live; `known-gap` late mutation error/terminal proof. | Fake coordinator возвращает intermediate update count + nextUri, затем пустую terminal page либо error; успех только после terminal, error сохраняет query ID/code. | 2.5, 6.3–6.4 |
+| SQL-04 Результаты записи и команд без строк | `verified-live` E-live внутреннего StatementResult: INSERT count=0/2 при row_count=1, DDL empty rows/columns/count=null, CALL metric columns/rows=[]/count=null. `verified-contract` E-contract: explicit null/zero/missing fields, nullable metadata не выводятся из rows. `known-gap`: публичный MCP execute ещё не добавлен. | Wire/live SELECT, INSERT0/N, DDL без columns/data и CALL с metric columns/пустыми rows: affected count отдельно, unknown=null, known zero=0. | 2.5, 3.4 |
+| SQL-05 Подтверждённое завершение и ошибки | `verified-contract` E-contract: intermediate count + FINISHED stats + nextUri не доказывают успех; empty terminal page потребляется, late QueryError сохраняет name/code/query ID. `verified-live` E-live completed statements. `known-gap`: общая классификация сетевых исходов/потерянный COMMIT и публичные MCP errors в 6.3–6.4. | Fake coordinator возвращает intermediate update count + nextUri, затем пустую terminal page либо error; успех только после terminal, error сохраняет query ID/code. | 2.5, 6.3–6.4 |
 
 `system.runtime.kill_query` является документированной процедурой
 [System connector](https://trino.io/docs/current/connector/system.html#runtime-kill-query).
@@ -229,7 +246,7 @@ Plugin/connector availability и wire representation фиксируются фа
 | ENC-07 Ключи MAP | `verified-live` M-live: 35 value cases × 2 settings profiles, scalar/opaque/composite/nested/NULL keys. `protocol-limited`: ARRAY/ROW/MAP/VARIANT имеют actual Java-to-string collisions; raw keys tagged type/encoding, duplicate JSON names дают explicit error до driver parse. M-contract проверяет 14 MAP columns и first/late nested collisions. P4 CAST read grammar отдельно ждёт 3.2; raw native noncomparability доказана. | Проверить объявленный тип ключа, entries, bool false, precision collisions. ARRAY/ROW/иные допустимые composite keys — только фактический wire probe; reversible keys сохраняют структуру, необратимые явно tagged raw/type/encoding. | 2.3 |
 | ENC-08 Opaque и неизвестные дети | `verified-live` O-live: 12 sketch/spatial/plugin вариантов, base64/WKT/JSON/color и typed NULL, точное существующее raw значение рядом с column.type. R/O-live и contract checks сохраняют известные siblings. Семантические decoders не заявляются; unknown connector leaf проверен synthetic contract, внешние модули unverified. | Получить доступные sketch/spatial/plugin значения; сохранить documented raw без угадывания. Неизвестный ребёнок не отключает VARBINARY/timestamp соседей. Недоступное точное представление — явная ошибка, не подставленное значение. | 2.2, 2.4 |
 | ENC-09 NUMBER и VARIANT | `verified-live` O-live: NUMBER50/200 digits, 201-digit HALF_UP coordinator rounding, unit exponents 1e16384/1e-16383 и native bounds errors, ±Infinity/NaN/NULL; VARIANT_BINARY с exact parquet-variant bytes, binary/string distinction, typed/nested/null. `protocol-limited`: temporal CAST в VARIANT может потерять precision до wire. JSON fallback не используется; wrapper не semantic decoder. | NUMBER с 50 цифрами, границей precision target engine и exponent/nonfinite; VARIANT typed nested/null/binary cases при наличии. Сравнить actual raw с coordinator/VARCHAR reference; не объявлять неизвестный binary обычным JSON. | 1.2, 2.4, 5.5 |
-| ENC-10 Целостность ограниченной выдачи | `verified-live` row10/oversized ARRAY и `verified-contract` UTF-8/metadata growth, baseline. | Повторить budgets с новыми update/warnings/completion fields, VARBINARY и composite keys: только целые строки/значения, точный UTF-8 размер, ошибка слишком больших metadata. | 6.5 |
+| ENC-10 Целостность ограниченной выдачи | `verified-live` baseline row10/oversized ARRAY и `verified-contract` E-contract: полный StatementResult budget с update/warnings/completion, late UTF-8 warning growth, целые rows либо metadata error. Полный binary/composite boundary sweep остаётся задачей 6.5. | Повторить budgets с новыми update/warnings/completion fields, VARBINARY и composite keys: только целые строки/значения, точный UTF-8 размер, ошибка слишком больших metadata. | 6.5 |
 
 ### Каталог конкретных type-cases
 
@@ -290,8 +307,8 @@ Spatial и дополнительные cases сверяются также с �
 | --- | --- | --- | --- |
 | MCP-01 Tools и capabilities | `verified-live` шесть read-tools; `known-gap` execute/open_session/close_session/get_capabilities. | Actual stdio tools/list и calls; existing arguments/output schemas остаются совместимыми; capabilities не обещает незапущенный full mode и не раскрывает secrets. | 3.5, 4.1 |
 | MCP-02 Truthful annotations | `verified-contract` existing read hints; новые tools отсутствуют. | Проверить read-only/idempotent/destructive hints для каждого tool плюс независимый runtime policy отказ. | 3.5 |
-| MCP-03 Structured results/errors | `verified-live` typed columns/rows/query stats и isError на проверенных ошибках; new outcomes отсутствуют. | Success output schema; native errors code/query ID; nullable update count; outcome_unknown и isError=true при неподтверждённой мутации. | 2.5, 3.5, 6.3 |
-| MCP-04 Limits и completion | `verified-live` baseline truncation; full completion metadata `known-gap`. | Explicit max_rows >cap отвергается; omitted default=min(100,cap), включая cap10; bytes включают новые metadata; truncation не выдумывает terminal success. | 3.5, 6.5 |
+| MCP-03 Structured results/errors | `verified-live` прежние typed read results/isError. E-live/E-contract подтверждают новый internal StatementResult с nullable affected counts, warnings/completion и native error attrs; `known-gap` публичная выдача execute и общая structured error taxonomy до 3.5/6.3. | Success output schema; native errors code/query ID; nullable update count; outcome_unknown и isError=true при неподтверждённой мутации. | 2.5, 3.5, 6.3 |
+| MCP-04 Limits и completion | `verified-live` baseline truncation; E-contract проверяет новый internal budget и terminal-vs-unknown outcome, legacy MCP fields сохранены. `known-gap` публичного execute/default-cap и полного limits sweep в 3.5/6.5. | Explicit max_rows >cap отвергается; omitted default=min(100,cap), включая cap10; bytes включают новые metadata; truncation не выдумывает terminal success. | 3.5, 6.5 |
 | MCP-05 Cancellation и независимость | `verified-contract` cursor-close/fetch-limit DELETE, не MCP cancellation; `known-gap` active request cancellation/concurrency. | MCP cancel/deadline/disconnect достигает worker/cursor; reachable coordinator получает DELETE; failure отражён; другая session отвечает в пределах quotas. | 6.1–6.2, 6.6 |
 | MCP-06 Stdout/privacy/lazy connect | `verified-contract` stdio negotiation без Trino credentials и safe CLI; new OAuth lazy login unverified. | tools/list без Trino network/login, stdout только MCP; selected auth запускается по необходимости, failure не раскрывает tokens/SQL/parameters. | 3.5, 5.3, 6.6 |
 
@@ -303,7 +320,7 @@ Spatial и дополнительные cases сверяются также с �
 | --- | --- | --- | --- |
 | VER-01 Версионированная матрица | Эта исходная карта; full proof `known-gap`. | У каждой из 52 requirement rows есть ID, статус/граница, test plan и task; после реализации добавить actual command/version/evidence без автоматического наследования статуса. | 1.1, 7.1 |
 | VER-02 Локальные fixtures | F-live: поставляемые scripts, старт Memory/TPCH/TLS/Basic, driver smoke и SQL cleanup проверены; F-contract: 9 safety cases. F-live также подтверждает stop/restart с новым namespace, повторные 13 cases, удаление обоих контейнеров/runtime и сохранение Docker context. Full MCP corpus ещё отсутствует. | Clean startup/stop TPCH+Memory+TLS/Basic, unique owner namespace, selective cleanup и отчёт leftovers; без внешней БД/смены глобального Docker context/secrets в git. | 1.3–1.4 |
-| VER-03 SQL corpus | `verified-live` read corpus через MCP, B-live; F-live добавляет прямой driver write/DDL/CALL/native-error corpus. Full corpus через MCP отсутствует. | SQL-01..05 и native connector errors; успешные count/no-data cases, UDF/batch, controlled CALL. | 3.2–3.4, 7.1 |
+| VER-03 SQL corpus | `verified-live` read corpus через MCP B/S/R/M/O-live; F-live даёт direct-driver write cases, E-live — 8 internal statement-result cases/94 checks. E-contract подтверждает late completion/error/warnings. Полный native SQL corpus через публичный MCP execute отсутствует. | SQL-01..05 и native connector errors; успешные count/no-data cases, UDF/batch, controlled CALL. | 3.2–3.4, 7.1 |
 | VER-04 Полный каталог типов | `verified-live` S/R/M/O-live: 30 scalar MCP calls/300 values, 5 recursive cases/31 checks, 92 MAP calls/14 raw probes, 20 opaque/NUMBER/VARIANT cases/156 checks. Все 15 listed families имеют scoped evidence; необратимые MAP keys и coordinator CAST limits отмечены явно. Other modules/versions и spooled payload equivalence остаются unverified. | ENC-01..10/T-01..15 с actual values и negotiation metadata; не пропускать недоступный тип без причины. | 2.1–2.4 |
 | VER-05 Stateful/transaction proof | F-live driver: read COMMIT/ROLLBACK и Memory write conflict с rollback/unchanged seeds. `known-gap` managed MCP session; успешная transactional запись с rollback не доказана. | SES-01..06 через real-driver wire fixtures; live cases где доступны; mock rollback не считается live изменением данных. | 4.1–4.6 |
 | VER-06 Connections/protocol proof | B-live MCP Basic; F-live driver TLS+Basic и 401 negative cases; none contract. Остальные scoped gaps CON-01..10, в том числе live encoding equivalence. | Запуск локальных auth profiles, optional adapter tests, direct/spooled equivalence; отдельные статусы внешнего login. | 5.1–5.5 |

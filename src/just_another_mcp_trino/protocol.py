@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 
 from requests import PreparedRequest, Response, Session
 
+from just_another_mcp_trino.execution_metadata import ExecutionMetadataTracker
 from just_another_mcp_trino.result_protocol import validate_result_response
 
 _PATH = "X-Trino-Path"
@@ -162,7 +163,9 @@ class ResultSession(Session):
     Configure verify/auth through requests and use one instance per connection.
     """
 
-    def __init__(self, coordinator_url: str, *, variant_binary: bool = False) -> None:
+    def __init__(
+        self, coordinator_url: str, *, variant_binary: bool = False, capture_metadata: bool = False
+    ) -> None:
         super().__init__()
         origin = _origin(coordinator_url)
         parts = urlsplit(coordinator_url)
@@ -170,6 +173,7 @@ class ResultSession(Session):
             raise ValueError("coordinator_url must be an absolute HTTP or HTTPS origin.")
         self._coordinator_origin = origin
         self._variant_binary = variant_binary
+        self.execution_metadata = ExecutionMetadataTracker() if capture_metadata else None
         self.hooks["response"].append(self._validate_response)
 
     def _is_statement(self, url: str | None) -> bool:
@@ -215,4 +219,11 @@ class ResultSession(Session):
     def _validate_response(self, response: Response, **kwargs: Any) -> Response:
         if response.status_code == 200 and self._is_statement(response.url):
             validate_result_response(response)
+            if self.execution_metadata is not None:
+                try:
+                    payload = response.json()
+                except ValueError:
+                    return response
+                if isinstance(payload, dict):
+                    self.execution_metadata.observe(payload)
         return response

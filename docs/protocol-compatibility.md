@@ -161,3 +161,38 @@ encodings, NUMBER и точный raw Parquet Variant. Контрактные п
 VARIANT_BINARY без VARIANT, scoped origin/redirects, nested SQL NULL/variant-null
 и явный отказ неверному declared VARIANT format. Семантический decoder и полная
 spooled/compressed equivalence этим checkpoint не заявляются.
+
+
+## Metadata и terminal proof, checkpoint 2.5
+
+Для внутреннего `TrinoClient.execute_statement` подключён отдельный optional
+collector к тому же публичному ResultSession response hook. Сначала проходит
+lossless guard, затем сохраняются только metadata по query ID; SQL, headers и
+nextUri не удерживаются. Legacy read path не включает этот collector и оставляет
+прежний QueryResult/output schema. Новый StatementResult описан в
+[контракте результатов операторов](statement-results.md).
+
+В driver 0.341.0 доступны cursor.update_type, rowcount, warnings и query_id,
+но _update_state заменяет update metadata значением None на странице без поля,
+а warnings устанавливаются только из исходного POST. Публичного cursor.finished
+нет. Collector сохраняет last-present update_type/count (в том числе null/0),
+объединяет warningCode/code/name/message в порядке первого появления и фиксирует
+успех только успешной страницей без nextUri. Доступ через cursor._query не нужен.
+При параметрах PREPARE/EXECUTE/DEALLOCATE получают разные IDs: результат выбирается
+по публичному cursor.query_id, а helper metadata не смешиваются с пользовательскими.
+Хранилище ограничено 32 IDs; неизвестный/вытесненный ID всегда not_confirmed.
+
+[38 metadata cases](../tests/test_execution_metadata.py) и
+[22 driver/wire cases](../tests/test_statement_results.py) подтверждают nullable
+count, GET warnings, late QueryError, empty terminal, helper-ID isolation,
+redaction и byte budget. Driver может prefetch terminal до выдачи первой строки:
+поэтому truncation rows и completion — отдельные факты. При terminal proof
+bounded statement возвращает completed; до proof внутренний raw path даёт
+outcome_unknown и cleanup предпринимает cancel без гарантии rollback.
+
+[Live report](evidence/statement-trino-484.json): 8 internal cases / 94 checks,
+Memory CREATE/INSERT0/INSERT2/DROP, точные temporal/binary SELECT и controlled
+CALL собственного запроса. CALL metric columns не превращаются в affected count.
+Публичного execute tool на этом этапе ещё нет; live warnings были пусты.
+Общая сетевая error taxonomy/cancellation lifecycle и spool equivalence остаются
+отдельными tasks 6.x/5.5.

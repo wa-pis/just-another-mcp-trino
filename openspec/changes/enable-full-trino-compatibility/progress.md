@@ -348,3 +348,135 @@ P4/Kdb constructor grammar ждёт native SQL в 3.2. Эти границы с�
 другие Python/Trino версии ещё не проверены live. Текущих blockers нет;
 автоматизация продолжает работу по оставшимся tasks. Финальный draft PR и
 поставка выполняются после всех 37 задач, отдельного release пока нет.
+
+## 2026-12-16 — результаты операторов и подтверждение завершения, задача 2.5
+
+Входной checkpoint — `94d653c`; повторно использованы существующие branch и
+прикреплённый worktree. Проверены чистые main/feature checkout и worktree inventory;
+прочитаны config, apply instructions, proposal/design, все семь specs, tasks и
+automation. Следующая готовая задача была 2.5; чужой или конкурирующей реализации
+не было. Full-mode MCP tool, auth providers и managed sessions в этом этапе не
+добавлялись. Прежние read-tools, read-only default и temporal fix сохранены.
+
+### Аддитивная модель без изменения read-tools
+
+Добавлены внутренний `TrinoClient.execute_statement` и `StatementResult`, который
+сохраняет прежние fields и дополняет их nullable update_type/update_count,
+нативными typed warnings и completion=completed|not_confirmed. Старый execute
+остаётся QueryResult с прежними output schema, аргументами и семантикой усечения.
+Оба пути используют один execution loop и официальный driver, без второго
+HTTP-драйвера, SQL regeneration или ручной интерполяции параметров.
+Новый внутренний default rows=min(100,configured cap); legacy default прежний.
+Публичная policy для нового execute относится к 3.x, этот метод её не подменяет.
+
+### Публичный hook для фактической metadata и terminal proof
+
+Read-only исследование установленного driver 0.341.0 подтвердило два gaps:
+при пропуске update metadata на следующей странице он заменяет type/count на
+None, а warnings обновляет только из исходного POST, теряя добавления на GET.
+Публичны cursor.update_type/rowcount/warnings/query_id, но cursor.finished нет.
+Доступ к cursor._query и monkeypatch не использованы.
+
+Новый ExecutionMetadataTracker включён только для detailed statement path через
+публичный ResultSession response hook. Сначала проходит lossless guard 2.3–2.4,
+затем сохраняются last-present updateType/updateCount, включая explicit null и 0,
+и stable warning union по code/name/message. WarningCode/QueryWarning валидируются
+без coercion; ошибочная metadata даёт безопасную representation error, не raw cell.
+QueryError page не подменяется ошибкой optional metadata и не подтверждает успех.
+Snapshot immutable/deep-copy; состояния разделены по query ID и ограничены 32 IDs.
+SQL, headers и nextUri не сохраняются. Helper PREPARE/EXECUTE/DEALLOCATE не меняют
+metadata результата, выбираемого по публичному cursor.query_id.
+
+Completion подтверждается только успешной response page без nextUri, независимо
+от stats.state, первых rows и раннего update count. Поздний QueryError сохраняет
+name/code/query ID в ExecutionError attributes; прежний безопасный message не
+изменён. Общая structured error taxonomy и сетевой outcome_unknown ещё относятся
+к 6.3–6.4, не заявлены завершёнными этой работой.
+
+Driver может prefetch следующую страницу до первой выдаваемой строки. Wire cases
+учитывают это реальное поведение. Усечённые buffered rows после terminal proof
+возвращают completed; если raw statement упёрся в row/byte cap до proof, возникает
+ExecutionError(outcome=outcome_unknown) с доступным query_id. Cleanup предпринимает
+cancel, без обещания rollback или безопасности повтора. Это относится также к
+bounded SELECT нового raw метода: SQL-классификация здесь не угадывается.
+Legacy query по-прежнему может вернуть truncated result и прежние поля.
+
+Warnings сохраняют native warningCode/message shape, порядок и поздние добавления;
+message/name/update_type редактируют настроенный пароль без разрезания строк.
+Размер всего StatementResult включает update/warnings/completion metadata;
+поздний рост UTF-8 metadata удаляет только целые rows либо даёт metadata-size error.
+Ни предупреждения, ни binary/nested значения не обрезаются посередине.
+
+### Контрактные acceptance checks
+
+38 новых pure metadata cases: null/zero/missing fields, типы без coercion,
+atomic validation/privacy, cumulative/delta warning dedupe, query-ID isolation,
+error/terminal handling, immutable snapshots, eviction без stale success и
+ограниченная concurrent update проверка.
+
+22 новых real-driver/wire cases: SELECT/DDL/CALL shapes, INSERT counts 0/7/null
+отдельно от row_count=1, last-present metadata, empty terminal, intermediate
+FINISHED/count с nextUri и late ACCESS_DENIED с code/query ID; GET warnings,
+Unicode/redaction, row/byte terminal-vs-unknown truncation, metadata overflow и
+whole-row trim. Public legacy_prepared_statements=False/True проверяют
+EXECUTE IMMEDIATE и PREPARE/EXECUTE/DEALLOCATE без global/private patches.
+Actual MCP tools/list и query подтверждают ровно прежние шесть инструментов,
+output schema/property keysets и legacy truncation. Автоматический capability
+feature-probe не выдан за отдельный wire case этих 22 тестов.
+
+### Live acceptance внутреннего execution layer
+
+[Statement evidence](../../../docs/evidence/statement-trino-484.json) и
+[воспроизведение](../../../docs/statement-results.md): **8/8 application statements,
+94/94 checks** через новый internal execute_statement, отдельно от публичного
+MCP API и независимых driver verification queries. Trino 484, image ID
+`sha256:0d22d9d4333a49dbb3194118d9a14e6726ed90f7eb76afdfe883df90a8b6ece1`,
+driver 0.341.0, Python 3.13.14; HTTPS+CA verification+Basic. Cap 10 rows/8192 bytes,
+query/request 20/5 s. Все восемь ответов completed, без truncation.
+
+- SELECT сохранил timestamp(12) `2024-01-02T03:04:05.123456789012` и
+  binary `{base64:AP8=}`, update metadata=null.
+- CREATE SCHEMA/TABLE и DROP TABLE/SCHEMA — соответствующий native update_type,
+  пустые columns/rows, count=null, row_count=0.
+- INSERT0 и INSERT2 — update_count=0/2, rows=[[0]]/[[2]], row_count=1 в обоих
+  случаях; содержимое принадлежащей прогону Memory table проверено отдельно.
+- CALL system.runtime.kill_query завершил только собственный held TPCH query:
+  RUNNING → FAILED. Native CALL result содержит metric_name varchar и
+  metric_value bigint при rows=[], update_count=null; metrics не выданы за count.
+- Target закрыт, отсутствие собственной schema после DROP проверено отдельно.
+  Во всех live results warnings=[]: настоящая генерация warning live этим
+  прогоном не подтверждена; поздние warnings доказаны отдельно контрактом.
+
+Отчёт проверен на counts/statuses/cleanup и отсутствие generated password/user,
+CA path, ephemeral endpoint, schema/query identifiers. `.env` внешней БД не читался.
+Fixture `mcp-trino-compat-7d5fc722e09691f9` и runtime удалены через down.
+Docker context остался `colima-pg17-three-servers`; исходный read-only
+`just-another-mcp-trino-local` остался healthy, disposable контейнеров нет.
+
+### Проверки checkpoint
+
+`.venv/bin/pytest -q` — **344 passed / 9.79 s** (все 284 предыдущих + 38 metadata
++ 22 statement cases). Перед live также прошли 125 focused new/legacy/opaque tests.
+Ruff и mypy source integration прошли; независимый scoped review не нашёл
+существенных проблем с legacy, terminal proof, public hooks, query IDs,
+redaction и UTF-8 budget. Matrix/protocol docs обновлены с отдельной границей
+internal execution и будущего public MCP full API.
+
+
+- `.venv/bin/ruff check . --no-cache` — pass.
+- `.venv/bin/ruff format --check . --no-cache` — 62 files already formatted.
+- `.venv/bin/mypy src --cache-dir /tmp/just-another-mcp-trino-mypy-cache` —
+  success, 12 source files.
+- `git diff --check` — pass; 21 Markdown files / 93 local links проверены,
+  trailing whitespace/missing targets нет. Сохранены 52 requirement IDs / 15 type IDs.
+- Strict OpenSpec validation и актуальный apply status проверены перед commit.
+
+После acceptance отмечена 2.5: **9/37 завершено, 28 осталось**.
+Следующие готовые задачи — 3.1–3.5: валидируемый explicit access mode,
+native SQL/parameter binding и public execute/capabilities с runtime policy.
+Новый StatementResult уже подготовлен для этого API, legacy tools не расширены.
+Пока не сертифицированы общая network outcome taxonomy, cancellation/shutdown,
+managed sessions, spool payload equivalence, внешние auth services и другие
+Python/Trino версии. Это будущие tasks, текущих blockers нет.
+Автоматизация продолжает реализацию; финальный draft PR и release checks —
+после всех 37 задач. Новый пакет не опубликован и main не изменён.
