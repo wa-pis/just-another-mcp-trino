@@ -100,6 +100,8 @@ def test_subprocess_stdio_negotiation_and_tool_discovery(mode: str) -> None:
                 "explain",
                 "execute",
                 "get_capabilities",
+                "open_session",
+                "close_session",
             }
 
     asyncio.run(run())

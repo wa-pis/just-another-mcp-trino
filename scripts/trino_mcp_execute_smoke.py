@@ -204,7 +204,8 @@ class _Probe:
             f"tools_list_{mode}",
             {
                 "expected_tools": set(tools)
-                == set(_LEGACY_INPUTS) | {"execute", "get_capabilities"},
+                == set(_LEGACY_INPUTS)
+                | {"execute", "get_capabilities", "open_session", "close_session"},
                 "legacy_input_fields": all(
                     name in tools and properties(name, output=False) == fields
                     for name, fields in _LEGACY_INPUTS.items()
@@ -260,7 +261,7 @@ class _Probe:
                     and content.get("query_timeout_seconds") == 20
                 ),
                 "tested_trino_version": content.get("tested_trino_version") == "484",
-                "managed_sessions_unavailable": content.get("supports_managed_sessions") is False,
+                "supports_managed_sessions": content.get("supports_managed_sessions") is True,
                 "stateful_sql_requires_session": (
                     content.get("session_required_for_stateful_sql") is True
                 ),

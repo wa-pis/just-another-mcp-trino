@@ -465,9 +465,11 @@ def test_legacy_read_mcp_schema_and_payload_remain_exact() -> None:
                 "explain",
                 "execute",
                 "get_capabilities",
+                "open_session",
+                "close_session",
             }
             for tool in listing.tools:
-                if tool.name in {"execute", "get_capabilities"}:
+                if tool.name in {"execute", "get_capabilities", "open_session", "close_session"}:
                     continue
                 assert tool.output_schema is not None
                 assert set(tool.output_schema["properties"]) == LEGACY_FIELDS

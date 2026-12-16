@@ -2,22 +2,23 @@
 
 Снимок на 2026-12-16 для базы **0.1.1, `dace483`** и плана OpenSpec
 `enable-full-trino-compatibility`, `b760250`. Матрица дополнена проверками
-scalar/recursive/MAP/opaque результатов задач 2.1–2.4, metadata/completion в 2.5
-и публичным stateless MCP execution в 3.1–3.5.
+scalar/recursive/MAP/opaque результатов задач 2.1–2.4, metadata/completion в 2.5,
+публичным stateless MCP execution в 3.1–3.5 и начальным контрактом сессий в 4.1.
 Foundation write cases используют прямой driver, value probes — read-only MCP,
 E-live/N-live — внутренние методы TrinoClient/StatementExecutor. X-live проверяет
-публичный stateless execute через stdio; сессии и прочие незакрытые возможности
-перечислены отдельно. Строка матрицы не заменяет проверку задачи.
+публичный stateless execute через stdio на `73e8d3e`. SES-contract и SES-live
+отдельно проверяют начальный контекст и владение сессией. Строка матрицы не
+заменяет проверку задачи.
 
 ## Версии и границы доказательств
 
 | Компонент | Проверенная база / цель | Граница утверждения |
 | --- | --- | --- |
-| Сервер | База 0.1.1, `dace483`; рабочие изменения 2.1–2.5 и 3.1–3.5 | Шесть прежних read tools плюс execute/get_capabilities; direct JSON, fresh connection на вызов. Явный stateless full mode проверен; управляемых сессий ещё нет. Метаданные пакета пока 0.1.1; новые probes относятся к source feature branch. |
+| Сервер | База 0.1.1, `dace483`; рабочие изменения 2.1–2.5, 3.1–3.5 и 4.1 | Шесть прежних read tools плюс execute/get_capabilities и open_session/close_session. Direct JSON; одноразовое подключение по умолчанию, повторное использование по `session_id`. Stateless full mode и начальный контекст read-only сессий проверены на живом стенде. Метаданные пакета пока 0.1.1; новые probes относятся к source feature branch. |
 | Trino | 484 | B-live: локальный TPCH `tiny`, HTTPS/Basic через MCP. F-live: отдельная disposable Memory/TPCH/system fixture через прямой driver. Это не сертификат других версий, connector или производственной нагрузки. |
 | Официальный Python driver | Установлен `trino==0.341.0`, диапазон проекта `>=0.341,<0.342` | [Релиз 0.341.0](https://pypi.org/project/trino/0.341.0/) объявляет Python >=3.11. Поддержка функции драйвером не означает, что MCP-сервер уже предоставляет её. |
 | MCP | Установлен SDK 2.3.0, stdio | Серверный HTTP hosting MCP не входит в этот change. HTTP-протокол Trino рассматривается отдельно. |
-| Python рабочего окружения | CPython 3.13.14 | Текущий checkpoint 3.4–3.5: 430 passed / 13.86 s; ruff и mypy прошли. Историческая foundation suite: 184 passed; прямой driver smoke повторён после clean restart. Остальные minor-версии требуют отдельных прогонов. |
+| Python рабочего окружения | CPython 3.13.14 | Checkpoint 4.1: 458 passed; ruff и mypy прошли. Checkpoint 3.4–3.5 (`73e8d3e`): 430 passed / 13.86 s. Историческая foundation suite: 184 passed; прямой driver smoke повторён после clean restart. Остальные minor-версии требуют отдельных прогонов. |
 | Планируемый диапазон проверки | CPython 3.11–3.14 | `requires-python >=3.11` в [pyproject.toml](../pyproject.toml) — метаданные установки, а не свидетельство прохождения тестов каждой версии. |
 
 Официальные страницы `/current/`, приведённые ниже, при проверке 2026-12-16
@@ -72,7 +73,7 @@ E-live/N-live — внутренние методы TrinoClient/StatementExecuto
   и 4 проверки [production TLS/session cleanup](../tests/test_result_session_client.py).
   Все 47 прошли. ResultSession с PARAMETRIC_INTERVAL включён в connection factory;
   SqlPathSession проверен отдельно и пока не подключён. Driver headers/pages/errors
-  и публичный transaction lifecycle проверены; managed MCP sessions ещё нет.
+  и публичный transaction lifecycle драйвера проверены отдельно от managed MCP.
 - **S-live** — [scalar report](evidence/scalar-trino-484.json) и
   [воспроизведение](scalar-compatibility.md): 30/30 MCP-вызовов, 15 групп × 2
   профиля; 150 scalar columns на профиль, всего 300 значений. Standard: cap 100
@@ -163,7 +164,8 @@ E-live/N-live — внутренние методы TrinoClient/StatementExecuto
   [воспроизведение](mcp-execution.md): **29 cases / 278 checks**, два реальных
   subprocess stdio (явный full и default read-only), Trino 484/driver 0.341.0/
   MCP SDK 2.3.0/CPython 3.13.14, HTTPS/CA/Basic, cap 10 rows/8192 bytes,
-  query/request 20/5 s. Ровно восемь инструментов и mode-aware capabilities.
+  query/request 20/5 s. На `73e8d3e` — ровно восемь инструментов и mode-aware
+  capabilities, без управляемых сессий.
   SELECT/SHOW/DESCRIBE/EXPLAIN, CREATE/INSERT(0,2)/CTAS/ADD COLUMN/TRUNCATE/DROP;
   типы и эффекты подтверждены независимо. CALL с named binding завершил только
   собственный запрос RUNNING→FAILED. Memory UPDATE/DELETE/MERGE дали native
@@ -177,6 +179,26 @@ E-live/N-live — внутренние методы TrinoClient/StatementExecuto
   binding. Структурированная native diagnostics проходит через SDK auto/legacy,
   включая query ID и error code. Pending result truncation отправляет DELETE и
   возвращает isError/outcome_unknown; это не проверка client cancellation.
+- **SES-contract** — [контракт сессий](mcp-sessions.md),
+  [тесты менеджера](../tests/test_managed_sessions.py) и три
+  [MCP/wire сценария](../tests/test_mcp_sessions.py): по два параллельно открытых
+  MCP-подключения к одному серверу в режимах SDK `auto` и `legacy`, плюс реальный
+  stdio subprocess. Официальный driver отправляет начальные catalog/schema/timezone
+  и свойства в заголовках; вызов с тем же ID получает принятое ранее обновление
+  свойства только своей сессии. Чужой, закрытый и неизвестный ID отклоняются
+  одинаково без SQL. Проверены публичные схемы и `supports_managed_sessions: true`,
+  наследование настроек, отсутствие Trino-запроса при `open_session` и отсутствие
+  отклонённых аргументов в ошибках. Это контрактные проверки с тестовым
+  координатором, без проверки SQL-команд изменения контекста и транзакций.
+- **SES-live** — [отчёт задачи 4.1](evidence/managed-sessions-trino-484.json):
+  **41/41 проверок** через реальный stdio, Trino 484/driver 0.341.0/MCP SDK
+  2.3.0/CPython 3.13.14, HTTPS/CA/Basic и режим read-only по умолчанию. Две
+  сессии получили разные catalog/schema/timezone; повторный вызов сохранил
+  контекст первой, а stateless вызовы использовали настройки сервера. Начальное
+  свойство применилось. Аудит координатора нашёл контрольный SQL и не нашёл
+  отправок при попытках использовать закрытый или неизвестный ID. Проверка
+  сессий не меняла данные. На том же стенде повторный stateless smoke с новым
+  набором tools прошёл **278/278 проверок в 29 случаях**; fixture удалена.
 - **L-contract** — 7 [literal regression cases](../tests/test_read_literal_precision.py)
   и policy corpus: AST allowlist сохранён, coordinator получает исходный проверенный
   token span; DECIMAL literal не теряет scale при SQLGlot generation.
@@ -256,24 +278,26 @@ JWT/OAuth2/certificate, Kerberos/GSSAPI extras и spooled encodings `json`,
 | --- | --- | --- | --- |
 | POL-01 Явный режим выполнения | `verified-contract` A/N/X-contract: startup default/invalid/frozen policy, strict arguments и lazy mode capabilities. `verified-live` X-live: явный full и default read-only через два stdio subprocess. | Отсутствующий setting оставляет read-only; invalid mode — startup error; только валидный TRINO_ACCESS_MODE=full разрешает новый путь. Аргументы SQL/tools не меняют режим. | 3.1 |
 | POL-02 Консервативная проверка чтения | `verified-contract` B/A/N/X-contract: fail-closed legacy read guards в обоих режимах и pre-wire политика execute. `verified-live` X-live: управляемый режим применяется к default execute и legacy query в full. | Corpus неизвестного SQL, DML, CALL, passthrough и EXPLAIN ANALYZE получает pre-wire отказ; поддерживаемые чтения и explain не регрессируют. | 3.1, 3.5 |
-| POL-03 Политика команд состояния | `verified-contract` N/X-contract: stateful prefixes/decoded dynamic SQL и supplied handle отвергаются до сети; `verified-live` N/X-live: stateless immediate и отказ USE. `known-gap`: open_session/managed state в 4.x. | В read-only пользовательские state commands отвергаются; в full USE/SET/PREPARE/COMMIT без session_id отвергаются до сети. Самостоятельный EXECUTE IMMEDIATE и служебный binding разрешённого запроса не ошибочно блокируются. | 3.3, 4.3–4.5 |
-| POL-04 Аннотации не подменяют разрешения | `verified-contract` X-contract и `verified-live` X-live: исходные read hints, execute потенциально destructive/non-idempotent и отдельный runtime guard. Аннотации session tools относятся к 4.1. | execute/session-mutating tools не read-only/idempotent; runtime снова проверяет policy; ACCESS_DENIED Trino сохраняется без смены user/role. | 3.5 |
+| POL-03 Политика команд состояния | `verified-contract` N/X-contract: stateless stateful prefixes/decoded dynamic SQL отвергаются до сети; `verified-live` N/X-live: stateless immediate и отказ USE. SES-contract: действительный handle не разрешает SQL-команды изменения сессии; неверный handle не заменяется подключением. Поддержка самих команд остаётся в 4.3–4.5. | В read-only пользовательские state commands отвергаются; в full USE/SET/PREPARE/COMMIT без session_id отвергаются до сети. Самостоятельный EXECUTE IMMEDIATE и служебный binding разрешённого запроса не ошибочно блокируются. | 3.3, 4.1, 4.3–4.5 |
+| POL-04 Аннотации не подменяют разрешения | `verified-contract` X/SES-contract и `verified-live` X-live: исходные read hints, execute потенциально destructive/non-idempotent и отдельный runtime guard. Открытие и закрытие сессии не объявлены read-only/idempotent. | execute/session-mutating tools не read-only/idempotent; runtime снова проверяет policy; ACCESS_DENIED Trino сохраняется без смены user/role. | 3.5, 4.1 |
 | POL-05 Неопределённый исход не повторяется | `verified-contract` max_attempts=1 baseline и N-contract single mutation POST при disconnect/503; `known-gap` outcome_unknown taxonomy/COMMIT и cleanup effects в 6.3–6.4. | Потерять ответ после принятия INSERT/COMMIT: ровно один submission, outcome_unknown, известный query_id; отсутствие ответа на отмену не выдаётся за rollback. | 6.3–6.4 |
 
 ## 3. Trino sessions
 
 Контракт: [trino-sessions](../openspec/changes/enable-full-trino-compatibility/specs/trino-sessions/spec.md).
-В базе каждый вызов создаёт новое подключение; поддержка драйвером транзакций
-из [его документации](https://pypi.org/project/trino/0.341.0/) не означает поддержку управляемых сессий сервером.
+Вызов без `session_id` создаёт новое подключение. Сессии в 4.1 позволяют
+использовать одно DBAPI-соединение для нескольких вызовов `execute`. Наличие
+транзакций в [драйвере](https://pypi.org/project/trino/0.341.0/) не означает,
+что транзакционные команды уже поддерживает MCP-сессия.
 
 | ID / требование | Статус базы и evidence | Acceptance check и ожидаемый результат | Tasks |
 | --- | --- | --- | --- |
-| SES-01 Владение управляемой сессией | `known-gap`, inspection. | open_session выдаёт непрозрачный owner-scoped ID; повторные execute используют тот же connection; неизвестный/чужой/закрытый ID отклоняется до SQL без замены. | 4.1 |
-| SES-02 Контекст и headers | `known-gap`, включая PATH capability/updates. | Wire + live USE, SET/RESET SESSION, TIME ZONE, SQL PATH, roles/auth updates: следующий запрос содержит только подтверждённое состояние своей сессии, reset удаляет его. Сначала header audit/adapter decision. | 1.2, 4.3 |
+| SES-01 Владение управляемой сессией | `verified-contract` SES-contract: непрозрачный ID принадлежит MCP-подключению; тот же ID сохраняет DBAPI-состояние; неизвестный/чужой/закрытый ID отклоняется без SQL и нового подключения. `verified-live` SES-live: повторное использование и отсутствие SQL для закрытого/неизвестного ID. Истечение срока — 4.2. | open_session выдаёт непрозрачный owner-scoped ID; повторные execute используют тот же connection; неизвестный/чужой/закрытый ID отклоняется до SQL без замены. | 4.1 |
+| SES-02 Контекст и headers | `verified-contract` SES-contract: начальные catalog/schema/timezone/properties проверяются, отправляются драйвером и изолируются; принят `X-Trino-Set-Session` от тестового координатора. `verified-live` SES-live: два начальных контекста, начальное свойство и изоляция от stateless. `known-gap` публичные SQL-команды, включая PATH capability/updates. | Wire + live USE, SET/RESET SESSION, TIME ZONE, SQL PATH, roles/auth updates: следующий запрос содержит только подтверждённое состояние своей сессии, reset удаляет его. Сначала header audit/adapter decision. | 1.2, 4.1, 4.3 |
 | SES-03 Prepared statements | `known-gap`: параметризация baseline не является сессией PREPARE. | PREPARE → EXECUTE/USING → DESCRIBE INPUT/OUTPUT → DEALLOCATE одним ID; два ID с одинаковыми именами не делятся prepared SQL. | 4.4 |
 | SES-04 Настоящая транзакция | F-live driver: start_transaction → чтение Memory → COMMIT/ROLLBACK очищает transaction ID. `known-gap`: native lifecycle через управляемую MCP session. | Wire START → started ID → statement → COMMIT/ROLLBACK → clear ID; connector rejection остаётся ошибкой. Live rollback данных заявляется только после фактического подтверждения на поддерживающем connector. | 4.5 |
-| SES-05 Конкурентность и срок жизни | `known-gap`. | Два запроса одного ID сериализованы, другой ID независим; quotas/queue timeout/lifetime/idle TTL ограничены; TTL не вытесняет active query. | 4.2, 6.1, 6.6 |
-| SES-06 Освобождение без implicit COMMIT | `known-gap`. | close/expiry/disconnect/broken connection: cancel, попытка ROLLBACK известной открытой транзакции, invalidation; потеря ответа не выдаётся за подтверждённый rollback. | 4.6, 6.4 |
+| SES-05 Конкурентность и срок жизни | Базовая сериализация вызовов одного ID реализована в 4.1; `known-gap` проверка параллельной нагрузки, квоты, ограниченное ожидание и TTL. | Два запроса одного ID сериализованы, другой ID независим; quotas/queue timeout/lifetime/idle TTL ограничены; TTL не вытесняет active query. | 4.2, 6.1, 6.6 |
+| SES-06 Освобождение без implicit COMMIT | `verified-contract` SES-contract: закрытие инвалидирует handle и освобождает локальное подключение; очистка владельца не закрывает подключения другого клиента. `known-gap` rollback, expiry, broken connection и проверка исхода очистки. | close/expiry/disconnect/broken connection: cancel, попытка ROLLBACK известной открытой транзакции, invalidation; потеря ответа не выдаётся за подтверждённый rollback. | 4.1, 4.6, 6.4 |
 
 ## 4. Result encoding
 
@@ -334,13 +358,13 @@ Spatial и дополнительные cases сверяются также с �
 
 | ID / требование | Статус базы и evidence | Acceptance check и ожидаемый результат | Tasks |
 | --- | --- | --- | --- |
-| CON-01 Явная конфигурация | `verified-contract` host/port/user/catalog/schema/CA/timeouts и native SQL input cap; `verified-live` tiny/UTC; `known-gap` roles/tags/custom properties. | Current-context query плюс recorded headers; invalid/mutually exclusive settings отвергаются до SQL. | 5.1 |
+| CON-01 Явная конфигурация | `verified-contract` host/port/user/catalog/schema/CA/timeouts и native SQL input cap; SES-contract: начальные overrides и наследование для управляемой сессии. `verified-live` tiny/UTC; `known-gap` параметры запуска для roles/tags/custom properties. | Current-context query плюс recorded headers; invalid/mutually exclusive settings отвергаются до SQL. | 4.1, 5.1 |
 | CON-02 None и Basic | `verified-live` HTTPS+Basic через MCP, B-live; F-live driver: valid Basic, no credentials/wrong password → 401. `verified-contract` none; успешный live none unverified. | Local no-auth и trusted-CA Basic profiles, valid/invalid credentials; режим не подхватывает секреты другого auth mode. | 1.3, 5.2 |
 | CON-03 JWT/OAuth2/certificate | `known-gap`: server settings/adapters отсутствуют, driver API documented. | Contract фабрики и early validation, lazy OAuth challenge/refresh без browser на tools/list. Внешний login остаётся unverified до собственной live-среды. | 5.2–5.3 |
 | CON-04 Kerberos/GSSAPI extras | `known-gap`: server extras/adapters отсутствуют. | Установленные/отсутствующие `kerberos`/`gssapi` prerequisites, supported options и redaction; отсутствие realm не имитируется успешным login. | 5.4 |
 | CON-05 TLS / insecure opt-in | `verified-live` trusted private CA, B-live; F-live driver также работает с verification=true. `verified-contract` CA path + HTTPS/password restriction. Новый explicit insecure path отсутствует; negative hostname/CA live ещё не проверены. | Invalid hostname/CA, missing cert/key, no silent verify=false; HTTP с secrets разрешается только отдельной осознанной настройкой, никогда автоматически. | 5.1–5.2 |
-| CON-06 Identity и headers | `known-gap` расширенного adapter/session API. | principal vs user, roles/extra credentials, protected headers и server ACCESS_DENIED; два connections не делятся credentials/context. | 4.1, 5.1–5.2 |
-| CON-07 Response state updates | F-live driver подтверждает очистку transaction ID после read COMMIT/ROLLBACK. P-contract проверяет headers и отдельный SqlPathSession; production ResultSession сохраняет interval/VARIANT_BINARY capabilities. `known-gap` managed MCP context, PATH integration, Original-Roles и raw SQL transaction lifecycle. | Audit set/clear catalog/schema/session/role/auth/prepared/transaction/path headers; проверить последующий request. Upgrade или isolated public HTTP-session adapter — только с wire proof. | 1.2, 4.3–4.5 |
+| CON-06 Identity и headers | `verified-contract` SES-contract: аргументы сессии не меняют адрес, авторизацию или режим; начальный контекст изолирован. `known-gap` principal/roles/extra credentials и расширенный auth adapter. | principal vs user, roles/extra credentials, protected headers и server ACCESS_DENIED; два connections не делятся credentials/context. | 4.1, 5.1–5.2 |
+| CON-07 Response state updates | F-live driver подтверждает очистку transaction ID после read COMMIT/ROLLBACK. P-contract проверяет headers и отдельный SqlPathSession; production ResultSession сохраняет interval/VARIANT_BINARY capabilities. SES-contract проверяет `X-Trino-Set-Session` и следующий запрос с тем же ID. `known-gap` полный набор stateful SQL, PATH integration, Original-Roles и raw SQL transaction lifecycle. | Audit set/clear catalog/schema/session/role/auth/prepared/transaction/path headers; проверить последующий request. Upgrade или isolated public HTTP-session adapter — только с wire proof. | 1.2, 4.1, 4.3–4.5 |
 | CON-08 Direct/spooled encodings | `verified-live` direct JSON в M/O-live; `verified-contract` direct-only negotiation и явный отказ unexpected inline/spooled envelopes json/json+lz4/json+zstd. Review воспроизвёл silent MAP collision внутри inline segment; driver codecs advertisement теперь подавлен, storage fetch не выполняется. `known-gap`: включение и одинаковая payload validation всех supported spooled encodings в 5.5. | Identical values/metadata через direct и json/json+lz4/json+zstd spooled inline/remote segments при наличии codec/server; no resubmission мутации из-за negotiation. | 5.5 |
 | CON-09 Timeouts и ambiguous outcome | `verified-contract` настройки и safe exception mapping; `known-gap` реальный deadline/мутация. | Before/after-send failures, queue/planning/query/request timeout, lost COMMIT, failed cancel: bounded execution, truthful outcome, один submission. | 6.1, 6.3–6.4 |
 | CON-10 Redaction и воспроизводимость | `verified-contract` baseline CLI и X-contract: configured password не попадает в text/structured error, argument validation не выводит raw input. X-live report обезличен; расширенные tokens/keys unverified. | Sentinels для password/JWT/OAuth/private key/extra headers в nested exceptions, stdout/stderr/JSON/report; сохраняются категории/query IDs, секреты отсутствуют. | 5.1–5.4, 6.3, 7.4 |
@@ -351,12 +375,12 @@ Spatial и дополнительные cases сверяются также с �
 
 | ID / требование | Статус базы и evidence | Acceptance check и ожидаемый результат | Tasks |
 | --- | --- | --- | --- |
-| MCP-01 Tools и capabilities | `verified-contract` X-contract и `verified-live` X-live: ровно 8 tools, совместимые шесть read contracts, execute и lazy get_capabilities. `known-gap`: open_session/close_session и ownership в 4.1. | Actual stdio tools/list и calls; existing arguments/output schemas остаются совместимыми; capabilities не обещает незапущенный full mode и не раскрывает secrets. | 3.5, 4.1 |
-| MCP-02 Truthful annotations | `verified-contract` X-contract и `verified-live` X-live: точные read/execute/capabilities hints и независимый runtime отказ. Session annotations ожидают 4.1. | Проверить read-only/idempotent/destructive hints для каждого tool плюс независимый runtime policy отказ. | 3.5 |
+| MCP-01 Tools и capabilities | `verified-contract` X-contract и `verified-live` X-live: 8 tools на `73e8d3e`, совместимые шесть read contracts, execute и lazy get_capabilities. SES-contract: открытие/закрытие сессии в tools/list и calls, владение и `supports_managed_sessions: true`. | Actual stdio tools/list и calls; existing arguments/output schemas остаются совместимыми; capabilities не обещает незапущенный full mode и не раскрывает secrets. | 3.5, 4.1 |
+| MCP-02 Truthful annotations | `verified-contract` X/SES-contract и `verified-live` X-live: read/execute/capabilities hints и независимый runtime отказ. Сессионные tools не read-only и не idempotent. | Проверить read-only/idempotent/destructive hints для каждого tool плюс независимый runtime policy отказ. | 3.5, 4.1 |
 | MCP-03 Structured results/errors | `verified-live` X-live: statement schema, native error code/ID и isError. `verified-contract` E/X-contract: late error, nullable counts, structured redacted diagnostics и outcome_unknown при pending result truncation; общая transport taxonomy — 6.3–6.4. | Success output schema; native errors code/query ID; nullable update count; outcome_unknown и isError=true при неподтверждённой мутации. | 2.5, 3.5, 6.3 |
 | MCP-04 Limits и completion | `verified-live` baseline truncation и X-live reported cap10. `verified-contract` X-contract min(100,cap), overcap pre-wire и pending truncation не выдан за успех; E-contract UTF-8 metadata budget. Полный sweep — 6.5. | Explicit max_rows >cap отвергается; omitted default=min(100,cap), включая cap10; bytes включают новые metadata; truncation не выдумывает terminal success. | 3.5, 6.5 |
 | MCP-05 Cancellation и независимость | `verified-contract` cursor-close/fetch-limit DELETE, не MCP cancellation; `known-gap` active request cancellation/concurrency. | MCP cancel/deadline/disconnect достигает worker/cursor; reachable coordinator получает DELETE; failure отражён; другая session отвечает в пределах quotas. | 6.1–6.2, 6.6 |
-| MCP-06 Stdout/privacy/lazy connect | `verified-contract` X-contract: lazy tools/list/capabilities, strict raw validation без input echo, configured password redaction в тексте и diagnostics; actual stdio auto/legacy. OAuth lazy login и расширенные secrets — 5.x/6.6. | tools/list без Trino network/login, stdout только MCP; selected auth запускается по необходимости, failure не раскрывает tokens/SQL/parameters. | 3.5, 5.3, 6.6 |
+| MCP-06 Stdout/privacy/lazy connect | `verified-contract` X-contract: lazy tools/list/capabilities, strict raw validation без input echo, configured password redaction в тексте и diagnostics; actual stdio auto/legacy. SES-contract: первый SQL начинает сетевой обмен; ошибки не повторяют отклонённый контекст. OAuth lazy login и расширенные secrets — 5.x/6.6. | tools/list без Trino network/login, stdout только MCP; selected auth запускается по необходимости, failure не раскрывает tokens/SQL/parameters. | 3.5, 4.1, 5.3, 6.6 |
 
 ## 7. Compatibility verification
 
@@ -368,10 +392,10 @@ Spatial и дополнительные cases сверяются также с �
 | VER-02 Локальные fixtures | F-live startup/stop и F-contract safety tests; N/X-live одноразовые Memory/TPCH/TLS/Basic fixtures, очистка собственной схемы/процедурного target и runtime без смены Docker context. Полный cross-feature corpus остаётся 7.1. | Clean startup/stop TPCH+Memory+TLS/Basic, unique owner namespace, selective cleanup и отчёт leftovers; без внешней БД/смены глобального Docker context/secrets в git. | 1.3–1.4 |
 | VER-03 SQL corpus | `verified-live` B/S/R/M/O-live read corpus, N-live UDF/batch/binding во внутреннем слое, X-live 29 public stdio cases/278 checks для SELECT/metadata/DML/DDL/CALL и native connector errors. Stateful и полный corpus остаются 4.x/7.1. | SQL-01..05 и native connector errors; успешные count/no-data cases, UDF/batch, controlled CALL. | 3.2–3.4, 7.1 |
 | VER-04 Полный каталог типов | `verified-live` S/R/M/O-live: 30 scalar MCP calls/300 values, 5 recursive cases/31 checks, 92 MAP calls/14 raw probes, 20 opaque/NUMBER/VARIANT cases/156 checks. Все 15 listed families имеют scoped evidence; необратимые MAP keys и coordinator CAST limits отмечены явно. Other modules/versions и spooled payload equivalence остаются unverified. | ENC-01..10/T-01..15 с actual values и negotiation metadata; не пропускать недоступный тип без причины. | 2.1–2.4 |
-| VER-05 Stateful/transaction proof | F-live driver: read COMMIT/ROLLBACK и Memory write conflict с rollback/unchanged seeds. `known-gap` managed MCP session; успешная transactional запись с rollback не доказана. | SES-01..06 через real-driver wire fixtures; live cases где доступны; mock rollback не считается live изменением данных. | 4.1–4.6 |
+| VER-05 Stateful/transaction proof | F-live driver: read COMMIT/ROLLBACK и Memory write conflict с rollback/unchanged seeds. SES-contract: владение MCP-сессией, начальный контекст и один connection. `known-gap` SQL-команды состояния сессии и успешная transactional запись с rollback. | SES-01..06 через real-driver wire fixtures; live cases где доступны; mock rollback не считается live изменением данных. | 4.1–4.6 |
 | VER-06 Connections/protocol proof | B-live MCP Basic; F-live driver TLS+Basic и 401 negative cases; none contract. Остальные scoped gaps CON-01..10, в том числе live encoding equivalence. | Запуск локальных auth profiles, optional adapter tests, direct/spooled equivalence; отдельные статусы внешнего login. | 5.1–5.5 |
 | VER-07 Timeout/cancel/write ambiguity | `known-gap` полного сценария. | Controlled coordinator failures, accepted write with lost response, lost rollback/cancel; bounded cleanup, единственный submission, truthful outcome_unknown. | 6.1–6.4 |
-| VER-08 Limits/concurrency | Limits baseline проверены; parallel/session tests отсутствуют. | Boundary bytes/metadata/rows плюс bounded parallel workload, quotas, same-ID serialization, shutdown; ни одной утечки состояния. | 4.2, 6.5–6.6 |
+| VER-08 Limits/concurrency | Limits baseline проверены; SES-contract подтверждает изоляцию двух MCP-подключений. Проверки параллельной нагрузки, квот и сроков жизни остаются открыты. | Boundary bytes/metadata/rows плюс bounded parallel workload, quotas, same-ID serialization, shutdown; ни одной утечки состояния. | 4.2, 6.5–6.6 |
 | VER-09 MCP/Python/packaging | `verified-contract` X-contract и `verified-live` X-live совместимых read tools и нового execute через stdio. Python/package matrix и clean wheel/sdist smoke остаются 7.3/7.5. | Existing read-tools и new execute по MCP; Python table ниже, wheel+sdist clean install и representative read/full call из установленного пакета. | 7.3, 7.5 |
 | VER-10 Сравнение и завершение | `verified-live` baseline comparison, [ограничения](comparison.md#limits-and-interpretation); full repeat ещё нет. | Эквивалентные settings/query corpus с Akko, anonymous reports; actual checks≠queries; не делать throughput claim по трём SELECT 1. Каждый required known-gap/failed закрыт evidence до завершения change. | 7.1–7.2, 7.6 |
 
@@ -381,7 +405,7 @@ Spatial и дополнительные cases сверяются также с �
 | --- | --- | --- |
 | 3.11 | `available-unverified`: declared minimum проекта и driver; свежего runtime report в этой базе нет. | CI pytest/lint/types, build и clean wheel/sdist smoke; driver/auth-extra compatibility проверяется отдельно. |
 | 3.12 | `available-unverified`: target matrix, отдельного результата нет. | Тот же независимый runtime/install suite. |
-| 3.13 | CPython 3.13.14, checkpoint 3.4–3.5: 430 tests passed / 13.86 s; ruff и mypy прошли. S/R/M/O-live подтверждают результаты read-only MCP; E/N-live — внутренние слои; X-live — публичный stateless API, A-contract — startup mode. Историческая foundation suite: 184 passed, см. [progress](../openspec/changes/enable-full-trino-compatibility/progress.md); оставшийся full-mode change и clean install ещё не проверены. | Повторить suite и MCP/wheel/sdist smoke после оставшейся реализации; текущие 430 tests не доказывают готовность сессий и поддержку других Python. |
+| 3.13 | CPython 3.13.14, checkpoint 4.1: 458 passed; ruff и mypy прошли. Checkpoint 3.4–3.5 (`73e8d3e`): 430 passed / 13.86 s. S/R/M/O-live подтверждают результаты read-only MCP; E/N-live — внутренние слои; X-live — публичный stateless API, SES-contract/SES-live — начальный контекст сессий. Историческая foundation suite: 184 passed, см. [progress](../openspec/changes/enable-full-trino-compatibility/progress.md); оставшийся full-mode change и clean install ещё не проверены. | Повторить suite и MCP/wheel/sdist smoke после оставшейся реализации; проверки CPython 3.13 не доказывают поддержку других Python. |
 | 3.14 | `available-unverified`: target matrix, отдельного результата нет. | Независимый CI/runtime/install suite; наличие classifier у driver не равно проверке пакета. |
 
 Базовая установка не должна требовать Kerberos/GSSAPI native prerequisites.

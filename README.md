@@ -74,7 +74,9 @@ Only stdio is supported in this version.
 | `describe_table(catalog, schema, table)` | Inspect column names, types, and comments. |
 | `query(sql, max_rows=100)` | Run one supported query and return at most the requested number of rows. |
 | `explain(sql)` | Get a query plan without executing the query. |
-| `execute(sql, parameters?, session_id?, max_rows?)` | Run one statement under the startup policy and return its result and update metadata. |
+| `execute(sql, parameters?, session_id?, max_rows?)` | Run one statement under the startup policy, optionally reusing a managed session. |
+| `open_session(catalog?, schema?, timezone?, session_properties?)` | Set an initial context for later `execute` calls and return a `session_id`. |
+| `close_session(session_id)` | Close a managed session and invalidate its ID. |
 | `get_capabilities()` | Inspect access mode, limits and tested versions without contacting Trino. |
 
 Results contain column definitions and row arrays, alongside `truncated`,
@@ -100,9 +102,11 @@ including duplicate or quoted field names. On Trino 484, interval precision and
 qualifiers are negotiated with `PARAMETRIC_INTERVAL` before raw conversion.
 See the [result codecs and precision contract](docs/result-codecs.md) for details.
 
-Each call uses its own connection. Fetching stops at the row or response-size
-limit and unfinished queries are cancelled. Requests use no automatic retries,
-so an uncertain query submission is not silently repeated.
+Read tools and `execute` without a session use a fresh connection per call.
+`execute` with a `session_id` reuses that session's connection and opens a new
+cursor for each statement. Fetching stops at the row or response-size limit
+and unfinished queries are cancelled. Requests use no automatic retries, so an
+uncertain query submission is not silently repeated.
 
 ## Configuration
 
@@ -139,8 +143,11 @@ The existing `query` and `explain` tools always enforce their read policy.
 In the default mode, `execute` also permits recognized metadata and read plans.
 In `full`, `execute` sends the original statement through the Trino driver;
 the coordinator checks its grammar and permissions. Use separate calls for
-separate statements. Session commands require a managed session, which this
-checkpoint does not yet provide. See the [MCP execution contract](docs/mcp-execution.md)
+separate statements. Use `open_session` to share an initial catalog, schema,
+time zone or properties across `execute` calls from the same MCP connection.
+At this checkpoint, SQL that changes session state remains unavailable, even
+with a `session_id`. See the [MCP session contract](docs/mcp-sessions.md) for
+session setup and limits, and the [MCP execution contract](docs/mcp-execution.md)
 for parameters, update counts and structured errors.
 
 Give the Trino identity only the permissions and catalogs it needs. SQL
@@ -168,13 +175,14 @@ PyPI publication is pending. The server has been tested against a local Trino 48
 with TLS, password authentication, and TPCH data. See the
 [comparison with Akko](docs/comparison.md) for results and test scope.
 
-This branch implements stateless native SQL including DML, DDL and CALL.
-OpenSpec tracks that work and the remaining managed sessions, transactions and
-protocol expansion:
+This branch implements native SQL including DML, DDL and CALL, plus managed
+sessions with an initial context. OpenSpec tracks session limits, SQL that
+changes session state, transactions and the remaining protocol work:
 [proposal](openspec/changes/enable-full-trino-compatibility/proposal.md),
 [design](openspec/changes/enable-full-trino-compatibility/design.md), and
 [implementation tasks](openspec/changes/enable-full-trino-compatibility/tasks.md).
-The 0.1.1 release predates the new `execute` and `get_capabilities` tools.
+The 0.1.1 release predates `execute`, `get_capabilities`, `open_session` and
+`close_session`.
 
 Compatibility work is tracked in the [capability matrix](docs/compatibility-matrix.md).
 The [disposable local Trino fixture](docs/local-trino.md) supports reproducible

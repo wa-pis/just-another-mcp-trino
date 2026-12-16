@@ -226,13 +226,17 @@ def _metadata_read(tokens: list[_Token]) -> bool:
     return False
 
 
-def validate_statement_sql(sql: str, access_mode: Literal["read-only", "full"]) -> str:
+def validate_statement_sql(
+    sql: str, access_mode: Literal["read-only", "full"], *, managed: bool = False
+) -> str:
     """Validate the access boundary; keep every full-mode character unchanged."""
     first = next(_tokens(sql), None)
     if first is None:
         raise ValueError("SQL must contain one statement.")
     if access_mode == "full":
         if requires_session(sql):
+            if managed:
+                raise ValueError("State-changing session SQL is not available yet.")
             raise ValueError("This statement requires a managed session_id.")
         return sql
     if access_mode != "read-only":

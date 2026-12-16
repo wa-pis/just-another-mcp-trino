@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from contextlib import suppress
+from dataclasses import dataclass
 from typing import Any, Literal, cast
 
 import trino.dbapi
@@ -12,7 +13,11 @@ from requests import exceptions as request_errors
 from trino.exceptions import HttpError, TrinoAuthError, TrinoConnectionError, TrinoQueryError
 
 from just_another_mcp_trino.config import Settings
-from just_another_mcp_trino.execution_metadata import ExecutionMetadata, QueryWarning
+from just_another_mcp_trino.execution_metadata import (
+    ExecutionMetadata,
+    ExecutionMetadataTracker,
+    QueryWarning,
+)
 from just_another_mcp_trino.protocol import ResultSession
 from just_another_mcp_trino.result_protocol import ResultEncodingError
 from just_another_mcp_trino.values import json_value, result_converter
@@ -95,11 +100,72 @@ def _result_size(result: QueryResult) -> int:
     return len(result.model_dump_json().encode("utf-8"))
 
 
+@dataclass(frozen=True, slots=True, repr=False)
+class ConnectedTrino:
+    """An official DBAPI connection and its scoped HTTP observation hook."""
+
+    connection: Any
+    http_session: ResultSession
+
+    def close(self) -> None:
+        try:
+            self.connection.close()
+        except Exception:
+            # Release the public HTTP resource even when DBAPI close fails.
+            with suppress(Exception):
+                self.http_session.close()
+            raise
+
+
 class TrinoClient:
-    """Open fresh DBAPI connections; callers apply MCP or StatementExecutor policy."""
+    """Use official DBAPI connections; callers apply MCP or StatementExecutor policy."""
 
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
+
+    def connect(
+        self,
+        *,
+        catalog: str | None = None,
+        schema: str | None = None,
+        timezone: str | None = None,
+        session_properties: dict[str, str] | None = None,
+    ) -> ConnectedTrino:
+        """Create a managed connection with validated per-session overrides."""
+        kwargs = self.settings.connection_kwargs()
+        for key, value in (("catalog", catalog), ("schema", schema), ("timezone", timezone)):
+            if value is not None:
+                kwargs[key] = value
+        if kwargs["schema"] is not None and kwargs["catalog"] is None:
+            raise ExecutionError("An initial schema requires a catalog argument or TRINO_CATALOG.")
+        if session_properties is not None:
+            # Server-owned limits always win over initial session properties.
+            kwargs["session_properties"] = {**session_properties, **kwargs["session_properties"]}
+        try:
+            return self._connect(kwargs, detailed=True)
+        except Exception:
+            raise ExecutionError(
+                "Cannot open a Trino session. Check the connection settings."
+            ) from None
+
+    @staticmethod
+    def _connect(kwargs: dict[str, Any], *, detailed: bool) -> ConnectedTrino:
+        http_session = ResultSession(
+            f"{kwargs['http_scheme']}://{kwargs['host']}:{kwargs['port']}",
+            variant_binary=True,
+            capture_metadata=detailed,
+        )
+        # The driver does not apply connect(verify=...) to a supplied Session.
+        http_session.verify = kwargs["verify"]
+        try:
+            connection = trino.dbapi.connect(  # type: ignore[no-untyped-call]
+                **kwargs, http_session=http_session
+            )
+        except BaseException:
+            with suppress(Exception):
+                http_session.close()
+            raise
+        return ConnectedTrino(connection, http_session)
 
     def execute(
         self,
@@ -115,6 +181,8 @@ class TrinoClient:
         sql: str,
         max_rows: int | None = None,
         parameters: list[Any] | None = None,
+        *,
+        connection: ConnectedTrino | None = None,
     ) -> StatementResult:
         """Return native statement metadata after a proven terminal response.
 
@@ -124,7 +192,10 @@ class TrinoClient:
         than reporting potential effects as successful.
         """
         limit = min(100, self.settings.max_rows) if max_rows is None else max_rows
-        return cast(StatementResult, self._execute(sql, limit, parameters, detailed=True))
+        return cast(
+            StatementResult,
+            self._execute(sql, limit, parameters, detailed=True, connection=connection),
+        )
 
     def _execute(
         self,
@@ -133,8 +204,9 @@ class TrinoClient:
         parameters: list[Any] | None,
         *,
         detailed: bool,
+        connection: ConnectedTrino | None = None,
     ) -> QueryResult:
-        """Fetch only as much as fits, then cancel and release all DBAPI resources."""
+        """Fetch only as much as fits and release this call's DBAPI resources."""
         limit = self.settings.max_rows if max_rows is None else max_rows
         if (
             isinstance(limit, bool)
@@ -143,23 +215,19 @@ class TrinoClient:
         ):
             raise ExecutionError(f"max_rows must be an integer from 1 to {self.settings.max_rows}.")
 
-        connection: Any = None
-        http_session: ResultSession | None = None
+        temporary: ConnectedTrino | None = None
         cursor: Any = None
         started = time.monotonic()
         try:
-            kwargs = self.settings.connection_kwargs()
-            http_session = ResultSession(
-                f"{kwargs['http_scheme']}://{kwargs['host']}:{kwargs['port']}",
-                variant_binary=True,
-                capture_metadata=detailed,
-            )
-            # The driver does not apply connect(verify=...) to a supplied Session.
-            http_session.verify = kwargs["verify"]
-            connection = trino.dbapi.connect(  # type: ignore[no-untyped-call]
-                **kwargs, http_session=http_session
-            )
-            cursor = connection.cursor()
+            if connection is None:
+                connection = temporary = self._connect(
+                    self.settings.connection_kwargs(), detailed=detailed
+                )
+            elif detailed:
+                # The manager exclusively leases this connection for the call.
+                # Keep protocol metadata for this statement and its internal driver probes.
+                connection.http_session.execution_metadata = ExecutionMetadataTracker()
+            cursor = connection.connection.cursor()
             if parameters is None:
                 cursor.execute(sql)
             else:
@@ -176,7 +244,7 @@ class TrinoClient:
             reason: Literal["row_limit", "byte_limit"] | None = None
 
             # Validate column and query metadata before fetching potentially large data.
-            metadata_session = http_session if detailed else None
+            metadata_session = connection.http_session if detailed else None
             empty_result = self._result(cursor, columns, rows, reason, started, metadata_session)
             self._require_metadata_fits(empty_result)
             initial_metadata_size = _result_size(empty_result)
@@ -285,13 +353,9 @@ class TrinoClient:
                 # The official DBAPI cursor's close() already cancels its query.
                 with suppress(Exception):
                     cursor.close()
-            if connection is not None:
+            if temporary is not None:
                 with suppress(Exception):
-                    connection.close()
-            # Also release the public HTTP resource if connect/close failed.
-            if http_session is not None:
-                with suppress(Exception):
-                    http_session.close()
+                    temporary.close()
 
     def _result(
         self,

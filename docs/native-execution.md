@@ -88,8 +88,11 @@ Trino 484. Публичный MCP-доступ к записи, все конн�
 Прежние MCP `query`/`explain` используют свой исходный guard; их API не расширен.
 
 USE, SET/RESET, роли/авторизация, prepared statements и START/COMMIT/ROLLBACK
-требуют managed session. Сейчас любой переданный session_id также отклоняется
-до сети: менеджер сессий относится к 4.x. DESCRIBE OUTPUT (query) является
+требуют управляемой сессии. Текущий `open_session` поддерживает начальный
+контекст и повторное использование подключения. Эти команды остаются закрыты
+даже с действительным ID до проверки обновлений состояния и транзакций
+в 4.3–4.5. Неизвестный, чужой или закрытый ID отклоняется до отправки SQL.
+Подробнее см. [контракт сессий](mcp-sessions.md). DESCRIBE OUTPUT (query) является
 самостоятельной native формой, а DESCRIBE INPUT/OUTPUT prepared_name требует
 сессии. EXECUTE IMMEDIATE с literal SQL классифицируется по его содержимому:
 в Trino [QueryPreparer](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/execution/QueryPreparer.java#L61-L89)

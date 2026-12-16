@@ -29,6 +29,8 @@ TOOL_NAMES = {
     "explain",
     "execute",
     "get_capabilities",
+    "open_session",
+    "close_session",
 }
 STATEMENT_FIELDS = {
     "columns",
@@ -118,7 +120,7 @@ def test_capabilities_and_tool_discovery_describe_startup_without_connecting(
         "server_version": __version__,
         "trino_driver_version": version("trino"),
         "tested_trino_version": "484",
-        "supports_managed_sessions": False,
+        "supports_managed_sessions": True,
         "session_required_for_stateful_sql": True,
         "max_sql_length": 2048,
         "max_rows": max_rows,

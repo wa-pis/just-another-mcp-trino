@@ -9,6 +9,7 @@ description = "A small, read-only MCP server for Trino with bounded, structured 
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "anyio>=4.7,<5",
     "mcp>=2.3,<3",
     "pydantic>=2.11,<3",
     "pydantic-settings>=2.10,<3",
