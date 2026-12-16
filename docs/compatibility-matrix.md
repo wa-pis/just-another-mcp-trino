@@ -3,21 +3,21 @@
 Снимок на 2026-12-16 для базы **0.1.1, `dace483`** и плана OpenSpec
 `enable-full-trino-compatibility`, `b760250`. Матрица дополнена проверками
 scalar/recursive/MAP/opaque результатов задач 2.1–2.4, metadata/completion в 2.5
-и startup access mode в 3.1.
+и native forwarding/binding в 3.1–3.3.
 Это не заявление о готовности полного режима: foundation write cases используют
-прямой driver, value probes — существующий read-only MCP, а E-live — внутренний
-TrinoClient.execute_statement без нового публичного MCP tool. Новые задачи не становятся
+прямой driver, value probes — существующий read-only MCP, а E-live/N-live — внутренние
+TrinoClient.execute_statement и StatementExecutor.execute без нового публичного MCP tool. Новые задачи не становятся
 реализованными от появления строки в этой таблице.
 
 ## Версии и границы доказательств
 
 | Компонент | Проверенная база / цель | Граница утверждения |
 | --- | --- | --- |
-| Сервер | База 0.1.1, `dace483`; рабочие изменения 2.1–2.5 и 3.1 | Шесть инструментов чтения; fresh connection с ResultSession и direct JSON на вызов; full-mode API и управляемых сессий ещё нет. Метаданные пакета пока 0.1.1; новые probes относятся к source feature branch. |
+| Сервер | База 0.1.1, `dace483`; рабочие изменения 2.1–2.5 и 3.1–3.3 | Шесть инструментов чтения; fresh connection с ResultSession и direct JSON на вызов; full-mode API и управляемых сессий ещё нет. Метаданные пакета пока 0.1.1; новые probes относятся к source feature branch. |
 | Trino | 484 | B-live: локальный TPCH `tiny`, HTTPS/Basic через MCP. F-live: отдельная disposable Memory/TPCH/system fixture через прямой driver. Это не сертификат других версий, connector или производственной нагрузки. |
 | Официальный Python driver | Установлен `trino==0.341.0`, диапазон проекта `>=0.341,<0.342` | [Релиз 0.341.0](https://pypi.org/project/trino/0.341.0/) объявляет Python >=3.11. Поддержка функции драйвером не означает, что MCP-сервер уже предоставляет её. |
 | MCP | Установлен SDK 2.3.0, stdio | Серверный HTTP hosting MCP не входит в этот change. HTTP-протокол Trino рассматривается отдельно. |
-| Python рабочего окружения | CPython 3.13.14 | Текущий checkpoint 3.1: 365 passed / 10.51 s; ruff и mypy прошли. Историческая foundation suite: 184 passed; прямой driver smoke повторён после clean restart. Остальные minor-версии требуют отдельных прогонов. |
+| Python рабочего окружения | CPython 3.13.14 | Текущий checkpoint 3.2–3.3: 421 passed / 11.21 s; ruff и mypy прошли. Историческая foundation suite: 184 passed; прямой driver smoke повторён после clean restart. Остальные minor-версии требуют отдельных прогонов. |
 | Планируемый диапазон проверки | CPython 3.11–3.14 | `requires-python >=3.11` в [pyproject.toml](../pyproject.toml) — метаданные установки, а не свидетельство прохождения тестов каждой версии. |
 
 Официальные страницы `/current/`, приведённые ниже, при проверке 2026-12-16
@@ -142,6 +142,23 @@ TrinoClient.execute_statement без нового публичного MCP tool.
   8 повторных вызовов с SQL из untrusted comments/cells не отправили новых requests.
   In-process tools/list подтверждает одинаковые шесть legacy schemas/annotations.
   Это контракт, а не live-проверка нового native execute/capabilities.
+- **N-live** — [native report](evidence/native-trino-484.json) и
+  [воспроизведение](native-execution.md): **12 cases / 107 checks**, Trino 484,
+  driver 0.341.0, Python 3.13.14, HTTPS/CA/Basic, cap 10 rows/8192 bytes,
+  query/request 20/5 s. Внутренний StatementExecutor в full: native SQL UDF с
+  internal semicolons/CRLF/Unicode вернул 42, timestamp12 и DECIMAL точны;
+  bound values сохранили числа, даты, кавычки/SQL-подобный текст и NULL.
+  INSERT binding независимо подтверждён Memory data. Batch отправлен целиком
+  один раз, получил SYNTAX_ERROR (1), первая таблица отсутствует. Stateless
+  EXECUTE IMMEDIATE работает; 3 policy controls не отправили SQL. Собственная
+  схема и disposable fixture удалены. Нового MCP tool здесь ещё нет.
+- **N-contract** — 30 [native driver/wire cases](../tests/test_native_execution.py)
+  и 24 [policy cases](../tests/test_statement_policy.py), плюс 2 configuration
+  bounds: unchanged full SQL и неизвестная grammar, pre-connect limits/stateful,
+  dynamic normal/U&/UESCAPE SQL, prepared-name IMMEDIATE и DESCRIBE OUTPUT(query),
+  conservative read wrappers и два official binding paths с typed date/Decimal.
+  Disconnect/503 после mutation дают ровно один POST; общая outcome taxonomy
+  остаётся 6.3. SQLGlot parse/tokenize не вызываются в full mode.
 - **L-contract** — 7 [literal regression cases](../tests/test_read_literal_precision.py)
   и policy corpus: AST allowlist сохранён, coordinator получает исходный проверенный
   token span; DECIMAL literal не теряет scale при SQLGlot generation.
@@ -202,8 +219,8 @@ JWT/OAuth2/certificate, Kerberos/GSSAPI extras и spooled encodings `json`,
 
 | ID / требование | Статус базы и evidence | Acceptance check и ожидаемый результат | Tasks |
 | --- | --- | --- | --- |
-| SQL-01 Передача исходного SQL | `verified-contract` L-contract: read-only AST validation затем исходный token span сохраняют DECIMAL literal; `known-gap` native full API и неподдерживаемой parser грамматики. | В full `execute` отправляет исходный SQL драйверу; сравнить текст POST без parameters для SQL UDF с внутренним `;`, комментариями и CALL named args. Parameters передаются отдельно драйверу; их transport SQL может быть его собственным binding-протоколом. | 3.2–3.3 |
-| SQL-02 Один оператор проверяется coordinator | `verified-contract` только для read allowlist, B-contract; native full отсутствует. | POST целого `CREATE ...; DROP ...` получает SYNTAX_ERROR без создания первого объекта; `;` в строке/теле функции не разрезается; пустой/слишком большой ввод отклоняется до сети. | 3.2 |
+| SQL-01 Передача исходного SQL | `verified-contract` L-contract: read-only AST validation затем исходный token span сохраняют DECIMAL literal; `verified-contract` N-contract и `verified-live` N-live: native full forwarding и official binding во внутреннем сервисе; `known-gap` только публичный MCP execute до 3.5. | В full `execute` отправляет исходный SQL драйверу; сравнить текст POST без parameters для SQL UDF с внутренним `;`, комментариями и CALL named args. Parameters передаются отдельно драйверу; их transport SQL может быть его собственным binding-протоколом. | 3.2–3.3 |
+| SQL-02 Один оператор проверяется coordinator | `verified-contract` N-contract и `verified-live` N-live: целый native batch отвергнут coordinator до первого эффекта, UDF semicolons сохранены; pre-wire empty/configured-size errors. Публичный MCP execute pending 3.5. | POST целого `CREATE ...; DROP ...` получает SYNTAX_ERROR без создания первого объекта; `;` в строке/теле функции не разрезается; пустой/слишком большой ввод отклоняется до сети. | 3.2 |
 | SQL-03 Семейства SQL и границы connector | `verified-live` SELECT/CTE/metadata/EXPLAIN через MCP, B-live. F-live: CREATE/INSERT/SELECT/DROP/CALL и native DML rejection только через прямой driver; `known-gap` DML/DDL/CALL/admin в MCP. | Прямым driver, затем MCP: CREATE/INSERT/SELECT/DROP в Memory; доступные ALTER/TRUNCATE/views/UDF; UPDATE/DELETE/MERGE сохраняют реальный результат или native-ошибку. CALL — fixture-процедура или `system.runtime.kill_query` только собственного тестового запроса. | 1.4, 3.4 |
 | SQL-04 Результаты записи и команд без строк | `verified-live` E-live внутреннего StatementResult: INSERT count=0/2 при row_count=1, DDL empty rows/columns/count=null, CALL metric columns/rows=[]/count=null. `verified-contract` E-contract: explicit null/zero/missing fields, nullable metadata не выводятся из rows. `known-gap`: публичный MCP execute ещё не добавлен. | Wire/live SELECT, INSERT0/N, DDL без columns/data и CALL с metric columns/пустыми rows: affected count отдельно, unknown=null, known zero=0. | 2.5, 3.4 |
 | SQL-05 Подтверждённое завершение и ошибки | `verified-contract` E-contract: intermediate count + FINISHED stats + nextUri не доказывают успех; empty terminal page потребляется, late QueryError сохраняет name/code/query ID. `verified-live` E-live completed statements. `known-gap`: общая классификация сетевых исходов/потерянный COMMIT и публичные MCP errors в 6.3–6.4. | Fake coordinator возвращает intermediate update count + nextUri, затем пустую terminal page либо error; успех только после terminal, error сохраняет query ID/code. | 2.5, 6.3–6.4 |
@@ -219,11 +236,11 @@ JWT/OAuth2/certificate, Kerberos/GSSAPI extras и spooled encodings `json`,
 
 | ID / требование | Статус базы и evidence | Acceptance check и ожидаемый результат | Tasks |
 | --- | --- | --- | --- |
-| POL-01 Явный режим выполнения | `verified-contract` default/read-only/full startup setting, invalid-mode pre-connect error и frozen policy: [mode checks](execution-policy.md). `known-gap`: публикация режима в capabilities и native full execution до 3.2–3.5. | Отсутствующий setting оставляет read-only; invalid mode — startup error; только валидный TRINO_ACCESS_MODE=full разрешает новый путь. Аргументы SQL/tools не меняют режим. | 3.1 |
-| POL-02 Консервативная проверка чтения | `verified-contract` B-contract и [access-policy cases](../tests/test_access_policy.py) в default/full: pre-connect отказ, прежние MCP schemas и real stdio/driver read requests; ожидаемые ошибки B-live. Новый execute guard требует 3.2/3.5. | Corpus неизвестного SQL, DML, CALL, passthrough и EXPLAIN ANALYZE получает pre-wire отказ; поддерживаемые чтения и explain не регрессируют. | 3.1, 3.5 |
-| POL-03 Политика команд состояния | `known-gap`: sessions/stateful commands отсутствуют. | В read-only пользовательские state commands отвергаются; в full USE/SET/PREPARE/COMMIT без session_id отвергаются до сети. Самостоятельный EXECUTE IMMEDIATE и служебный binding разрешённого запроса не ошибочно блокируются. | 3.3, 4.3–4.5 |
+| POL-01 Явный режим выполнения | `verified-contract` default/read-only/full startup setting, invalid-mode pre-connect error и frozen policy: [mode checks](execution-policy.md). `known-gap`: публикация режима в capabilities и native MCP execution до 3.5; internal mode-aware executor проверен N-contract/N-live. | Отсутствующий setting оставляет read-only; invalid mode — startup error; только валидный TRINO_ACCESS_MODE=full разрешает новый путь. Аргументы SQL/tools не меняют режим. | 3.1 |
+| POL-02 Консервативная проверка чтения | `verified-contract` B-contract и [access-policy cases](../tests/test_access_policy.py) в default/full: pre-connect отказ, прежние MCP schemas и real stdio/driver read requests; ожидаемые ошибки B-live. Internal execute guard проверен N-contract/N-live; его MCP route требует 3.5. | Corpus неизвестного SQL, DML, CALL, passthrough и EXPLAIN ANALYZE получает pre-wire отказ; поддерживаемые чтения и explain не регрессируют. | 3.1, 3.5 |
+| POL-03 Политика команд состояния | `verified-contract` N-contract: stateful prefixes, включая decoded EXECUTE IMMEDIATE, отклоняются без managed session; `verified-live` N-live: stateless immediate и pre-wire USE отказ. `known-gap`: managed sessions/stateful execution в 4.x. | В read-only пользовательские state commands отвергаются; в full USE/SET/PREPARE/COMMIT без session_id отвергаются до сети. Самостоятельный EXECUTE IMMEDIATE и служебный binding разрешённого запроса не ошибочно блокируются. | 3.3, 4.3–4.5 |
 | POL-04 Аннотации не подменяют разрешения | `verified-contract` read tools, B-contract; `known-gap` annotations новых tools. | execute/session-mutating tools не read-only/idempotent; runtime снова проверяет policy; ACCESS_DENIED Trino сохраняется без смены user/role. | 3.5 |
-| POL-05 Неопределённый исход не повторяется | `verified-contract` max_attempts=1 baseline; `known-gap` mutation outcome contract. | Потерять ответ после принятия INSERT/COMMIT: ровно один submission, outcome_unknown, известный query_id; отсутствие ответа на отмену не выдаётся за rollback. | 6.3–6.4 |
+| POL-05 Неопределённый исход не повторяется | `verified-contract` max_attempts=1 baseline и N-contract single mutation POST при disconnect/503; `known-gap` outcome_unknown taxonomy/COMMIT и cleanup effects в 6.3–6.4. | Потерять ответ после принятия INSERT/COMMIT: ровно один submission, outcome_unknown, известный query_id; отсутствие ответа на отмену не выдаётся за rollback. | 6.3–6.4 |
 
 ## 3. Trino sessions
 
@@ -299,7 +316,7 @@ Spatial и дополнительные cases сверяются также с �
 
 | ID / требование | Статус базы и evidence | Acceptance check и ожидаемый результат | Tasks |
 | --- | --- | --- | --- |
-| CON-01 Явная конфигурация | `verified-contract` host/port/user/catalog/schema/CA/timeouts; `verified-live` tiny/UTC; `known-gap` roles/tags/custom properties. | Current-context query плюс recorded headers; invalid/mutually exclusive settings отвергаются до SQL. | 5.1 |
+| CON-01 Явная конфигурация | `verified-contract` host/port/user/catalog/schema/CA/timeouts и native SQL input cap; `verified-live` tiny/UTC; `known-gap` roles/tags/custom properties. | Current-context query плюс recorded headers; invalid/mutually exclusive settings отвергаются до SQL. | 5.1 |
 | CON-02 None и Basic | `verified-live` HTTPS+Basic через MCP, B-live; F-live driver: valid Basic, no credentials/wrong password → 401. `verified-contract` none; успешный live none unverified. | Local no-auth и trusted-CA Basic profiles, valid/invalid credentials; режим не подхватывает секреты другого auth mode. | 1.3, 5.2 |
 | CON-03 JWT/OAuth2/certificate | `known-gap`: server settings/adapters отсутствуют, driver API documented. | Contract фабрики и early validation, lazy OAuth challenge/refresh без browser на tools/list. Внешний login остаётся unverified до собственной live-среды. | 5.2–5.3 |
 | CON-04 Kerberos/GSSAPI extras | `known-gap`: server extras/adapters отсутствуют. | Установленные/отсутствующие `kerberos`/`gssapi` prerequisites, supported options и redaction; отсутствие realm не имитируется успешным login. | 5.4 |
@@ -346,7 +363,7 @@ Spatial и дополнительные cases сверяются также с �
 | --- | --- | --- |
 | 3.11 | `available-unverified`: declared minimum проекта и driver; свежего runtime report в этой базе нет. | CI pytest/lint/types, build и clean wheel/sdist smoke; driver/auth-extra compatibility проверяется отдельно. |
 | 3.12 | `available-unverified`: target matrix, отдельного результата нет. | Тот же независимый runtime/install suite. |
-| 3.13 | CPython 3.13.14, checkpoint 3.1: 365 tests passed / 10.51 s; ruff и mypy прошли. S/R/M/O-live подтверждают результаты read-only MCP; E-live — внутренний statement layer, A-contract — startup mode. Историческая foundation suite: 184 passed, см. [progress](../openspec/changes/enable-full-trino-compatibility/progress.md); оставшийся full-mode change и clean install ещё не проверены. | Повторить suite и MCP/wheel/sdist smoke после оставшейся реализации; текущие 365 tests не доказывают готовность новых API и другие Python. |
+| 3.13 | CPython 3.13.14, checkpoint 3.2–3.3: 421 tests passed / 11.21 s; ruff и mypy прошли. S/R/M/O-live подтверждают результаты read-only MCP; E/N-live — внутренние statement/native layers, A-contract — startup mode. Историческая foundation suite: 184 passed, см. [progress](../openspec/changes/enable-full-trino-compatibility/progress.md); оставшийся full-mode change и clean install ещё не проверены. | Повторить suite и MCP/wheel/sdist smoke после оставшейся реализации; текущие 421 tests не доказывают готовность новых API и другие Python. |
 | 3.14 | `available-unverified`: target matrix, отдельного результата нет. | Независимый CI/runtime/install suite; наличие classifier у driver не равно проверке пакета. |
 
 Базовая установка не должна требовать Kerberos/GSSAPI native prerequisites.

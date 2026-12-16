@@ -116,6 +116,8 @@ def test_ipv6_is_bracketed_for_trino_driver() -> None:
         ("request_timeout_seconds", 301),
         ("query_timeout_seconds", 0),
         ("query_timeout_seconds", 3601),
+        ("max_sql_length", 0),
+        ("max_sql_length", 100001),
         ("max_rows", 0),
         ("max_rows", 10001),
         ("max_result_bytes", 1023),

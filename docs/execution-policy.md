@@ -16,9 +16,10 @@ TRINO_ACCESS_MODE=read-only
 
 ## Текущее состояние feature branch
 
-Checkpoint 3.1 добавляет проверку настройки. Публичный native `execute`, описание
-режима в `get_capabilities` и managed sessions ещё не реализованы: они относятся
-к задачам 3.2–3.5 и 4.x. Поэтому даже `TRINO_ACCESS_MODE=full` пока предоставляет
+Checkpoint 3.1 добавил проверку настройки, 3.2–3.3 — внутренний
+[StatementExecutor](native-execution.md) с native SQL и параметрами драйвера.
+Публичный MCP `execute`, описание режима в `get_capabilities` и managed sessions
+ещё не реализованы: они относятся к задачам 3.5 и 4.x. Поэтому даже `TRINO_ACCESS_MODE=full` пока предоставляет
 только прежние шесть инструментов чтения. Настройка не является заявлением
 о готовности полного режима.
 
@@ -31,7 +32,8 @@ SQL из quoted identifiers и bound parameters; имена и коммента�
 Права Trino и ограничения connector остаются отдельным уровнем проверки.
 
 Внутренние методы `TrinoClient` остаются адаптером официального драйвера;
-граница проверки пользовательского SQL — MCP tool handlers. Их прямые локальные
+граница проверки пользовательского SQL — существующие MCP tool handlers и
+новый mode-aware StatementExecutor для будущего execute route. Прямые локальные
 statement probes не доказывают наличия публичного full-mode инструмента.
 
 ## Проверка
@@ -43,7 +45,9 @@ statement probes не доказывают наличия публичного f
 до сервера/подключения без вывода секретного неверного значения или stdout.
 [Тесты политики](../tests/test_access_policy.py) подтверждают pre-wire отказ в обоих
 режимах и чтение через настоящий MCP/официальный драйвер с fake coordinator.
-Это контрактные проверки; новый live full-mode API этим этапом не заявлен.
+Для нового внутреннего сервиса [N-contract/N-live](native-execution.md)
+проверяют сохранение full SQL, single-statement parser coordinator, binding и
+stateful prefixes. Публичный live MCP full-mode API этим этапом не заявлен.
 
 Полная область будущей политики описана в
 [execution-policy spec](../openspec/changes/enable-full-trino-compatibility/specs/execution-policy/spec.md),

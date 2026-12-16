@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     access_mode: Literal["read-only", "full"] = Field(default="read-only", frozen=True)
     request_timeout_seconds: float = Field(default=30, gt=0, le=300, allow_inf_nan=False)
     query_timeout_seconds: int = Field(default=60, ge=1, le=3600)
+    max_sql_length: int = Field(default=100_000, ge=1, le=100_000)
     max_rows: int = Field(default=1000, ge=1, le=10000)
     max_result_bytes: int = Field(default=100000, ge=1024, le=1000000)
 

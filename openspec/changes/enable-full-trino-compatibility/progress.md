@@ -543,3 +543,106 @@ known-gap. Внутренний raw driver adapter не объявлен пуб�
 lifecycle в 4.x. Точность temporal values, read-only default и explicit full opt-in
 сохранены. Реальных blockers нет; автоматизация остаётся активной до завершения
 плана. Публичная публикация пакета, main merge и финальный draft PR не выполнялись.
+
+
+## 2026-12-16 — native SQL и binding, задачи 3.2–3.3
+
+База feature checkpoint `2606522`; worktree и main были чистыми. Повторно прочитаны
+config, proposal/design, все specs, tasks, automation и apply instructions:
+10/37 complete, state=ready. Параллельного запуска этапа не обнаружено.
+Работа продолжена в том же прикреплённом checkout/feature branch.
+
+### Реализация
+
+Добавлен внутренний `StatementExecutor(settings).execute(sql, parameters=None,
+session_id=None, max_rows=None)`. Он применяет captured startup access mode до
+обращения к raw TrinoClient. В full исходная строка передаётся неизменённой,
+без SQLGlot parse/tokenize/round-trip и без разбиения по semicolon. `parameters`
+передаются отдельным аргументом public cursor.execute официального драйвера.
+Повторного выполнения, ручной подстановки значений или эмуляции batch нет.
+
+`TRINO_MAX_SQL_LENGTH` задаёт cap 1–100000 символов, default 100000; oversized,
+пустой и comment-only ввод отклоняется до подключения. Внутренний read-only путь
+сохраняет старый AST guard и добавляет ограниченные metadata SHOW/DESCRIBE и
+неисполняющий EXPLAIN только над разрешённым чтением. Прежние MCP query/explain
+не переведены на новый guard и сохраняют свой контракт.
+
+Небольшой prefix lexer следует Trino 484: ASCII keywords/whitespace, CR/LF,
+ненаслоенные block comments, quoted identifiers и normal/U& SQL literals с
+UESCAPE. USE/SET/RESET, роли/auth, prepared statements и START/COMMIT/ROLLBACK
+отклоняются без managed session; любой supplied session_id сейчас явно invalid,
+без открытия подменного подключения. Stateless EXECUTE IMMEDIATE разрешён full,
+но literal с SET/USE/COMMIT наследует session requirement. Учтены prepared имя
+IMMEDIATE и самостоятельный DESCRIBE OUTPUT(query); dynamic scan ограничен
+16 уровнями. SQL UDF с локальным SET в теле при этом проходит как native statement.
+
+### Контрактные проверки
+
+30 [driver/wire cases](../../../tests/test_native_execution.py): byte-for-byte
+comments/CRLF/Unicode/UDF с внутренними semicolons/CALL/admin/passthrough;
+unknown grammar и batch сохраняют native SYNTAX_ERROR(code/query ID), один POST.
+Read-only/stateful/invalid-session/input-limit матрицы завершаются до connect.
+Проверены оба public driver binding paths: EXECUTE IMMEDIATE и
+PREPARE/EXECUTE/DEALLOCATE с BIGINT 9007199254740993, DECIMAL(38,8), Python date,
+hostile quote/SQL text, NULL, bool и DOUBLE. В каждом случае mutation отправлена
+один раз. Disconnect/503 не приводят к blind retry; общая outcome_unknown taxonomy
+по-прежнему относится к 6.3, здесь не заявлена завершённой.
+
+24 [policy cases](../../../tests/test_statement_policy.py), включая вложенные
+матрицы: первая */ вместо nested comments, CR/LF против Unicode separators,
+BOM/Unicode whitespace/keyword boundaries, U&4/6hex/custom/doubled escape,
+invalid literal privacy, wrapper depth, metadata completeness, EXPLAIN safety
+и отсутствие вызовов SQLGlot в full. Независимый review нашёл излишний отказ
+EXPLAIN (SELECT 1); исправлен и покрыт регрессией. Пунктуация проверяется по
+типу token, SHOW FUNCTIONS поддерживает catalog.schema. Новых bypass не найдено.
+Добавлены 2 configuration bound cases для max_sql_length.
+
+Targeted native/policy/config: **106 passed / 0.57 s**. Полный regression corpus:
+**421 passed / 11.21 s** (все 365 предыдущих + 56 новых cases). Ruff check pass,
+format --check: **70 files already formatted**; mypy success, **14 source files**.
+После полного прогона менялись только documentation/docstrings и evidence.
+
+### Live acceptance и cleanup
+
+[Native evidence](../../../docs/evidence/native-trino-484.json),
+[сценарий](../../../scripts/trino_native_smoke.py),
+[воспроизведение и границы](../../../docs/native-execution.md): **12 cases,
+107/107 checks** на owned disposable Trino 484, image ID
+`sha256:0d22d9d4333a49dbb3194118d9a14e6726ed90f7eb76afdfe883df90a8b6ece1`,
+driver 0.341.0/Python 3.13.14, HTTPS/CA/Basic, 10 rows/8192 bytes,
+query/request 20/5 s. Только внутренний StatementExecutor, не публичный MCP API.
+
+- Native UDF с CRLF, кириллицей, DECLARE/SET/RETURN и внутренними semicolons
+  дошёл exact UTF-8 одним POST: результат 42, timestamp12 и DECIMAL(38,18) точны.
+- 8 успешных command results имеют completed, без truncation/warnings.
+  CREATE/INSERT/DROP ограничены новой собственной Memory schema/table.
+- Связанные BIGINT/DOUBLE/DECIMAL, Python date, даты -2001 и 9999 через CAST,
+  кавычки/SQL-подобный текст и NULL сохранились. Bound INSERT отправлен один раз;
+  независимое чтение подтвердило ровно одну строку и существование таблицы.
+- Direct stateless EXECUTE IMMEDIATE работает без сессии. Capability probe
+  драйвера учитывается отдельно от mutation; в двух bound calls новых probe не
+  было из-за уже заполненного driver cache. Оба wire paths доказаны отдельно.
+- Batch CREATE…;DROP… передан целиком одним неизменённым POST и получил
+  SYNTAX_ERROR (1) с query ID; первая таблица отсутствует по независимому чтению.
+- Три negative controls (read-only CREATE/IMMEDIATE, full stateless USE) не
+  отправили SQL. Собственная schema после DROP отсутствует.
+- Дополнительный SELECT-only lexer probe с U+017F вместо S дал native
+  SYNTAX_ERROR (1), подтвердив ASCII keyword boundary; это не 13-й case отчёта.
+
+Evidence независимо проверен на 12 статусов/107 booleans/cleanup и отсутствие
+actual generated password/user/CA path, endpoint, namespace/container, schema/query
+identifiers. Полные тела/headers не сохраняются; HTTPAdapter.send wrapper только
+наблюдает и передаёт запрос без изменений. Внешняя .env/БД не использовались.
+После агентов fixture `mcp-trino-compat-4cd9ac8199037a0e` удалена через down,
+runtime_removed=true. Docker context остался colima-pg17-three-servers;
+исходный read-only container healthy на 18443, disposable контейнеров не осталось.
+
+Matrix, execution policy и config example обновлены с явным internal-only scope.
+Strict OpenSpec validation — valid=true, issues=[]. Проверены 23 Markdown files /
+123 local links, все 52 requirement IDs, git diff --check; index review — перед
+commit. После acceptance отмечены только 3.2 и 3.3: **12/37 complete, 25 осталось**.
+Следующая связанная группа — 3.4/3.5: end-to-end SQL corpus и публичные
+execute/get_capabilities с прежними read-tools, truthful annotations, runtime
+policy и MCP errors. Managed sessions, lifecycle/cancel, spooling и внешний auth
+остаются следующими задачами; текущих blockers нет. Автоматизация продолжается,
+main merge/PyPI/final draft PR не выполнялись.

@@ -96,7 +96,7 @@ def _result_size(result: QueryResult) -> int:
 
 
 class TrinoClient:
-    """Open a fresh DBAPI connection for each query; SQL policy lives in the server."""
+    """Open fresh DBAPI connections; callers apply MCP or StatementExecutor policy."""
 
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
@@ -118,9 +118,10 @@ class TrinoClient:
     ) -> StatementResult:
         """Return native statement metadata after a proven terminal response.
 
-        This is the internal execution layer; public MCP access policy is still
-        enforced by the server. A bounded result without terminal proof raises
-        outcome_unknown rather than reporting potential effects as successful.
+        This is a raw internal adapter. User SQL must pass StatementExecutor
+        policy or the existing MCP read guard before reaching this method.
+        A bounded result without terminal proof raises outcome_unknown rather
+        than reporting potential effects as successful.
         """
         limit = min(100, self.settings.max_rows) if max_rows is None else max_rows
         return cast(StatementResult, self._execute(sql, limit, parameters, detailed=True))
