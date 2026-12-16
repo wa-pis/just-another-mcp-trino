@@ -80,9 +80,20 @@ Results contain column definitions and row arrays, alongside `truncated`,
 column names. Check `truncated` before treating a result as complete. Discovery
 and explain results have the same limits as query results.
 
-Decimals use strings to preserve precision; dates and timestamps use ISO 8601.
-Binary values use `{"base64": "..."}`. Maps with non-string keys use
-`{"entries": [[key, value], ...]}` so keys retain their types.
+Decimals use strings to preserve precision. Dates, times, timestamps, and
+intervals keep Trino's textual values without converting through Python
+`date` or `datetime`. This preserves dates outside Python's range and all 12
+fractional digits of `TIME(12)` and `TIMESTAMP(12)`, including nested values.
+Timestamps use `T` between the date and time; zoned timestamps retain Trino's
+zone suffix, such as ` UTC`, ` Europe/Paris`, or ` +01:00`.
+
+For example, `TIMESTAMP '2024-01-02 03:04:05.123456789012'` becomes
+`"2024-01-02T03:04:05.123456789012"`. Fractions retain the declared precision:
+`TIMESTAMP(3)` uses `.123`, not Python's padded `.123000`.
+
+Binary values use `{"base64": "..."}`. Maps with non-character SQL keys use
+`{"entries": [[key, value], ...]}`, including date and decimal keys whose JSON
+values are strings. Arrays and row fields retain their order and null values.
 
 Each call uses its own connection. Fetching stops at the row or response-size
 limit and unfinished queries are cancelled. Requests use no automatic retries,
@@ -141,5 +152,6 @@ From the checkout, an isolated local run is also possible:
 uvx --from . just-another-mcp-trino --env-file /absolute/path/to/.env
 ```
 
-PyPI publication is pending. A public release should follow a smoke test against
-a real Trino cluster; this initial version has not yet been verified against one.
+PyPI publication is pending. The server has been tested against a local Trino 484
+with TLS, password authentication, and TPCH data. See the
+[comparison with Akko](docs/comparison.md) for results and test scope.

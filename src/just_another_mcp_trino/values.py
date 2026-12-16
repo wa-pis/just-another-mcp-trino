@@ -1,0 +1,188 @@
+"""Convert raw Trino values to JSON without narrowing temporal precision or range."""
+
+from __future__ import annotations
+
+import base64
+import math
+import re
+from collections.abc import Callable, Mapping
+from datetime import date, datetime, timedelta
+from datetime import time as datetime_time
+from decimal import Decimal
+from typing import Any
+from uuid import UUID
+
+import sqlglot
+from sqlglot import exp
+from sqlglot.errors import ParseError
+
+Converter = Callable[[Any], Any]
+_TIMESTAMP_SEPARATOR = re.compile(r"^([+-]?\d+-\d{2}-\d{2}) ")
+_TYPE_CONTAINER = re.compile(r"^(array|map|row)\s*\((.*)\)$", re.IGNORECASE | re.DOTALL)
+_ROW_FIELD = re.compile(r'^(?:"(?:[^"]|"")*"|[^\W\d]\w*|_\w*)\s+(.+)$', re.DOTALL)
+_STRING_TYPES = {exp.DType.CHAR, exp.DType.VARCHAR, exp.DType.TEXT}
+_INTEGER_TYPES = {exp.DType.TINYINT, exp.DType.SMALLINT, exp.DType.INT, exp.DType.BIGINT}
+
+
+def json_value(value: Any) -> Any:
+    """Normalize JSON primitives and already converted Python values."""
+    if value is None or isinstance(value, (str, bool, int)):
+        return value
+    if isinstance(value, float):
+        if math.isfinite(value):
+            return value
+        return "NaN" if math.isnan(value) else "Infinity" if value > 0 else "-Infinity"
+    if isinstance(value, (Decimal, UUID, timedelta)):
+        return str(value)
+    if isinstance(value, (datetime, date, datetime_time)):
+        return value.isoformat()
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return {"base64": base64.b64encode(value).decode("ascii")}
+    if isinstance(value, Mapping):
+        if all(isinstance(key, str) for key in value):
+            return {key: json_value(item) for key, item in value.items()}
+        return {"entries": [[json_value(key), json_value(item)] for key, item in value.items()]}
+    if isinstance(value, (list, tuple)):
+        return [json_value(item) for item in value]
+    raise TypeError("Unsupported Trino result value")
+
+
+def result_converter(type_name: str) -> Converter:
+    """Compile a converter from the public DBAPI column type, once per query.
+
+    Raw mode avoids the driver's eager Python datetime conversion. SQLGlot
+    supplies the nested type tree without relying on private driver metadata.
+    Unknown types keep their raw JSON representation without disabling known
+    siblings inside a container.
+    """
+    return _converter(_result_type(type_name))
+
+
+def _result_type(type_name: str, *, row_field: bool = False) -> exp.DataType:
+    try:
+        return sqlglot.parse_one(type_name, read="trino", into=exp.DataType)
+    except ParseError:
+        pass
+    # SQLGlot does not recognize every Trino/connector leaf type. Decompose
+    # only known containers so an opaque sibling cannot hide binary/temporal
+    # values. Keep the public column type untouched.
+    if row_field and (field := _ROW_FIELD.fullmatch(type_name.strip())):
+        return _result_type(field[1])
+    container = _TYPE_CONTAINER.fullmatch(type_name.strip())
+    if container and (arguments := _type_arguments(container[2])) is not None:
+        kind = container[1].lower()
+        if kind == "row" or len(arguments) == (1 if kind == "array" else 2):
+            return exp.DataType(
+                this={"array": exp.DType.ARRAY, "map": exp.DType.MAP, "row": exp.DType.STRUCT}[
+                    kind
+                ],
+                expressions=[_result_type(arg, row_field=kind == "row") for arg in arguments],
+            )
+    return exp.DataType(this=exp.DType.USERDEFINED, kind=type_name)
+
+
+def _type_arguments(text: str) -> list[str] | None:
+    """Split container arguments without splitting quoted names or inner types."""
+    if not text.strip():
+        return []
+    arguments: list[str] = []
+    start = depth = index = 0
+    quote: str | None = None
+    while index < len(text):
+        char = text[index]
+        if quote is not None:
+            if char == quote:
+                if index + 1 < len(text) and text[index + 1] == quote:
+                    index += 1
+                else:
+                    quote = None
+        elif char in {'"', "'"}:
+            quote = char
+        elif char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+            if depth < 0:
+                return None
+        elif char == "," and depth == 0:
+            arguments.append(text[start:index].strip())
+            start = index + 1
+        index += 1
+    arguments.append(text[start:].strip())
+    return None if quote or depth or not all(arguments) else arguments
+
+
+def _converter(data_type: exp.DataType, *, map_key: bool = False) -> Converter:
+    kind = data_type.this
+    if kind == exp.DType.ARRAY:
+        item = _converter(data_type.expressions[0])
+
+        def array(value: Any) -> Any:
+            return None if value is None else [item(element) for element in value]
+
+        return array
+    if kind == exp.DType.STRUCT:
+        fields = [
+            _converter(field.args["kind"] if isinstance(field, exp.ColumnDef) else field)
+            for field in data_type.expressions
+        ]
+
+        def row(value: Any) -> Any:
+            if value is None:
+                return None
+            return [convert(element) for convert, element in zip(fields, value, strict=True)]
+
+        return row
+    if kind == exp.DType.MAP:
+        key_type, value_type = data_type.expressions
+        key_converter = _converter(key_type, map_key=True)
+        value_converter = _converter(value_type)
+        string_keys = key_type.this in _STRING_TYPES
+
+        def mapping(value: Any) -> Any:
+            if value is None:
+                return None
+            if string_keys:
+                return {key: value_converter(item) for key, item in value.items()}
+            return {
+                "entries": [
+                    [key_converter(key), value_converter(item)] for key, item in value.items()
+                ]
+            }
+
+        return mapping
+    if kind in {exp.DType.TIMESTAMP, exp.DType.TIMESTAMPTZ}:
+
+        def timestamp(value: Any) -> Any:
+            if isinstance(value, str):
+                return _TIMESTAMP_SEPARATOR.sub(r"\1T", value, count=1)
+            return json_value(value)
+
+        return timestamp
+    if kind in {exp.DType.BINARY, exp.DType.VARBINARY}:
+
+        def binary(value: Any) -> Any:
+            # The raw Trino protocol already encodes VARBINARY as base64.
+            return {"base64": value} if isinstance(value, str) else json_value(value)
+
+        return binary
+    if map_key:
+        # JSON object keys arrive as strings regardless of the declared SQL type.
+        if kind in _INTEGER_TYPES:
+            return lambda value: None if value is None else int(value)
+        if kind in {exp.DType.FLOAT, exp.DType.DOUBLE}:
+            return lambda value: None if value is None else json_value(float(value))
+        if kind == exp.DType.BOOLEAN:
+
+            def boolean_key(value: Any) -> Any:
+                if value is None:
+                    return None
+                text = str(value).lower()
+                if text not in {"true", "false"}:
+                    raise ValueError("Invalid Trino boolean map key")
+                return text == "true"
+
+            return boolean_key
+    # DATE, TIME, DECIMAL and intervals are exact protocol strings. Keeping them
+    # textual also works outside Python's date range and at picosecond precision.
+    return json_value

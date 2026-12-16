@@ -166,6 +166,27 @@ def test_json_conversion_preserves_precision_nested_values_and_nonstring_map_key
     assert json.loads(result.model_dump_json())["rows"] == result.rows
 
 
+@pytest.mark.parametrize("column_type", ["varchar", "varchar(100)", "char(100)", "json"])
+def test_non_temporal_text_is_not_interpreted_as_dates_numbers_or_binary(
+    monkeypatch: pytest.MonkeyPatch, column_type: str
+) -> None:
+    values = [
+        "-2001-08-22",
+        "2024-01-02 03:04:05.123456789012 UTC",
+        "23:59:59.999999999999+05:30",
+        "123456789012345678901234567890.12345678",
+        "AP8=",
+    ]
+    mock_database(
+        monkeypatch, [values], [(f"value_{index}", column_type) for index in range(len(values))]
+    )
+
+    result = TrinoClient(settings()).execute("SELECT text_values")
+
+    assert result.rows == [values]
+    assert json.loads(result.model_dump_json())["rows"] == [values]
+
+
 def test_utf8_byte_limit_includes_metadata_and_cancels(monkeypatch: pytest.MonkeyPatch) -> None:
     _, _, cursor = mock_database(monkeypatch, [["я" * 180] for _ in range(10)])
     result = TrinoClient(settings(max_result_bytes=1024)).execute("SELECT value")

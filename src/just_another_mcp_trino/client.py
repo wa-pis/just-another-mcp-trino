@@ -2,16 +2,9 @@
 
 from __future__ import annotations
 
-import base64
-import math
 import time
-from collections.abc import Mapping
 from contextlib import suppress
-from datetime import date, datetime, timedelta
-from datetime import time as datetime_time
-from decimal import Decimal
 from typing import Any, Literal
-from uuid import UUID
 
 import trino.dbapi
 from pydantic import BaseModel, TypeAdapter
@@ -19,6 +12,7 @@ from requests import exceptions as request_errors
 from trino.exceptions import HttpError, TrinoAuthError, TrinoConnectionError, TrinoQueryError
 
 from just_another_mcp_trino.config import Settings
+from just_another_mcp_trino.values import json_value, result_converter
 
 _STAT_KEYS = frozenset(
     {
@@ -69,29 +63,6 @@ class QueryResult(BaseModel):
     duration_ms: float
 
 
-def _json_value(value: Any) -> Any:
-    """Represent Trino values as JSON without losing decimal or map-key precision."""
-    if value is None or isinstance(value, (str, bool, int)):
-        return value
-    if isinstance(value, float):
-        if math.isfinite(value):
-            return value
-        return "NaN" if math.isnan(value) else "Infinity" if value > 0 else "-Infinity"
-    if isinstance(value, (Decimal, UUID, timedelta)):
-        return str(value)
-    if isinstance(value, (datetime, date, datetime_time)):
-        return value.isoformat()
-    if isinstance(value, (bytes, bytearray, memoryview)):
-        return {"base64": base64.b64encode(value).decode("ascii")}
-    if isinstance(value, Mapping):
-        if all(isinstance(key, str) for key in value):
-            return {key: _json_value(item) for key, item in value.items()}
-        return {"entries": [[_json_value(key), _json_value(item)] for key, item in value.items()]}
-    if isinstance(value, (list, tuple)):
-        return [_json_value(item) for item in value]
-    raise TypeError("Unsupported Trino result value")
-
-
 def _result_size(result: QueryResult) -> int:
     """Count the actual compact UTF-8 structured result, excluding MCP framing."""
     return len(result.model_dump_json().encode("utf-8"))
@@ -135,6 +106,7 @@ class TrinoClient:
                 Column(name=str(description[0]), type=str(description[1]))
                 for description in (cursor.description or [])
             ]
+            converters = [result_converter(column.type) for column in columns]
             rows: list[list[Any]] = []
             row_sizes: list[int] = []
             rows_size = 0
@@ -152,7 +124,7 @@ class TrinoClient:
                 if len(rows) == limit:
                     reason = "row_limit"
                     break
-                row = [_json_value(value) for value in raw_row]
+                row = [convert(value) for convert, value in zip(converters, raw_row, strict=True)]
                 row_size = len(_ROW_ADAPTER.dump_json(row))
                 candidate_size = (
                     initial_metadata_size
@@ -236,7 +208,7 @@ class TrinoClient:
         started: float,
     ) -> QueryResult:
         stats = {
-            key: _json_value(value)
+            key: json_value(value)
             for key, value in (cursor.stats or {}).items()
             if key in _STAT_KEYS and isinstance(value, (str, bool, int, float))
         }

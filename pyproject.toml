@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "just-another-mcp-trino"
-version = "0.1.0"
+version = "0.1.1"
 description = "A small, read-only MCP server for Trino with bounded, structured results."
 readme = "README.md"
 requires-python = ">=3.11"

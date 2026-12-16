@@ -110,4 +110,7 @@ class Settings(BaseSettings):
             "source": "just-another-mcp-trino",
             "max_attempts": 1,
             "timezone": "UTC",
+            # Keep protocol values until our type-aware JSON conversion; Python
+            # date/datetime cannot represent Trino's full range or precision.
+            "legacy_primitive_types": True,
         }
