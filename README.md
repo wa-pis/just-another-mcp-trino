@@ -162,3 +162,8 @@ sessions, is planned in OpenSpec:
 [design](openspec/changes/enable-full-trino-compatibility/design.md), and
 [implementation tasks](openspec/changes/enable-full-trino-compatibility/tasks.md).
 These are planned capabilities, not features of 0.1.1.
+
+Compatibility work is tracked in the [capability matrix](docs/compatibility-matrix.md).
+The [disposable local Trino fixture](docs/local-trino.md) supports reproducible
+driver probes without using a user database. See the [protocol inventory](docs/protocol-compatibility.md)
+for verified driver header behavior and remaining gaps.

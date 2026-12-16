@@ -1,0 +1,294 @@
+{
+  "container": "mcp-trino-compat-34262633d74eba50",
+  "namespace": "mcp_compat_34262633d74eba50",
+  "endpoint": "https://127.0.0.1:50157",
+  "server_version": "484",
+  "starting": false,
+  "image": "trinodb/trino:484",
+  "image_id": "sha256:0d22d9d4333a49dbb3194118d9a14e6726ed90f7eb76afdfe883df90a8b6ece1",
+  "catalogs": [
+    "memory",
+    "system",
+    "tpch"
+  ],
+  "tls_verification": true,
+  "basic_sql": "verified",
+  "no_auth_sql_status": 401,
+  "wrong_password_sql_status": 401,
+  "smoke": {
+    "namespace": "mcp_compat_34262633d74eba50",
+    "connection_scope": "literal-loopback-only",
+    "cases": [
+      {
+        "name": "version",
+        "status": "verified-live",
+        "query_id": "20261216_160005_00047_ak7wc",
+        "rows": [
+          [
+            "484"
+          ]
+        ],
+        "row_count": 1,
+        "columns": [
+          {
+            "name": "_col0",
+            "type": "varchar"
+          }
+        ],
+        "update_type": null,
+        "update_count": null
+      },
+      {
+        "name": "create_schema",
+        "status": "verified-live",
+        "query_id": "20261216_160006_00050_ak7wc",
+        "rows": [],
+        "row_count": 0,
+        "columns": [],
+        "update_type": "CREATE SCHEMA",
+        "update_count": null
+      },
+      {
+        "name": "create_table",
+        "status": "verified-live",
+        "query_id": "20261216_160006_00051_ak7wc",
+        "rows": [],
+        "row_count": 0,
+        "columns": [],
+        "update_type": "CREATE TABLE",
+        "update_count": null
+      },
+      {
+        "name": "insert",
+        "status": "verified-live",
+        "query_id": "20261216_160006_00052_ak7wc",
+        "rows": [
+          [
+            2
+          ]
+        ],
+        "row_count": 1,
+        "columns": [
+          {
+            "name": "rows",
+            "type": "bigint"
+          }
+        ],
+        "update_type": "INSERT",
+        "update_count": 2
+      },
+      {
+        "name": "select",
+        "status": "verified-live",
+        "query_id": "20261216_160006_00053_ak7wc",
+        "rows": [
+          [
+            1,
+            "one"
+          ],
+          [
+            2,
+            "two"
+          ]
+        ],
+        "row_count": 2,
+        "columns": [
+          {
+            "name": "id",
+            "type": "bigint"
+          },
+          {
+            "name": "value",
+            "type": "varchar"
+          }
+        ],
+        "update_type": null,
+        "update_count": null
+      },
+      {
+        "name": "drop_table",
+        "status": "verified-live",
+        "query_id": "20261216_160006_00054_ak7wc",
+        "rows": [],
+        "row_count": 0,
+        "columns": [],
+        "update_type": "DROP TABLE",
+        "update_count": null,
+        "absence_confirmed": true
+      },
+      {
+        "name": "update",
+        "status": "not-available",
+        "error": {
+          "class": "TrinoUserError",
+          "error_name": "NOT_SUPPORTED",
+          "error_code": 13,
+          "error_type": "USER_ERROR",
+          "query_id": "20261216_160006_00058_ak7wc"
+        },
+        "unchanged": true
+      },
+      {
+        "name": "delete",
+        "status": "not-available",
+        "error": {
+          "class": "TrinoUserError",
+          "error_name": "NOT_SUPPORTED",
+          "error_code": 13,
+          "error_type": "USER_ERROR",
+          "query_id": "20261216_160006_00062_ak7wc"
+        },
+        "unchanged": true
+      },
+      {
+        "name": "merge",
+        "status": "not-available",
+        "error": {
+          "class": "TrinoUserError",
+          "error_name": "NOT_SUPPORTED",
+          "error_code": 13,
+          "error_type": "USER_ERROR",
+          "query_id": "20261216_160006_00066_ak7wc"
+        },
+        "unchanged": true
+      },
+      {
+        "name": "call_kill_owned_query",
+        "status": "verified-live",
+        "query_id": "20261216_160006_00070_ak7wc",
+        "rows": [],
+        "row_count": 0,
+        "columns": [
+          {
+            "name": "metric_name",
+            "type": "varchar"
+          },
+          {
+            "name": "metric_value",
+            "type": "bigint"
+          }
+        ],
+        "update_type": "CALL",
+        "update_count": null,
+        "target_query_id": "20261216_160006_00068_ak7wc",
+        "before": "RUNNING",
+        "after": "FAILED"
+      },
+      {
+        "name": "transaction_read_commit",
+        "status": "verified-live",
+        "query_id": "20261216_160006_00075_ak7wc",
+        "rows": [
+          [
+            1,
+            "one"
+          ],
+          [
+            2,
+            "two"
+          ]
+        ],
+        "row_count": 2,
+        "columns": [
+          {
+            "name": "id",
+            "type": "bigint"
+          },
+          {
+            "name": "value",
+            "type": "varchar"
+          }
+        ],
+        "update_type": null,
+        "update_count": null,
+        "transaction_id": "f6e4b081-38d7-4b4a-8b78-1ad673b0c51e",
+        "completion": "commit",
+        "transaction_cleared": true
+      },
+      {
+        "name": "transaction_read_rollback",
+        "status": "verified-live",
+        "query_id": "20261216_160006_00078_ak7wc",
+        "rows": [
+          [
+            1,
+            "one"
+          ],
+          [
+            2,
+            "two"
+          ]
+        ],
+        "row_count": 2,
+        "columns": [
+          {
+            "name": "id",
+            "type": "bigint"
+          },
+          {
+            "name": "value",
+            "type": "varchar"
+          }
+        ],
+        "update_type": null,
+        "update_count": null,
+        "transaction_id": "b8e304ad-4b6d-4ea1-b801-f20eb3850bf2",
+        "completion": "rollback",
+        "transaction_cleared": true
+      },
+      {
+        "name": "transaction_memory_write_rollback",
+        "status": "not-available",
+        "error": {
+          "class": "TrinoUserError",
+          "error_name": "AUTOCOMMIT_WRITE_CONFLICT",
+          "error_code": 25,
+          "error_type": "USER_ERROR",
+          "query_id": "20261216_160006_00081_ak7wc"
+        },
+        "transaction_id": "1c9ee5d2-1fa7-4332-89d4-fcdf50a216c8",
+        "rollback_confirmed": true,
+        "unchanged": true
+      }
+    ],
+    "cleanup": [
+      {
+        "resource": "memory.mcp_compat_34262633d74eba50.basic",
+        "status": "removed"
+      },
+      {
+        "resource": "memory.mcp_compat_34262633d74eba50.dml_delete",
+        "status": "removed"
+      },
+      {
+        "resource": "memory.mcp_compat_34262633d74eba50.dml_merge",
+        "status": "removed"
+      },
+      {
+        "resource": "memory.mcp_compat_34262633d74eba50.dml_update",
+        "status": "removed"
+      },
+      {
+        "resource": "memory.mcp_compat_34262633d74eba50.transactions",
+        "status": "removed"
+      },
+      {
+        "resource": "memory.mcp_compat_34262633d74eba50",
+        "status": "removed-and-verified"
+      }
+    ],
+    "success": true
+  },
+  "reproducibility": {
+    "second_container": "mcp-trino-compat-88ada5ece4d6cd63",
+    "second_namespace": "mcp_compat_88ada5ece4d6cd63",
+    "fresh_namespace": true,
+    "second_smoke_success": true,
+    "second_case_count": 13,
+    "second_cleanup_count": 6,
+    "both_containers_removed": true,
+    "both_runtime_directories_removed": true,
+    "docker_context_before_and_after": "colima-pg17-three-servers",
+    "original_read_only_container_preserved": true
+  }
+}

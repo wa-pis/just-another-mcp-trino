@@ -1,0 +1,289 @@
+# Матрица совместимости с Trino 484
+
+Снимок на 2026-12-16 для базы **0.1.1, `dace483`** и плана OpenSpec
+`enable-full-trino-compatibility`, `b760250`. Это исходная матрица реализации,
+а не заявление о готовности полного режима. Добавлены результаты foundation
+fixture; они подтверждают работу прямого драйвера, а не новых MCP-инструментов.
+Новые задачи не становятся реализованными от появления строки в этой таблице.
+
+## Версии и границы доказательств
+
+| Компонент | Проверенная база / цель | Граница утверждения |
+| --- | --- | --- |
+| Сервер | 0.1.1, `dace483` | Шесть инструментов чтения; fresh connection на вызов; full-mode API и управляемых сессий ещё нет. |
+| Trino | 484 | B-live: локальный TPCH `tiny`, HTTPS/Basic через MCP. F-live: отдельная disposable Memory/TPCH/system fixture через прямой driver. Это не сертификат других версий, connector или производственной нагрузки. |
+| Официальный Python driver | Установлен `trino==0.341.0`, диапазон проекта `>=0.341,<0.342` | [Релиз 0.341.0](https://pypi.org/project/trino/0.341.0/) объявляет Python >=3.11. Поддержка функции драйвером не означает, что MCP-сервер уже предоставляет её. |
+| MCP | Установлен SDK 2.3.0, stdio | Серверный HTTP hosting MCP не входит в этот change. HTTP-протокол Trino рассматривается отдельно. |
+| Python рабочего окружения | CPython 3.13.14 | Foundation suite: 184 passed; прямой driver smoke прошёл дважды после clean restart. Остальные minor-версии требуют отдельных прогонов. |
+| Планируемый диапазон проверки | CPython 3.11–3.14 | `requires-python >=3.11` в [pyproject.toml](../pyproject.toml) — метаданные установки, а не свидетельство прохождения тестов каждой версии. |
+
+Официальные страницы `/current/`, приведённые ниже, при проверке 2026-12-16
+помечены **Trino 484**. Для устойчивой привязки доступны исходники документации
+[типов в теге 484](https://github.com/trinodb/trino/blob/484/docs/src/main/sphinx/language/types.md)
+и [REST-протокола в теге 484](https://github.com/trinodb/trino/blob/484/docs/src/main/sphinx/develop/client-protocol.md).
+При обновлении целевой версии нужно повторить probes, а не переносить статусы.
+
+## Значения статусов
+
+| Статус | Необходимое доказательство |
+| --- | --- |
+| `verified-live` | Наблюдаемый результат реального Trino с указанными версиями, connector и конкретным сценарием. |
+| `verified-contract` | Unit / fake-coordinator / реальный MCP-driver contract test; среда и границы явно указаны. Это не live-интеграция. |
+| `available-unverified` | Возможность есть в документации или существующем пути кода, но нужный сценарий не проверен. |
+| `known-gap` | Требуемого API, поведения, codec или необходимого доказательства пока нет; указан следующий acceptance check. |
+| `not-available` | Проверенная конфигурация/version/connector действительно не предоставляет возможность; требуется фактическая причина. |
+| `protocol-limited` | Подтверждено ограничение wire-представления; сохранённое tagged raw не выдаётся за структурное декодирование. |
+| `failed` | Выполненный acceptance check получил неожиданный результат; нужны команда, среда и безопасная диагностика. |
+
+В исходном снимке нет оснований присваивать непроверенному составному ключу
+`protocol-limited` или отсутствующему модулю `not-available` только по догадке.
+Неоднородная строка явно разделяет доказанную часть и оставшийся gap.
+
+## Существующие доказательства
+
+- **B-live** — [зафиксированное сравнение 0.1.1 с Akko](comparison.md): 22 MCP-вызова
+  на сервер, 96/96 assertions суммарно после исправления временных типов;
+  отдельные typed/VARCHAR temporal probes и вложенный SELECT. Число assertions
+  не равно числу SQL-запросов и не доказывает покрытие всех требований.
+- **B-contract** — существующие [тесты клиента](../tests/test_client.py),
+  [SQL policy](../tests/test_sql.py), [сервера](../tests/test_server.py),
+  [конфигурации](../tests/test_config.py), [CLI](../tests/test_cli.py),
+  [преобразования значений](../tests/test_values.py) и
+  [реального driver/MCP с fake coordinator](../tests/test_end_to_end.py).
+  Базовые 152 теста повторно прошли за 3.28 s на CPython 3.13.14. Этот результат
+  относится к baseline и не присваивается полной новой suite автоматически.
+- **F-live** — [foundation evidence](evidence/foundation-trino-484.json) и
+  [воспроизводимые команды](local-trino.md): новый локальный Trino 484, CPython
+  3.13.14, driver 0.341.0; вызовы непосредственно через официальный driver,
+  **без MCP execute/session API**. Образ `trinodb/trino:484`, image ID
+  `sha256:0d22d9d4333a49dbb3194118d9a14e6726ed90f7eb76afdfe883df90a8b6ece1`.
+  SQL проверен с TLS verification и Basic; отсутствие credentials и неверный
+  пароль дают 401. Это не успешный live-профиль без авторизации.
+- **F-contract** — отдельно прошли 9 safety unit cases новой fixture в
+  [test_local_fixture.py](../tests/test_local_fixture.py). Общая foundation suite:
+  **184 passed / 3.25 s** (152 baseline + 23 protocol + 9 fixture), см.
+  [progress](../openspec/changes/enable-full-trino-compatibility/progress.md).
+- **P-contract** — [protocol inventory](protocol-compatibility.md),
+  [wire/MCP fixtures](../tests/test_protocol_contract.py) и изолированный
+  [SQL PATH adapter](../src/just_another_mcp_trino/protocol.py). Настоящий driver
+  подтверждает headers/pages/errors и публичный transaction lifecycle. Adapter
+  ещё не включён в MCP connection factory; исходный read-only API сохранён.
+- **Inspection** — чтение исходников приложения и установленного драйвера 0.341.0.
+  Это доказательство наличия/отсутствия пути кода, не его успешного выполнения.
+- **План** в таблицах — acceptance case для реализации. Будущие тесты должны
+  ссылаться на соответствующий ID; план не считается существующим test artifact.
+
+## Факты, влияющие на тестовую среду
+
+[Memory connector](https://trino.io/docs/current/connector/memory.html) хранит
+данные в RAM и теряет их при перезапуске; документация показывает CREATE,
+INSERT, SELECT и DROP и перечисляет поддерживаемые DDL. Возможности UPDATE,
+DELETE, MERGE и транзакций нельзя выводить из самого наличия writable catalog:
+F-live уже зафиксировал `NOT_SUPPORTED` (13) для UPDATE/DELETE/MERGE с неизменными
+seed rows и `AUTOCOMMIT_WRITE_CONFLICT` (25) для записи Memory в многооператорной
+транзакции. Неподдержка именно этой конфигурации connector не означает запрет
+соответствующей команды MCP-сервером или другим connector.
+
+### Результаты foundation fixture, только прямой driver
+
+| Проверка F-live | Наблюдаемый результат | Граница доказательства |
+| --- | --- | --- |
+| Версия и catalog inventory | 484; memory, tpch, system; TLS verification включена | Не проверяет новый MCP capabilities API. |
+| CREATE SCHEMA/TABLE и DROP TABLE | Успех, пустые rows/columns, update_type и nullable count; отсутствие удалённой таблицы подтверждено | Доказывает coordinator/driver response shape, не MCP result model. |
+| INSERT/SELECT | INSERT update_count=2; SELECT возвращает `[1,"one"]`, `[2,"two"]`, bigint/varchar | Два affected rows отличаются от одной строки driver update-result. |
+| UPDATE/DELETE/MERGE | Для каждой операции NOT_SUPPORTED, code 13; seed rows не изменены | `not-available` в этой Memory fixture, не эмулированный успех. |
+| CALL с bound parameters | kill_query собственного активного запроса; target RUNNING → FAILED, CALL update_type, count=null | Controlled procedure/driver binding; не MCP CALL support и не MCP cancellation. |
+| Read transaction COMMIT/ROLLBACK | Driver start_transaction, чтение Memory, подтверждённое завершение и очищенный transaction ID в обоих случаях | Не проверяет manual transaction SQL через будущий execute/session API. |
+| Memory transaction write | AUTOCOMMIT_WRITE_CONFLICT, code 25; ROLLBACK подтверждён, seed rows неизменны | Не является доказательством rollback ранее успешной transactional записи. |
+| Cleanup | Удалены 5 таблиц и тестовая schema; отсутствие schema подтверждено | Это cleanup SQL namespace; проверку down/restart/container safety учитывают отдельно. |
+
+В [REST-протоколе 484](https://trino.io/docs/current/develop/client-protocol.html)
+capability `PARAMETRIC_INTERVAL` включает qualifier/precision и полную дробь
+интервала; без неё day-time значения округляются coordinator до миллисекунд,
+включая вложенные значения. Installed `trino/constants.py` 0.341.0 рекламирует
+только `NUMBER`, `PARAMETRIC_DATETIME`, `SESSION_AUTHORIZATION`: отсутствуют
+`PATH`, `PARAMETRIC_INTERVAL`, `VARIANT`, `VARIANT_BINARY`. P-contract подтверждает отсутствие SQL path response updates в stock `trino/client.py`;
+изолированный PATH adapter проверен отдельно, его интеграция остаётся задачей 4.3.
+Также выявлены gaps Original-Roles, raw SQL transaction lifecycle и устаревшие
+prepared headers при создании нового cursor после DEALLOCATE — см. protocol inventory.
+Raw mode сохраняет полученное значение, но не восстанавливает уже округлённые
+coordinator цифры. Нельзя добавлять capability без доказанной поддержки формата.
+
+Документация [драйвера 0.341.0](https://pypi.org/project/trino/0.341.0/) описывает
+JWT/OAuth2/certificate, Kerberos/GSSAPI extras и spooled encodings `json`,
+`json+lz4`, `json+zstd`. Сервер 0.1.1 пока настраивает только none/Basic,
+проверяемый TLS и CA bundle. Внешний OAuth provider или realm для контрактных
+тестов не требуется; успешный внешний вход нельзя объявлять без live-доказательства.
+
+## 1. SQL execution
+
+Контракт: [sql-execution](../openspec/changes/enable-full-trino-compatibility/specs/sql-execution/spec.md).
+Семейства команд сверяются с [SQL Trino 484](https://trino.io/docs/current/sql.html).
+Все изменяющие live-cases используют только одноразовые объекты локальной fixture.
+
+| ID / требование | Статус базы и evidence | Acceptance check и ожидаемый результат | Tasks |
+| --- | --- | --- | --- |
+| SQL-01 Передача исходного SQL | `known-gap`: текущий query нормализует SQLGlot и допускает только чтение. | В full `execute` отправляет исходный SQL драйверу; сравнить текст POST без parameters для SQL UDF с внутренним `;`, комментариями и CALL named args. Parameters передаются отдельно драйверу; их transport SQL может быть его собственным binding-протоколом. | 3.2–3.3 |
+| SQL-02 Один оператор проверяется coordinator | `verified-contract` только для read allowlist, B-contract; native full отсутствует. | POST целого `CREATE ...; DROP ...` получает SYNTAX_ERROR без создания первого объекта; `;` в строке/теле функции не разрезается; пустой/слишком большой ввод отклоняется до сети. | 3.2 |
+| SQL-03 Семейства SQL и границы connector | `verified-live` SELECT/CTE/metadata/EXPLAIN через MCP, B-live. F-live: CREATE/INSERT/SELECT/DROP/CALL и native DML rejection только через прямой driver; `known-gap` DML/DDL/CALL/admin в MCP. | Прямым driver, затем MCP: CREATE/INSERT/SELECT/DROP в Memory; доступные ALTER/TRUNCATE/views/UDF; UPDATE/DELETE/MERGE сохраняют реальный результат или native-ошибку. CALL — fixture-процедура или `system.runtime.kill_query` только собственного тестового запроса. | 1.4, 3.4 |
+| SQL-04 Результаты записи и команд без строк | F-live driver: INSERT count=2 при одной строке update-result; DDL с пустыми rows и nullable count. `known-gap`: MCP не предоставляет update_type/update_count. | Wire/live SELECT, INSERT с 0 и N affected rows, DDL/CALL без columns/data: rows не используются вместо affected rows; неизвестный count=null, известный ноль=0. | 2.5, 3.4 |
+| SQL-05 Подтверждённое завершение и ошибки | `verified-live` обычная ошибка CAST, B-live; `known-gap` late mutation error/terminal proof. | Fake coordinator возвращает intermediate update count + nextUri, затем пустую terminal page либо error; успех только после terminal, error сохраняет query ID/code. | 2.5, 6.3–6.4 |
+
+`system.runtime.kill_query` является документированной процедурой
+[System connector](https://trino.io/docs/current/connector/system.html#runtime-kill-query).
+Её наличие в документации ещё не доказывает права тестового пользователя или
+успех CALL в нашем MCP: это проверяется отдельно и только на принадлежащем fixture запросе.
+
+## 2. Execution policy
+
+Контракт: [execution-policy](../openspec/changes/enable-full-trino-compatibility/specs/execution-policy/spec.md).
+
+| ID / требование | Статус базы и evidence | Acceptance check и ожидаемый результат | Tasks |
+| --- | --- | --- | --- |
+| POL-01 Явный режим выполнения | `verified-contract` read-only baseline; `known-gap` setting full. | Отсутствующий setting оставляет read-only; invalid mode — startup error; только валидный TRINO_ACCESS_MODE=full разрешает новый путь. Аргументы SQL/tools не меняют режим. | 3.1 |
+| POL-02 Консервативная проверка чтения | `verified-contract` B-contract и ожидаемые ошибки B-live, не полная security assurance. | Corpus неизвестного SQL, DML, CALL, passthrough и EXPLAIN ANALYZE получает pre-wire отказ; поддерживаемые чтения и explain не регрессируют. | 3.1, 3.5 |
+| POL-03 Политика команд состояния | `known-gap`: sessions/stateful commands отсутствуют. | В read-only пользовательские state commands отвергаются; в full USE/SET/PREPARE/COMMIT без session_id отвергаются до сети. Самостоятельный EXECUTE IMMEDIATE и служебный binding разрешённого запроса не ошибочно блокируются. | 3.3, 4.3–4.5 |
+| POL-04 Аннотации не подменяют разрешения | `verified-contract` read tools, B-contract; `known-gap` annotations новых tools. | execute/session-mutating tools не read-only/idempotent; runtime снова проверяет policy; ACCESS_DENIED Trino сохраняется без смены user/role. | 3.5 |
+| POL-05 Неопределённый исход не повторяется | `verified-contract` max_attempts=1 baseline; `known-gap` mutation outcome contract. | Потерять ответ после принятия INSERT/COMMIT: ровно один submission, outcome_unknown, известный query_id; отсутствие ответа на отмену не выдаётся за rollback. | 6.3–6.4 |
+
+## 3. Trino sessions
+
+Контракт: [trino-sessions](../openspec/changes/enable-full-trino-compatibility/specs/trino-sessions/spec.md).
+В базе каждый вызов создаёт новое подключение; поддержка драйвером транзакций
+из [его документации](https://pypi.org/project/trino/0.341.0/) не означает поддержку управляемых сессий сервером.
+
+| ID / требование | Статус базы и evidence | Acceptance check и ожидаемый результат | Tasks |
+| --- | --- | --- | --- |
+| SES-01 Владение управляемой сессией | `known-gap`, inspection. | open_session выдаёт непрозрачный owner-scoped ID; повторные execute используют тот же connection; неизвестный/чужой/закрытый ID отклоняется до SQL без замены. | 4.1 |
+| SES-02 Контекст и headers | `known-gap`, включая PATH capability/updates. | Wire + live USE, SET/RESET SESSION, TIME ZONE, SQL PATH, roles/auth updates: следующий запрос содержит только подтверждённое состояние своей сессии, reset удаляет его. Сначала header audit/adapter decision. | 1.2, 4.3 |
+| SES-03 Prepared statements | `known-gap`: параметризация baseline не является сессией PREPARE. | PREPARE → EXECUTE/USING → DESCRIBE INPUT/OUTPUT → DEALLOCATE одним ID; два ID с одинаковыми именами не делятся prepared SQL. | 4.4 |
+| SES-04 Настоящая транзакция | F-live driver: start_transaction → чтение Memory → COMMIT/ROLLBACK очищает transaction ID. `known-gap`: native lifecycle через управляемую MCP session. | Wire START → started ID → statement → COMMIT/ROLLBACK → clear ID; connector rejection остаётся ошибкой. Live rollback данных заявляется только после фактического подтверждения на поддерживающем connector. | 4.5 |
+| SES-05 Конкурентность и срок жизни | `known-gap`. | Два запроса одного ID сериализованы, другой ID независим; quotas/queue timeout/lifetime/idle TTL ограничены; TTL не вытесняет active query. | 4.2, 6.1, 6.6 |
+| SES-06 Освобождение без implicit COMMIT | `known-gap`. | close/expiry/disconnect/broken connection: cancel, попытка ROLLBACK известной открытой транзакции, invalidation; потеря ответа не выдаётся за подтверждённый rollback. | 4.6, 6.4 |
+
+## 4. Result encoding
+
+Контракт: [result-encoding](../openspec/changes/enable-full-trino-compatibility/specs/result-encoding/spec.md).
+Список семейств и параметры проверяются по [каталогу типов Trino 484](https://trino.io/docs/current/language/types.html).
+Plugin/connector availability и wire representation фиксируются фактическими probes.
+
+| ID / требование | Статус базы и evidence | Acceptance check и ожидаемый результат | Tasks |
+| --- | --- | --- | --- |
+| ENC-01 Каталог представлений | `known-gap`: полного live/wire inventory нет. | Для каждой строки каталога ниже записать declared type, raw wire, итоговый JSON, версию/capabilities и статус decoder/raw/limit. Отсутствие типа требует реальной причины. | 1.1, 2.1–2.4 |
+| ENC-02 Точные числовые значения | `verified-live` BIGINT >2^53 и DECIMAL(38,8), B-live; `verified-contract` special floats; остальные границы не подтверждены. | Min/max всех целых, ±0/NaN/Infinity, отрицательные DECIMAL и разные scales сохраняют значение; DECIMAL строка, BIGINT точен в JSON-тексте. Потребитель JavaScript сам отвечает за собственный parser. | 2.1 |
+| ENC-03 Диапазон и точность времени | `verified-live` negative DATE, upper TIMESTAMP(12), TIME(12), named-zone sample; `verified-contract` nested/raw controls. | Прогнать все P=0..12, даты вне 1..9999, ±years, UTC/offset/region, nested NULL; сохранить digits/zone и T только у typed timestamp, не у похожего VARCHAR. | 2.1–2.2 |
+| ENC-04 Точные интервалы | `known-gap`: raw conversion есть, но driver не рекламирует PARAMETRIC_INTERVAL. | Negotiation-off/on wire/live pair с отрицательным YEAR TO MONTH и DAY TO SECOND(12), qualifiers и nested intervals. Проверить metadata и фактически доставленные 12 цифр, не только готовность Python-конвертера их принять. | 1.2, 2.1, 5.5 |
+| ENC-05 Текст, binary, UUID/IPADDRESS | `verified-live` VARCHAR/Unicode/VARBINARY; `verified-contract` untouched text/binary/UUID. IPADDRESS/CHAR/JSON corpus ещё не live-certified. | Сравнить пустой/NULL/Unicode, CHAR spaces, JSON text, bytes 00ff→{base64:AP8=}, UUID, IPv4/IPv6; строка AP8= не становится binary по эвристике. | 2.1 |
+| ENC-06 ARRAY и ROW | `verified-live` отдельные nested cases; `verified-contract` named/unnamed/quoted rows + unknown siblings. | Рекурсивные комбинации, пустые/NULL, duplicate field names, quotes и типы выше; позиции и точные дочерние значения сохраняются. | 2.2 |
+| ENC-07 Ключи MAP | `verified-live` integer/date keys; `verified-contract` bool + opaque-adjacent binary; `known-gap` полный scalar/composite corpus. | Проверить объявленный тип ключа, entries, bool false, precision collisions. ARRAY/ROW/иные допустимые composite keys — только фактический wire probe; reversible keys сохраняют структуру, необратимые явно tagged raw/type/encoding. | 2.3 |
+| ENC-08 Opaque и неизвестные дети | `verified-contract` синтетические qdigest/setdigest/spatial/custom siblings, не настоящий decoder этих типов. | Получить доступные sketch/spatial/plugin значения; сохранить documented raw без угадывания. Неизвестный ребёнок не отключает VARBINARY/timestamp соседей. Недоступное точное представление — явная ошибка, не подставленное значение. | 2.2, 2.4 |
+| ENC-09 NUMBER и VARIANT | `available-unverified` NUMBER (driver capability есть); `known-gap` VARIANT negotiation/representation. | NUMBER с 50 цифрами, границей precision target engine и exponent/nonfinite; VARIANT typed nested/null/binary cases при наличии. Сравнить actual raw с coordinator/VARCHAR reference; не объявлять неизвестный binary обычным JSON. | 1.2, 2.4, 5.5 |
+| ENC-10 Целостность ограниченной выдачи | `verified-live` row10/oversized ARRAY и `verified-contract` UTF-8/metadata growth, baseline. | Повторить budgets с новыми update/warnings/completion fields, VARBINARY и composite keys: только целые строки/значения, точный UTF-8 размер, ошибка слишком больших metadata. | 6.5 |
+
+### Каталог конкретных type-cases
+
+ID ниже уточняют ENC-01; каждый должен получить отдельное доказательство, а не
+наследовать успех соседнего семейства. Каталог основан на документации типов;
+конкретные codecs и доступность дополнительного типа устанавливаются probes.
+Spatial и дополнительные cases сверяются также с документацией
+[geospatial](https://trino.io/docs/current/functions/geospatial.html),
+[color](https://trino.io/docs/current/functions/color.html),
+[QDigest](https://trino.io/docs/current/functions/qdigest.html) и
+[SetDigest](https://trino.io/docs/current/functions/setdigest.html).
+
+| Case | Типы | Минимальный набор проверяемых значений | База |
+| --- | --- | --- | --- |
+| T-01 | BOOLEAN; TINYINT/SMALLINT/INTEGER/BIGINT | true/false/NULL; min/max каждого размера; 9007199254740993 | BIGINT live; полный набор unverified. |
+| T-02 | REAL/DOUBLE | finite, ±0, NaN, ±Infinity, NULL, map keys | Special floats contract; полный live набор unverified. |
+| T-03 | DECIMAL | p=1/18/19/38, s=0 и высокая scale, ±, NULL | Один DECIMAL(38,8) live; остальное unverified. |
+| T-04 | NUMBER | 50 decimal digits, граница precision engine, exponent, special values, NULL | Capability advertised; actual representation unverified. |
+| T-05 | VARCHAR/CHAR/JSON | Unicode, spaces, empty, NULL, date-like text, escaped/large/nested JSON | VARCHAR live; текстовые controls contract; остальное unverified. |
+| T-06 | VARBINARY/UUID/IPADDRESS | empty, 00ff, NULL; UUID; IPv4/IPv6 | Binary live, UUID contract; IPADDRESS unverified. |
+| T-07 | DATE | negative year, year 0, >9999, NULL | Один negative DATE live; полный диапазон unverified. |
+| T-08 | TIME(P), TIME(P) WITH TIME ZONE | P=0..12, midnight/boundary, offset, NULL | TIME(12) live; остальные cases unverified. |
+| T-09 | TIMESTAMP(P), WITH TIME ZONE | P=0..12, upper/negative year, UTC/offset/IANA, NULL | Примеры P=3/12 live; полный corpus unverified. |
+| T-10 | INTERVAL YEAR TO MONTH / DAY TO SECOND | ±, qualifiers/leading precision, 12 fractional digits, nested/NULL | Known negotiation gap, не подтверждённая точность. |
+| T-11 | ARRAY/ROW | empty/NULL, unnamed/named/duplicate/quoted fields, arbitrary nesting | Отдельные live и contract случаи, не весь product типов. |
+| T-12 | MAP | scalar и допустимые composite keys; nested maps, NULL values, non-colliding exact keys | Integer/date live; composite wire ещё не исследован. |
+| T-13 | HyperLogLog/P4HyperLogLog, QDigest/TDigest, SetDigest | Реальные sketch values и NULL, opaque sibling controls | Только synthetic fallback contract; no live decoder claim. |
+| T-14 | Geometry/SphericalGeography, BingTile/KdbTree/Color и plugin-типы при наличии | Safe constant/aggregate probes, declared type, wire bytes/text/JSON, NULL | Наличие и представление каждого устанавливаются отдельно. |
+| T-15 | VARIANT | Scalars, objects/arrays, typed numbers/temporal values, NULL и бинарный вариант при negotiation | Known capability/decoder gap; без fake decode. |
+
+В [release notes 484](https://trino.io/docs/current/release/release-484.html)
+есть изменения interval precision и JSON semantics. Старые fixtures сами по себе
+не удостоверяют новое wire-поведение. ARRAY/MAP/ROW и новые scalar cases следует
+проверять через настоящий драйвер и затем доступный live coordinator.
+
+## 5. Trino connections
+
+Контракт: [trino-connections](../openspec/changes/enable-full-trino-compatibility/specs/trino-connections/spec.md).
+
+| ID / требование | Статус базы и evidence | Acceptance check и ожидаемый результат | Tasks |
+| --- | --- | --- | --- |
+| CON-01 Явная конфигурация | `verified-contract` host/port/user/catalog/schema/CA/timeouts; `verified-live` tiny/UTC; `known-gap` roles/tags/custom properties. | Current-context query плюс recorded headers; invalid/mutually exclusive settings отвергаются до SQL. | 5.1 |
+| CON-02 None и Basic | `verified-live` HTTPS+Basic через MCP, B-live; F-live driver: valid Basic, no credentials/wrong password → 401. `verified-contract` none; успешный live none unverified. | Local no-auth и trusted-CA Basic profiles, valid/invalid credentials; режим не подхватывает секреты другого auth mode. | 1.3, 5.2 |
+| CON-03 JWT/OAuth2/certificate | `known-gap`: server settings/adapters отсутствуют, driver API documented. | Contract фабрики и early validation, lazy OAuth challenge/refresh без browser на tools/list. Внешний login остаётся unverified до собственной live-среды. | 5.2–5.3 |
+| CON-04 Kerberos/GSSAPI extras | `known-gap`: server extras/adapters отсутствуют. | Установленные/отсутствующие `kerberos`/`gssapi` prerequisites, supported options и redaction; отсутствие realm не имитируется успешным login. | 5.4 |
+| CON-05 TLS / insecure opt-in | `verified-live` trusted private CA, B-live; F-live driver также работает с verification=true. `verified-contract` CA path + HTTPS/password restriction. Новый explicit insecure path отсутствует; negative hostname/CA live ещё не проверены. | Invalid hostname/CA, missing cert/key, no silent verify=false; HTTP с secrets разрешается только отдельной осознанной настройкой, никогда автоматически. | 5.1–5.2 |
+| CON-06 Identity и headers | `known-gap` расширенного adapter/session API. | principal vs user, roles/extra credentials, protected headers и server ACCESS_DENIED; два connections не делятся credentials/context. | 4.1, 5.1–5.2 |
+| CON-07 Response state updates | F-live driver подтверждает очистку transaction ID после read COMMIT/ROLLBACK. `known-gap` managed MCP context и остальные response updates; PATH отсутствует у выбранного driver. | Audit set/clear catalog/schema/session/role/auth/prepared/transaction/path headers; проверить последующий request. Upgrade или isolated public HTTP-session adapter — только с wire proof. | 1.2, 4.3–4.5 |
+| CON-08 Direct/spooled encodings | `verified-live` обычное получение данных, B-live; конкретный encoding в отчёте не сертифицирован; spooled unverified. | Identical values/metadata через direct и json/json+lz4/json+zstd spooled inline/remote segments при наличии codec/server; no resubmission мутации из-за negotiation. | 5.5 |
+| CON-09 Timeouts и ambiguous outcome | `verified-contract` настройки и safe exception mapping; `known-gap` реальный deadline/мутация. | Before/after-send failures, queue/planning/query/request timeout, lost COMMIT, failed cancel: bounded execution, truthful outcome, один submission. | 6.1, 6.3–6.4 |
+| CON-10 Redaction и воспроизводимость | `verified-contract` password/error/config и sanitized B-live report; расширенные tokens/keys unverified. | Sentinels для password/JWT/OAuth/private key/extra headers в nested exceptions, stdout/stderr/JSON/report; сохраняются категории/query IDs, секреты отсутствуют. | 5.1–5.4, 6.3, 7.4 |
+
+## 6. MCP interface
+
+Контракт: [mcp-interface](../openspec/changes/enable-full-trino-compatibility/specs/mcp-interface/spec.md).
+
+| ID / требование | Статус базы и evidence | Acceptance check и ожидаемый результат | Tasks |
+| --- | --- | --- | --- |
+| MCP-01 Tools и capabilities | `verified-live` шесть read-tools; `known-gap` execute/open_session/close_session/get_capabilities. | Actual stdio tools/list и calls; existing arguments/output schemas остаются совместимыми; capabilities не обещает незапущенный full mode и не раскрывает secrets. | 3.5, 4.1 |
+| MCP-02 Truthful annotations | `verified-contract` existing read hints; новые tools отсутствуют. | Проверить read-only/idempotent/destructive hints для каждого tool плюс независимый runtime policy отказ. | 3.5 |
+| MCP-03 Structured results/errors | `verified-live` typed columns/rows/query stats и isError на проверенных ошибках; new outcomes отсутствуют. | Success output schema; native errors code/query ID; nullable update count; outcome_unknown и isError=true при неподтверждённой мутации. | 2.5, 3.5, 6.3 |
+| MCP-04 Limits и completion | `verified-live` baseline truncation; full completion metadata `known-gap`. | Explicit max_rows >cap отвергается; omitted default=min(100,cap), включая cap10; bytes включают новые metadata; truncation не выдумывает terminal success. | 3.5, 6.5 |
+| MCP-05 Cancellation и независимость | `verified-contract` cursor-close/fetch-limit DELETE, не MCP cancellation; `known-gap` active request cancellation/concurrency. | MCP cancel/deadline/disconnect достигает worker/cursor; reachable coordinator получает DELETE; failure отражён; другая session отвечает в пределах quotas. | 6.1–6.2, 6.6 |
+| MCP-06 Stdout/privacy/lazy connect | `verified-contract` stdio negotiation без Trino credentials и safe CLI; new OAuth lazy login unverified. | tools/list без Trino network/login, stdout только MCP; selected auth запускается по необходимости, failure не раскрывает tokens/SQL/parameters. | 3.5, 5.3, 6.6 |
+
+## 7. Compatibility verification
+
+Контракт: [compatibility-verification](../openspec/changes/enable-full-trino-compatibility/specs/compatibility-verification/spec.md).
+
+| ID / требование | Статус базы и evidence | Acceptance check и ожидаемый результат | Tasks |
+| --- | --- | --- | --- |
+| VER-01 Версионированная матрица | Эта исходная карта; full proof `known-gap`. | У каждой из 52 requirement rows есть ID, статус/граница, test plan и task; после реализации добавить actual command/version/evidence без автоматического наследования статуса. | 1.1, 7.1 |
+| VER-02 Локальные fixtures | F-live: поставляемые scripts, старт Memory/TPCH/TLS/Basic, driver smoke и SQL cleanup проверены; F-contract: 9 safety cases. F-live также подтверждает stop/restart с новым namespace, повторные 13 cases, удаление обоих контейнеров/runtime и сохранение Docker context. Full MCP corpus ещё отсутствует. | Clean startup/stop TPCH+Memory+TLS/Basic, unique owner namespace, selective cleanup и отчёт leftovers; без внешней БД/смены глобального Docker context/secrets в git. | 1.3–1.4 |
+| VER-03 SQL corpus | `verified-live` read corpus через MCP, B-live; F-live добавляет прямой driver write/DDL/CALL/native-error corpus. Full corpus через MCP отсутствует. | SQL-01..05 и native connector errors; успешные count/no-data cases, UDF/batch, controlled CALL. | 3.2–3.4, 7.1 |
+| VER-04 Полный каталог типов | Частичный B-live/B-contract, полного покрытия нет. | ENC-01..10/T-01..15 с actual values и negotiation metadata; не пропускать недоступный тип без причины. | 2.1–2.4 |
+| VER-05 Stateful/transaction proof | F-live driver: read COMMIT/ROLLBACK и Memory write conflict с rollback/unchanged seeds. `known-gap` managed MCP session; успешная transactional запись с rollback не доказана. | SES-01..06 через real-driver wire fixtures; live cases где доступны; mock rollback не считается live изменением данных. | 4.1–4.6 |
+| VER-06 Connections/protocol proof | B-live MCP Basic; F-live driver TLS+Basic и 401 negative cases; none contract. Остальные scoped gaps CON-01..10, в том числе live encoding equivalence. | Запуск локальных auth profiles, optional adapter tests, direct/spooled equivalence; отдельные статусы внешнего login. | 5.1–5.5 |
+| VER-07 Timeout/cancel/write ambiguity | `known-gap` полного сценария. | Controlled coordinator failures, accepted write with lost response, lost rollback/cancel; bounded cleanup, единственный submission, truthful outcome_unknown. | 6.1–6.4 |
+| VER-08 Limits/concurrency | Limits baseline проверены; parallel/session tests отсутствуют. | Boundary bytes/metadata/rows плюс bounded parallel workload, quotas, same-ID serialization, shutdown; ни одной утечки состояния. | 4.2, 6.5–6.6 |
+| VER-09 MCP/Python/packaging | Baseline stdio contracts; Python/package matrix неполная. | Existing read-tools и new execute по MCP; Python table ниже, wheel+sdist clean install и representative read/full call из установленного пакета. | 7.3, 7.5 |
+| VER-10 Сравнение и завершение | `verified-live` baseline comparison, [ограничения](comparison.md#limits-and-interpretation); full repeat ещё нет. | Эквивалентные settings/query corpus с Akko, anonymous reports; actual checks≠queries; не делать throughput claim по трём SELECT 1. Каждый required known-gap/failed закрыт evidence до завершения change. | 7.1–7.2, 7.6 |
+
+## Python и поставка
+
+| Python | Состояние на снимке | Следующее обязательное доказательство |
+| --- | --- | --- |
+| 3.11 | `available-unverified`: declared minimum проекта и driver; свежего runtime report в этой базе нет. | CI pytest/lint/types, build и clean wheel/sdist smoke; driver/auth-extra compatibility проверяется отдельно. |
+| 3.12 | `available-unverified`: target matrix, отдельного результата нет. | Тот же независимый runtime/install suite. |
+| 3.13 | CPython 3.13.14: baseline 152 tests повторены за 3.28 s; отдельно 9 fixture safety cases и F-live driver smoke. Foundation suite: 184 passed (152 baseline + 23 protocol + 9 fixture), см. [progress](../openspec/changes/enable-full-trino-compatibility/progress.md); full changes и clean install остаются `available-unverified`. | Fresh full pytest и MCP/wheel/sdist smoke после реализации; не переносить старые 152 tests на новый код. |
+| 3.14 | `available-unverified`: target matrix, отдельного результата нет. | Независимый CI/runtime/install suite; наличие classifier у driver не равно проверке пакета. |
+
+Базовая установка не должна требовать Kerberos/GSSAPI native prerequisites.
+Optional auth extras проверяются отдельно; отсутствие внешнего realm/provider
+не блокирует unit/contract suite и не превращается в фиктивный live success.
+Публичная публикация пакета и hosted HTTP MCP не являются критерием этого change.
+
+## Как обновлять evidence
+
+Для каждого нового результата записываются ID case, commit пакета, Python/driver/
+Trino versions, connector/profile, безопасная команда, expected/actual, статус
+и путь к отчёту без секретов. Credentials, `.env`, private certificates и runtime
+payload dumps не коммитятся. Падение проверки получает `failed`; невозможность
+проверить не переименовывается в успех. Tagged raw допустим только с точным
+описанием типа/кодирования и подтверждёнными границами обратимости.
+
+Рекомендуемый порядок сверки — tasks 1.2–1.4, затем ENC/SQL/SES/CON/MCP,
+после них VER и Python/package matrix. Эта карта не отмечает checkboxes и не
+меняет статус задач OpenSpec автоматически.
