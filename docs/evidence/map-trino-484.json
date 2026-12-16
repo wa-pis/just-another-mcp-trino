@@ -1,0 +1,5697 @@
+{
+  "scope": "MCP stdio -> official driver -> localhost HTTPS Basic; raw probes separate",
+  "server_version": "484",
+  "image": "trinodb/trino:484",
+  "image_id": "sha256:0d22d9d4333a49dbb3194118d9a14e6726ed90f7eb76afdfe883df90a8b6ece1",
+  "tls_verification": true,
+  "python": "3.13.14",
+  "trino_driver": "0.341.0",
+  "mcp_sdk": "2.3.0",
+  "package": "0.1.1",
+  "composite_key_encoding": "trino-object-value-to-string",
+  "official_source": "https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/server/protocol/JsonEncodingUtils.java",
+  "raw_wire_probes": [
+    {
+      "id": "char",
+      "sql": "SELECT MAP(ARRAY[CAST('a' AS CHAR(3)),CAST('b' AS CHAR(3))],ARRAY[1,2]) AS value, cardinality(MAP(ARRAY[CAST('a' AS CHAR(3)),CAST('b' AS CHAR(3))],ARRAY[1,2])) AS source_keys",
+      "pages": [
+        [
+          [
+            {
+              "object_pairs": [
+                [
+                  "a  ",
+                  1
+                ],
+                [
+                  "b  ",
+                  2
+                ]
+              ]
+            },
+            2
+          ]
+        ]
+      ],
+      "columns": [
+        {
+          "name": "value",
+          "type": "map(char(3), integer)"
+        },
+        {
+          "name": "source_keys",
+          "type": "bigint"
+        }
+      ],
+      "default_decoded_pages": [
+        [
+          [
+            {
+              "a  ": 1,
+              "b  ": 2
+            },
+            2
+          ]
+        ]
+      ],
+      "status": "verified-live"
+    },
+    {
+      "id": "binary",
+      "sql": "SELECT MAP(ARRAY[X'',X'00FF',X'00017F80FF'],ARRAY[1,2,3]) AS value, cardinality(MAP(ARRAY[X'',X'00FF',X'00017F80FF'],ARRAY[1,2,3])) AS source_keys",
+      "pages": [
+        [
+          [
+            {
+              "object_pairs": [
+                [
+                  "",
+                  1
+                ],
+                [
+                  "AP8=",
+                  2
+                ],
+                [
+                  "AAF/gP8=",
+                  3
+                ]
+              ]
+            },
+            3
+          ]
+        ]
+      ],
+      "columns": [
+        {
+          "name": "value",
+          "type": "map(varbinary, integer)"
+        },
+        {
+          "name": "source_keys",
+          "type": "bigint"
+        }
+      ],
+      "default_decoded_pages": [
+        [
+          [
+            {
+              "": 1,
+              "AP8=": 2,
+              "AAF/gP8=": 3
+            },
+            3
+          ]
+        ]
+      ],
+      "status": "verified-live"
+    },
+    {
+      "id": "timestamp",
+      "sql": "SELECT MAP(ARRAY[TIMESTAMP '2024-01-02 03:04:05.123456789011',TIMESTAMP '2024-01-02 03:04:05.123456789012'],ARRAY[1,2]) AS value, cardinality(MAP(ARRAY[TIMESTAMP '2024-01-02 03:04:05.123456789011',TIMESTAMP '2024-01-02 03:04:05.123456789012'],ARRAY[1,2])) AS source_keys",
+      "pages": [
+        [
+          [
+            {
+              "object_pairs": [
+                [
+                  "2024-01-02 03:04:05.123456789011",
+                  1
+                ],
+                [
+                  "2024-01-02 03:04:05.123456789012",
+                  2
+                ]
+              ]
+            },
+            2
+          ]
+        ]
+      ],
+      "columns": [
+        {
+          "name": "value",
+          "type": "map(timestamp(12), integer)"
+        },
+        {
+          "name": "source_keys",
+          "type": "bigint"
+        }
+      ],
+      "default_decoded_pages": [
+        [
+          [
+            {
+              "2024-01-02 03:04:05.123456789011": 1,
+              "2024-01-02 03:04:05.123456789012": 2
+            },
+            2
+          ]
+        ]
+      ],
+      "status": "verified-live"
+    },
+    {
+      "id": "interval_day",
+      "sql": "SELECT MAP(ARRAY[INTERVAL '1.123456789011' SECOND,INTERVAL '1.123456789012' SECOND],ARRAY[1,2]) AS value, cardinality(MAP(ARRAY[INTERVAL '1.123456789011' SECOND,INTERVAL '1.123456789012' SECOND],ARRAY[1,2])) AS source_keys",
+      "pages": [
+        [
+          [
+            {
+              "object_pairs": [
+                [
+                  "0 00:00:01.123456789011",
+                  1
+                ],
+                [
+                  "0 00:00:01.123456789012",
+                  2
+                ]
+              ]
+            },
+            2
+          ]
+        ]
+      ],
+      "columns": [
+        {
+          "name": "value",
+          "type": "map(INTERVAL SECOND(1, 12), integer)"
+        },
+        {
+          "name": "source_keys",
+          "type": "bigint"
+        }
+      ],
+      "default_decoded_pages": [
+        [
+          [
+            {
+              "0 00:00:01.123456789011": 1,
+              "0 00:00:01.123456789012": 2
+            },
+            2
+          ]
+        ]
+      ],
+      "status": "verified-live"
+    },
+    {
+      "id": "array_key",
+      "sql": "SELECT MAP(ARRAY[ARRAY[1,2],ARRAY[3]],ARRAY[1,2]) AS value, cardinality(MAP(ARRAY[ARRAY[1,2],ARRAY[3]],ARRAY[1,2])) AS source_keys",
+      "pages": [
+        [
+          [
+            {
+              "object_pairs": [
+                [
+                  "[1, 2]",
+                  1
+                ],
+                [
+                  "[3]",
+                  2
+                ]
+              ]
+            },
+            2
+          ]
+        ]
+      ],
+      "columns": [
+        {
+          "name": "value",
+          "type": "map(array(integer), integer)"
+        },
+        {
+          "name": "source_keys",
+          "type": "bigint"
+        }
+      ],
+      "default_decoded_pages": [
+        [
+          [
+            {
+              "[1, 2]": 1,
+              "[3]": 2
+            },
+            2
+          ]
+        ]
+      ],
+      "status": "verified-live"
+    },
+    {
+      "id": "row_key",
+      "sql": "SELECT MAP(ARRAY[ROW(1,DATE '-2001-08-22')],ARRAY[1]) AS value, cardinality(MAP(ARRAY[ROW(1,DATE '-2001-08-22')],ARRAY[1])) AS source_keys",
+      "pages": [
+        [
+          [
+            {
+              "object_pairs": [
+                [
+                  "[1, -2001-08-22]",
+                  1
+                ]
+              ]
+            },
+            1
+          ]
+        ]
+      ],
+      "columns": [
+        {
+          "name": "value",
+          "type": "map(row(integer, date), integer)"
+        },
+        {
+          "name": "source_keys",
+          "type": "bigint"
+        }
+      ],
+      "default_decoded_pages": [
+        [
+          [
+            {
+              "[1, -2001-08-22]": 1
+            },
+            1
+          ]
+        ]
+      ],
+      "status": "verified-live"
+    },
+    {
+      "id": "map_key",
+      "sql": "SELECT MAP(ARRAY[MAP(ARRAY[CAST('a' AS VARCHAR)],ARRAY[CAST('b' AS VARCHAR)])],ARRAY[1]) AS value, cardinality(MAP(ARRAY[MAP(ARRAY[CAST('a' AS VARCHAR)],ARRAY[CAST('b' AS VARCHAR)])],ARRAY[1])) AS source_keys",
+      "pages": [
+        [
+          [
+            {
+              "object_pairs": [
+                [
+                  "{a=b}",
+                  1
+                ]
+              ]
+            },
+            1
+          ]
+        ]
+      ],
+      "columns": [
+        {
+          "name": "value",
+          "type": "map(map(varchar, varchar), integer)"
+        },
+        {
+          "name": "source_keys",
+          "type": "bigint"
+        }
+      ],
+      "default_decoded_pages": [
+        [
+          [
+            {
+              "{a=b}": 1
+            },
+            1
+          ]
+        ]
+      ],
+      "status": "verified-live"
+    },
+    {
+      "id": "array_collision",
+      "sql": "SELECT MAP(ARRAY[ARRAY[CAST('a, b' AS VARCHAR)],ARRAY[CAST('a' AS VARCHAR),CAST('b' AS VARCHAR)]],ARRAY[1,2]) AS value, cardinality(MAP(ARRAY[ARRAY[CAST('a, b' AS VARCHAR)],ARRAY[CAST('a' AS VARCHAR),CAST('b' AS VARCHAR)]],ARRAY[1,2])) AS source_keys",
+      "pages": [
+        [
+          [
+            {
+              "object_pairs": [
+                [
+                  "[a, b]",
+                  1
+                ],
+                [
+                  "[a, b]",
+                  2
+                ]
+              ]
+            },
+            2
+          ]
+        ]
+      ],
+      "columns": [
+        {
+          "name": "value",
+          "type": "map(array(varchar), integer)"
+        },
+        {
+          "name": "source_keys",
+          "type": "bigint"
+        }
+      ],
+      "default_decoded_pages": [
+        [
+          [
+            {
+              "[a, b]": 2
+            },
+            2
+          ]
+        ]
+      ],
+      "status": "protocol-limited"
+    },
+    {
+      "id": "row_collision",
+      "sql": "SELECT MAP(ARRAY[ROW(CAST('a, b' AS VARCHAR),CAST('c' AS VARCHAR)),ROW(CAST('a' AS VARCHAR),CAST('b, c' AS VARCHAR))],ARRAY[1,2]) AS value, cardinality(MAP(ARRAY[ROW(CAST('a, b' AS VARCHAR),CAST('c' AS VARCHAR)),ROW(CAST('a' AS VARCHAR),CAST('b, c' AS VARCHAR))],ARRAY[1,2])) AS source_keys",
+      "pages": [
+        [
+          [
+            {
+              "object_pairs": [
+                [
+                  "[a, b, c]",
+                  1
+                ],
+                [
+                  "[a, b, c]",
+                  2
+                ]
+              ]
+            },
+            2
+          ]
+        ]
+      ],
+      "columns": [
+        {
+          "name": "value",
+          "type": "map(row(varchar, varchar), integer)"
+        },
+        {
+          "name": "source_keys",
+          "type": "bigint"
+        }
+      ],
+      "default_decoded_pages": [
+        [
+          [
+            {
+              "[a, b, c]": 2
+            },
+            2
+          ]
+        ]
+      ],
+      "status": "protocol-limited"
+    },
+    {
+      "id": "map_collision",
+      "sql": "SELECT MAP(ARRAY[MAP(ARRAY[CAST('a=b' AS VARCHAR)],ARRAY[CAST('c' AS VARCHAR)]),MAP(ARRAY[CAST('a' AS VARCHAR)],ARRAY[CAST('b=c' AS VARCHAR)])],ARRAY[1,2]) AS value, cardinality(MAP(ARRAY[MAP(ARRAY[CAST('a=b' AS VARCHAR)],ARRAY[CAST('c' AS VARCHAR)]),MAP(ARRAY[CAST('a' AS VARCHAR)],ARRAY[CAST('b=c' AS VARCHAR)])],ARRAY[1,2])) AS source_keys",
+      "pages": [
+        [
+          [
+            {
+              "object_pairs": [
+                [
+                  "{a=b=c}",
+                  1
+                ],
+                [
+                  "{a=b=c}",
+                  2
+                ]
+              ]
+            },
+            2
+          ]
+        ]
+      ],
+      "columns": [
+        {
+          "name": "value",
+          "type": "map(map(varchar, varchar), integer)"
+        },
+        {
+          "name": "source_keys",
+          "type": "bigint"
+        }
+      ],
+      "default_decoded_pages": [
+        [
+          [
+            {
+              "{a=b=c}": 2
+            },
+            2
+          ]
+        ]
+      ],
+      "status": "protocol-limited"
+    },
+    {
+      "id": "indeterminate_key",
+      "sql": "SELECT MAP(ARRAY[ARRAY[CAST(NULL AS VARCHAR)]],ARRAY[1]) AS value, cardinality(MAP(ARRAY[ARRAY[CAST(NULL AS VARCHAR)]],ARRAY[1])) AS source_keys",
+      "pages": [],
+      "columns": [
+        {
+          "name": "value",
+          "type": "map(array(varchar), integer)"
+        },
+        {
+          "name": "source_keys",
+          "type": "bigint"
+        }
+      ],
+      "native_error": {
+        "name": "INVALID_FUNCTION_ARGUMENT",
+        "message": "map key cannot be indeterminate: [null]"
+      },
+      "status": "not-available"
+    },
+    {
+      "id": "variant_key",
+      "sql": "SELECT MAP(ARRAY[CAST(JSON '1' AS VARIANT)],ARRAY[1]) AS value, cardinality(MAP(ARRAY[CAST(JSON '1' AS VARIANT)],ARRAY[1])) AS source_keys",
+      "pages": [
+        [
+          [
+            {
+              "object_pairs": [
+                [
+                  "Variant[basicType=PRIMITIVE, primitiveType=INT32]",
+                  1
+                ]
+              ]
+            },
+            1
+          ]
+        ]
+      ],
+      "columns": [
+        {
+          "name": "value",
+          "type": "map(variant, integer)"
+        },
+        {
+          "name": "source_keys",
+          "type": "bigint"
+        }
+      ],
+      "default_decoded_pages": [
+        [
+          [
+            {
+              "Variant[basicType=PRIMITIVE, primitiveType=INT32]": 1
+            },
+            1
+          ]
+        ]
+      ],
+      "status": "verified-live"
+    },
+    {
+      "id": "variant_collision",
+      "sql": "SELECT MAP(ARRAY[CAST(JSON '1' AS VARIANT),CAST(JSON '2' AS VARIANT)],ARRAY[1,2]) AS value, cardinality(MAP(ARRAY[CAST(JSON '1' AS VARIANT),CAST(JSON '2' AS VARIANT)],ARRAY[1,2])) AS source_keys",
+      "pages": [
+        [
+          [
+            {
+              "object_pairs": [
+                [
+                  "Variant[basicType=PRIMITIVE, primitiveType=INT32]",
+                  1
+                ],
+                [
+                  "Variant[basicType=PRIMITIVE, primitiveType=INT32]",
+                  2
+                ]
+              ]
+            },
+            2
+          ]
+        ]
+      ],
+      "columns": [
+        {
+          "name": "value",
+          "type": "map(variant, integer)"
+        },
+        {
+          "name": "source_keys",
+          "type": "bigint"
+        }
+      ],
+      "default_decoded_pages": [
+        [
+          [
+            {
+              "Variant[basicType=PRIMITIVE, primitiveType=INT32]": 2
+            },
+            2
+          ]
+        ]
+      ],
+      "status": "protocol-limited"
+    },
+    {
+      "id": "p4hll_unavailable",
+      "sql": "SELECT MAP(ARRAY[CAST(approx_set(1) AS P4HyperLogLog)],ARRAY[1]) AS value, cardinality(MAP(ARRAY[CAST(approx_set(1) AS P4HyperLogLog)],ARRAY[1])) AS source_keys",
+      "pages": [],
+      "native_error": {
+        "name": "FUNCTION_NOT_FOUND",
+        "message": "line 1:8: Unexpected parameters (array(P4HyperLogLog), array(integer)) for function map. Expected: map(), map(array(K), array(V)) K:comparable, V"
+      },
+      "status": "not-available",
+      "mcp_read_policy_boundary": {
+        "status": "known-gap",
+        "observed_in_prior_mcp_run": "SQL is not a supported Trino read query.",
+        "reason": "P4HyperLogLog CAST is outside the SQLGlot read grammar",
+        "pending_task": "3.2 native full-mode forwarding"
+      }
+    }
+  ],
+  "mcp_profiles": [
+    {
+      "profile": "standard",
+      "settings": {
+        "TRINO_MAX_ROWS": "100",
+        "TRINO_MAX_RESULT_BYTES": "100000",
+        "TRINO_QUERY_TIMEOUT_SECONDS": "30",
+        "TRINO_REQUEST_TIMEOUT_SECONDS": "10"
+      },
+      "cases": [
+        {
+          "id": "varchar",
+          "sql": "SELECT MAP(ARRAY[CAST('' AS VARCHAR),CAST('Привет 😀' AS VARCHAR)],ARRAY[X'',X'00FF']) AS value",
+          "expected_type": "map(varchar, varbinary)",
+          "expected_value": {
+            "": {
+              "base64": ""
+            },
+            "Привет 😀": {
+              "base64": "AP8="
+            }
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(varchar, varbinary)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "": {
+                    "base64": ""
+                  },
+                  "Привет 😀": {
+                    "base64": "AP8="
+                  }
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182531_00316_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 9,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 384,
+              "spilledBytes": 0
+            },
+            "duration_ms": 18.756
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "char",
+          "sql": "SELECT MAP(ARRAY[CAST('a' AS CHAR(3)),CAST('b' AS CHAR(3))],ARRAY[1,2]) AS value",
+          "expected_type": "map(char(3), integer)",
+          "expected_value": {
+            "a  ": 1,
+            "b  ": 2
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(char(3), integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "a  ": 1,
+                  "b  ": 2
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182531_00317_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 8,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 0,
+              "spilledBytes": 0
+            },
+            "duration_ms": 14.365
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "boolean",
+          "sql": "SELECT MAP(ARRAY[false,true],ARRAY[1,2]) AS value",
+          "expected_type": "map(boolean, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                false,
+                1
+              ],
+              [
+                true,
+                2
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(boolean, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      false,
+                      1
+                    ],
+                    [
+                      true,
+                      2
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182531_00318_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 7,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 264,
+              "spilledBytes": 0
+            },
+            "duration_ms": 14.182
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "decimal",
+          "sql": "SELECT MAP(ARRAY[DECIMAL '123456789012345678901234567890.12345678',DECIMAL '-123456789012345678901234567890.12345678'],ARRAY[1,2]) AS value",
+          "expected_type": "map(decimal(38, 8), integer)",
+          "expected_value": {
+            "entries": [
+              [
+                "123456789012345678901234567890.12345678",
+                1
+              ],
+              [
+                "-123456789012345678901234567890.12345678",
+                2
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(decimal(38, 8), integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      "123456789012345678901234567890.12345678",
+                      1
+                    ],
+                    [
+                      "-123456789012345678901234567890.12345678",
+                      2
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182531_00319_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 9,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 232,
+              "spilledBytes": 0
+            },
+            "duration_ms": 15.355
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "binary",
+          "sql": "SELECT MAP(ARRAY[X'',X'00FF',X'00017F80FF'],ARRAY[1,2,3]) AS value",
+          "expected_type": "map(varbinary, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                {
+                  "base64": ""
+                },
+                1
+              ],
+              [
+                {
+                  "base64": "AP8="
+                },
+                2
+              ],
+              [
+                {
+                  "base64": "AAF/gP8="
+                },
+                3
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(varbinary, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      {
+                        "base64": ""
+                      },
+                      1
+                    ],
+                    [
+                      {
+                        "base64": "AP8="
+                      },
+                      2
+                    ],
+                    [
+                      {
+                        "base64": "AAF/gP8="
+                      },
+                      3
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182531_00320_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 7,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 232,
+              "spilledBytes": 0
+            },
+            "duration_ms": 13.871
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "json",
+          "sql": "SELECT MAP(ARRAY[JSON '1',JSON '\"AP8=\"'],ARRAY[1,2]) AS value",
+          "expected_type": "map(json, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                "1",
+                1
+              ],
+              [
+                "\"AP8=\"",
+                2
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(json, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      "1",
+                      1
+                    ],
+                    [
+                      "\"AP8=\"",
+                      2
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182531_00321_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 8,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 216,
+              "spilledBytes": 0
+            },
+            "duration_ms": 13.206
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "number",
+          "sql": "SELECT MAP(ARRAY[NUMBER '1.234567890123456789012345678901234567890123456789'],ARRAY[1]) AS value",
+          "expected_type": "map(number, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                "1.234567890123456789012345678901234567890123456789",
+                1
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(number, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      "1.234567890123456789012345678901234567890123456789",
+                      1
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182531_00322_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 8,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 312,
+              "spilledBytes": 0
+            },
+            "duration_ms": 14.714
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "uuid",
+          "sql": "SELECT MAP(ARRAY[UUID '123e4567-e89b-12d3-a456-426614174000'],ARRAY[1]) AS value",
+          "expected_type": "map(uuid, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                "123e4567-e89b-12d3-a456-426614174000",
+                1
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(uuid, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      "123e4567-e89b-12d3-a456-426614174000",
+                      1
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182531_00323_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 8,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 264,
+              "spilledBytes": 0
+            },
+            "duration_ms": 13.979
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "ip",
+          "sql": "SELECT MAP(ARRAY[IPADDRESS '192.0.2.1',IPADDRESS '2001:db8::1'],ARRAY[1,2]) AS value",
+          "expected_type": "map(ipaddress, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                "192.0.2.1",
+                1
+              ],
+              [
+                "2001:db8::1",
+                2
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(ipaddress, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      "192.0.2.1",
+                      1
+                    ],
+                    [
+                      "2001:db8::1",
+                      2
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182531_00324_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 2,
+              "elapsedTimeMillis": 8,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 232,
+              "spilledBytes": 0
+            },
+            "duration_ms": 14.896
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "date",
+          "sql": "SELECT MAP(ARRAY[DATE '-2001-08-22',DATE '10000-01-02'],ARRAY[1,2]) AS value",
+          "expected_type": "map(date, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                "-2001-08-22",
+                1
+              ],
+              [
+                "+10000-01-02",
+                2
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(date, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      "-2001-08-22",
+                      1
+                    ],
+                    [
+                      "+10000-01-02",
+                      2
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182531_00325_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 1,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 8,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 0,
+              "spilledBytes": 0
+            },
+            "duration_ms": 14.819
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "time",
+          "sql": "SELECT MAP(ARRAY[TIME '03:04:05.123456789011',TIME '03:04:05.123456789012'],ARRAY[1,2]) AS value",
+          "expected_type": "map(time(12), integer)",
+          "expected_value": {
+            "entries": [
+              [
+                "03:04:05.123456789011",
+                1
+              ],
+              [
+                "03:04:05.123456789012",
+                2
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(time(12), integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      "03:04:05.123456789011",
+                      1
+                    ],
+                    [
+                      "03:04:05.123456789012",
+                      2
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182531_00326_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 1,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 10,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 192,
+              "spilledBytes": 0
+            },
+            "duration_ms": 15.17
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "time_zone",
+          "sql": "SELECT MAP(ARRAY[TIME '03:04:05.123456789011+05:30',TIME '03:04:05.123456789012+05:30'],ARRAY[1,2]) AS value",
+          "expected_type": "map(time(12) with time zone, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                "03:04:05.123456789011+05:30",
+                1
+              ],
+              [
+                "03:04:05.123456789012+05:30",
+                2
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(time(12) with time zone, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      "03:04:05.123456789011+05:30",
+                      1
+                    ],
+                    [
+                      "03:04:05.123456789012+05:30",
+                      2
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182531_00327_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 10,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 368,
+              "spilledBytes": 0
+            },
+            "duration_ms": 16.061
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "timestamp",
+          "sql": "SELECT MAP(ARRAY[TIMESTAMP '2024-01-02 03:04:05.123456789011',TIMESTAMP '2024-01-02 03:04:05.123456789012'],ARRAY[1,2]) AS value",
+          "expected_type": "map(timestamp(12), integer)",
+          "expected_value": {
+            "entries": [
+              [
+                "2024-01-02T03:04:05.123456789011",
+                1
+              ],
+              [
+                "2024-01-02T03:04:05.123456789012",
+                2
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(timestamp(12), integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      "2024-01-02T03:04:05.123456789011",
+                      1
+                    ],
+                    [
+                      "2024-01-02T03:04:05.123456789012",
+                      2
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182531_00328_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 7,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 208,
+              "spilledBytes": 0
+            },
+            "duration_ms": 14.86
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "timestamp_zone",
+          "sql": "SELECT MAP(ARRAY[TIMESTAMP '2024-01-02 03:04:05.123456789011 Europe/Paris',TIMESTAMP '2024-01-02 03:04:05.123456789012 Europe/Paris'],ARRAY[1,2]) AS value",
+          "expected_type": "map(timestamp(12) with time zone, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                "2024-01-02T03:04:05.123456789011 Europe/Paris",
+                1
+              ],
+              [
+                "2024-01-02T03:04:05.123456789012 Europe/Paris",
+                2
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(timestamp(12) with time zone, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      "2024-01-02T03:04:05.123456789011 Europe/Paris",
+                      1
+                    ],
+                    [
+                      "2024-01-02T03:04:05.123456789012 Europe/Paris",
+                      2
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182531_00329_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 8,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 368,
+              "spilledBytes": 0
+            },
+            "duration_ms": 13.126
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "interval_year",
+          "sql": "SELECT MAP(ARRAY[INTERVAL '-123-4' YEAR TO MONTH,INTERVAL '123-4' YEAR TO MONTH],ARRAY[1,2]) AS value",
+          "expected_type": "map(INTERVAL YEAR(3) TO MONTH, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                "-123-4",
+                1
+              ],
+              [
+                "123-4",
+                2
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(INTERVAL YEAR(3) TO MONTH, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      "-123-4",
+                      1
+                    ],
+                    [
+                      "123-4",
+                      2
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182531_00330_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 8,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 296,
+              "spilledBytes": 0
+            },
+            "duration_ms": 13.525
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "interval_day",
+          "sql": "SELECT MAP(ARRAY[INTERVAL '1.123456789011' SECOND,INTERVAL '1.123456789012' SECOND],ARRAY[1,2]) AS value",
+          "expected_type": "map(INTERVAL SECOND(1, 12), integer)",
+          "expected_value": {
+            "entries": [
+              [
+                "0 00:00:01.123456789011",
+                1
+              ],
+              [
+                "0 00:00:01.123456789012",
+                2
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(INTERVAL SECOND(1, 12), integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      "0 00:00:01.123456789011",
+                      1
+                    ],
+                    [
+                      "0 00:00:01.123456789012",
+                      2
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182531_00331_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 9,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 0,
+              "spilledBytes": 0
+            },
+            "duration_ms": 19.161
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "null_map",
+          "sql": "SELECT CAST(NULL AS MAP(integer,VARCHAR)) AS value",
+          "expected_type": "map(integer, varchar)",
+          "expected_value": null,
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(integer, varchar)"
+              }
+            ],
+            "rows": [
+              [
+                null
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182531_00332_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 8,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 192,
+              "spilledBytes": 0
+            },
+            "duration_ms": 15.671
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "empty_numeric_map",
+          "sql": "SELECT CAST(map() AS MAP(integer,VARCHAR)) AS value",
+          "expected_type": "map(integer, varchar)",
+          "expected_value": {
+            "entries": []
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(integer, varchar)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": []
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182531_00333_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 7,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 192,
+              "spilledBytes": 0
+            },
+            "duration_ms": 14.431
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "empty_string_map",
+          "sql": "SELECT CAST(map() AS MAP(VARCHAR,VARBINARY)) AS value",
+          "expected_type": "map(varchar, varbinary)",
+          "expected_value": {},
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(varchar, varbinary)"
+              }
+            ],
+            "rows": [
+              [
+                {}
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182531_00334_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 6,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 192,
+              "spilledBytes": 0
+            },
+            "duration_ms": 11.954
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "null_empty_values",
+          "sql": "SELECT MAP(ARRAY[1,2],ARRAY[CAST(NULL AS VARCHAR),CAST('' AS VARCHAR)]) AS value",
+          "expected_type": "map(integer, varchar)",
+          "expected_value": {
+            "entries": [
+              [
+                1,
+                null
+              ],
+              [
+                2,
+                ""
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(integer, varchar)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      1,
+                      null
+                    ],
+                    [
+                      2,
+                      ""
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182531_00335_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 9,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 296,
+              "spilledBytes": 0
+            },
+            "duration_ms": 15.25
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "nested_maps",
+          "sql": "SELECT MAP(ARRAY[1],ARRAY[MAP(ARRAY[false,true],ARRAY[ROW(X'00FF',TIMESTAMP '2024-01-02 03:04:05.123456789012'),ROW(X'',TIMESTAMP '9999-12-31 23:59:59.999999999999')])]) AS value",
+          "expected_type": "map(integer, map(boolean, row(varbinary, timestamp(12))))",
+          "expected_value": {
+            "entries": [
+              [
+                1,
+                {
+                  "entries": [
+                    [
+                      false,
+                      [
+                        {
+                          "base64": "AP8="
+                        },
+                        "2024-01-02T03:04:05.123456789012"
+                      ]
+                    ],
+                    [
+                      true,
+                      [
+                        {
+                          "base64": ""
+                        },
+                        "9999-12-31T23:59:59.999999999999"
+                      ]
+                    ]
+                  ]
+                }
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(integer, map(boolean, row(varbinary, timestamp(12))))"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      1,
+                      {
+                        "entries": [
+                          [
+                            false,
+                            [
+                              {
+                                "base64": "AP8="
+                              },
+                              "2024-01-02T03:04:05.123456789012"
+                            ]
+                          ],
+                          [
+                            true,
+                            [
+                              {
+                                "base64": ""
+                              },
+                              "9999-12-31T23:59:59.999999999999"
+                            ]
+                          ]
+                        ]
+                      }
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182531_00336_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 9,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 496,
+              "spilledBytes": 0
+            },
+            "duration_ms": 19.199
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "array_key",
+          "sql": "SELECT MAP(ARRAY[ARRAY[1,2],ARRAY[3]],ARRAY[1,2]) AS value",
+          "expected_type": "map(array(integer), integer)",
+          "expected_value": {
+            "entries": [
+              [
+                {
+                  "trino_type": "array(integer)",
+                  "encoding": "trino-object-value-to-string",
+                  "value": "[1, 2]"
+                },
+                1
+              ],
+              [
+                {
+                  "trino_type": "array(integer)",
+                  "encoding": "trino-object-value-to-string",
+                  "value": "[3]"
+                },
+                2
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(array(integer), integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      {
+                        "trino_type": "array(integer)",
+                        "encoding": "trino-object-value-to-string",
+                        "value": "[1, 2]"
+                      },
+                      1
+                    ],
+                    [
+                      {
+                        "trino_type": "array(integer)",
+                        "encoding": "trino-object-value-to-string",
+                        "value": "[3]"
+                      },
+                      2
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182531_00337_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 8,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 368,
+              "spilledBytes": 0
+            },
+            "duration_ms": 13.427
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "row_key",
+          "sql": "SELECT MAP(ARRAY[ROW(1,DATE '-2001-08-22')],ARRAY[1]) AS value",
+          "expected_type": "map(row(integer, date), integer)",
+          "expected_value": {
+            "entries": [
+              [
+                {
+                  "trino_type": "row(integer, date)",
+                  "encoding": "trino-object-value-to-string",
+                  "value": "[1, -2001-08-22]"
+                },
+                1
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(row(integer, date), integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      {
+                        "trino_type": "row(integer, date)",
+                        "encoding": "trino-object-value-to-string",
+                        "value": "[1, -2001-08-22]"
+                      },
+                      1
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182531_00338_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 1,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 10,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 0,
+              "spilledBytes": 0
+            },
+            "duration_ms": 22.659
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "map_key",
+          "sql": "SELECT MAP(ARRAY[MAP(ARRAY[CAST('a' AS VARCHAR)],ARRAY[CAST('b' AS VARCHAR)])],ARRAY[1]) AS value",
+          "expected_type": "map(map(varchar, varchar), integer)",
+          "expected_value": {
+            "entries": [
+              [
+                {
+                  "trino_type": "map(varchar, varchar)",
+                  "encoding": "trino-object-value-to-string",
+                  "value": "{a=b}"
+                },
+                1
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(map(varchar, varchar), integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      {
+                        "trino_type": "map(varchar, varchar)",
+                        "encoding": "trino-object-value-to-string",
+                        "value": "{a=b}"
+                      },
+                      1
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182531_00339_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 7,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 304,
+              "spilledBytes": 0
+            },
+            "duration_ms": 13.296
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "array_collision",
+          "sql": "SELECT MAP(ARRAY[ARRAY[CAST('a, b' AS VARCHAR)],ARRAY[CAST('a' AS VARCHAR),CAST('b' AS VARCHAR)]],ARRAY[1,2]) AS value",
+          "expected_type": null,
+          "expected_value": null,
+          "expected_error": "duplicate",
+          "mcp_is_error": true,
+          "error": "[TextContent(type='text', text=\"Error executing tool query: Trino result representation error for map(array(varchar), integer) (query 20261216_182531_00340_k9a6k): Duplicate JSON map/object keys would lose distinct entries; the coordinator's key text is not reversible.\", annotations=None, meta=None)]",
+          "status": "verified-live"
+        },
+        {
+          "id": "row_collision",
+          "sql": "SELECT MAP(ARRAY[ROW(CAST('a, b' AS VARCHAR),CAST('c' AS VARCHAR)),ROW(CAST('a' AS VARCHAR),CAST('b, c' AS VARCHAR))],ARRAY[1,2]) AS value",
+          "expected_type": null,
+          "expected_value": null,
+          "expected_error": "duplicate",
+          "mcp_is_error": true,
+          "error": "[TextContent(type='text', text=\"Error executing tool query: Trino result representation error for map(row(varchar, varchar), integer) (query 20261216_182531_00341_k9a6k): Duplicate JSON map/object keys would lose distinct entries; the coordinator's key text is not reversible.\", annotations=None, meta=None)]",
+          "status": "verified-live"
+        },
+        {
+          "id": "map_collision",
+          "sql": "SELECT MAP(ARRAY[MAP(ARRAY[CAST('a=b' AS VARCHAR)],ARRAY[CAST('c' AS VARCHAR)]),MAP(ARRAY[CAST('a' AS VARCHAR)],ARRAY[CAST('b=c' AS VARCHAR)])],ARRAY[1,2]) AS value",
+          "expected_type": null,
+          "expected_value": null,
+          "expected_error": "duplicate",
+          "mcp_is_error": true,
+          "error": "[TextContent(type='text', text=\"Error executing tool query: Trino result representation error for map(map(varchar, varchar), integer) (query 20261216_182531_00342_k9a6k): Duplicate JSON map/object keys would lose distinct entries; the coordinator's key text is not reversible.\", annotations=None, meta=None)]",
+          "status": "verified-live"
+        },
+        {
+          "id": "null_key",
+          "sql": "SELECT MAP(ARRAY[CAST(NULL AS VARCHAR)],ARRAY[1]) AS value",
+          "expected_type": null,
+          "expected_value": null,
+          "expected_error": "INVALID_FUNCTION_ARGUMENT",
+          "mcp_is_error": true,
+          "error": "[TextContent(type='text', text='Error executing tool query: Trino INVALID_FUNCTION_ARGUMENT (query 20261216_182531_00343_k9a6k): map key cannot be null', annotations=None, meta=None)]",
+          "status": "verified-live"
+        },
+        {
+          "id": "indeterminate_key",
+          "sql": "SELECT MAP(ARRAY[ARRAY[CAST(NULL AS VARCHAR)]],ARRAY[1]) AS value",
+          "expected_type": null,
+          "expected_value": null,
+          "expected_error": "INVALID_FUNCTION_ARGUMENT",
+          "mcp_is_error": true,
+          "error": "[TextContent(type='text', text='Error executing tool query: Trino INVALID_FUNCTION_ARGUMENT (query 20261216_182531_00344_k9a6k): map key cannot be indeterminate: [null]', annotations=None, meta=None)]",
+          "status": "verified-live"
+        },
+        {
+          "id": "sql_duplicate_key",
+          "sql": "SELECT MAP(ARRAY[1,1],ARRAY[1,2]) AS value",
+          "expected_type": null,
+          "expected_value": null,
+          "expected_error": "INVALID_FUNCTION_ARGUMENT",
+          "mcp_is_error": true,
+          "error": "[TextContent(type='text', text='Error executing tool query: Trino INVALID_FUNCTION_ARGUMENT (query 20261216_182531_00345_k9a6k): Duplicate map keys (1) are not allowed', annotations=None, meta=None)]",
+          "status": "verified-live"
+        },
+        {
+          "id": "variant_key",
+          "sql": "SELECT MAP(ARRAY[CAST(JSON '1' AS VARIANT)],ARRAY[1]) AS value",
+          "expected_type": "map(variant, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                {
+                  "trino_type": "variant",
+                  "encoding": "trino-object-value-to-string",
+                  "value": "Variant[basicType=PRIMITIVE, primitiveType=INT32]"
+                },
+                1
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(variant, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      {
+                        "trino_type": "variant",
+                        "encoding": "trino-object-value-to-string",
+                        "value": "Variant[basicType=PRIMITIVE, primitiveType=INT32]"
+                      },
+                      1
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182531_00346_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 8,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 272,
+              "spilledBytes": 0
+            },
+            "duration_ms": 13.771
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "variant_collision",
+          "sql": "SELECT MAP(ARRAY[CAST(JSON '1' AS VARIANT),CAST(JSON '2' AS VARIANT)],ARRAY[1,2]) AS value",
+          "expected_type": null,
+          "expected_value": null,
+          "expected_error": "duplicate",
+          "mcp_is_error": true,
+          "error": "[TextContent(type='text', text=\"Error executing tool query: Trino result representation error for map(variant, integer) (query 20261216_182531_00347_k9a6k): Duplicate JSON map/object keys would lose distinct entries; the coordinator's key text is not reversible.\", annotations=None, meta=None)]",
+          "status": "verified-live"
+        },
+        {
+          "id": "tinyint",
+          "sql": "SELECT MAP(ARRAY[tinyint '-128',tinyint '127'],ARRAY[1,2]) AS value",
+          "expected_type": "map(tinyint, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                -128,
+                1
+              ],
+              [
+                127,
+                2
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(tinyint, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      -128,
+                      1
+                    ],
+                    [
+                      127,
+                      2
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182531_00348_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 8,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 264,
+              "spilledBytes": 0
+            },
+            "duration_ms": 14.262
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "smallint",
+          "sql": "SELECT MAP(ARRAY[smallint '-32768',smallint '32767'],ARRAY[1,2]) AS value",
+          "expected_type": "map(smallint, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                -32768,
+                1
+              ],
+              [
+                32767,
+                2
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(smallint, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      -32768,
+                      1
+                    ],
+                    [
+                      32767,
+                      2
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182531_00349_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 8,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 272,
+              "spilledBytes": 0
+            },
+            "duration_ms": 14.108
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "integer",
+          "sql": "SELECT MAP(ARRAY[integer '-2147483648',integer '2147483647'],ARRAY[1,2]) AS value",
+          "expected_type": "map(integer, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                -2147483648,
+                1
+              ],
+              [
+                2147483647,
+                2
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(integer, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      -2147483648,
+                      1
+                    ],
+                    [
+                      2147483647,
+                      2
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182531_00350_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 9,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 296,
+              "spilledBytes": 0
+            },
+            "duration_ms": 15.003
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "bigint",
+          "sql": "SELECT MAP(ARRAY[bigint '-9223372036854775808',bigint '9007199254740993'],ARRAY[1,2]) AS value",
+          "expected_type": "map(bigint, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                -9223372036854775808,
+                1
+              ],
+              [
+                9007199254740993,
+                2
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(bigint, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      -9223372036854775808,
+                      1
+                    ],
+                    [
+                      9007199254740993,
+                      2
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182531_00351_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 7,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 192,
+              "spilledBytes": 0
+            },
+            "duration_ms": 13.445
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "real",
+          "sql": "SELECT MAP(ARRAY[real '-0.0',real '1.5',CAST(infinity() AS real),CAST(-infinity() AS real),CAST(nan() AS real)],ARRAY[1,2,3,4,5]) AS value",
+          "expected_type": "map(real, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                -0.0,
+                1
+              ],
+              [
+                1.5,
+                2
+              ],
+              [
+                "Infinity",
+                3
+              ],
+              [
+                "-Infinity",
+                4
+              ],
+              [
+                "NaN",
+                5
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(real, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      -0.0,
+                      1
+                    ],
+                    [
+                      1.5,
+                      2
+                    ],
+                    [
+                      "Infinity",
+                      3
+                    ],
+                    [
+                      "-Infinity",
+                      4
+                    ],
+                    [
+                      "NaN",
+                      5
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182531_00352_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 8,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 304,
+              "spilledBytes": 0
+            },
+            "duration_ms": 13.294
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "double",
+          "sql": "SELECT MAP(ARRAY[double '-0.0',double '1.5',CAST(infinity() AS double),CAST(-infinity() AS double),CAST(nan() AS double)],ARRAY[1,2,3,4,5]) AS value",
+          "expected_type": "map(double, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                -0.0,
+                1
+              ],
+              [
+                1.5,
+                2
+              ],
+              [
+                "Infinity",
+                3
+              ],
+              [
+                "-Infinity",
+                4
+              ],
+              [
+                "NaN",
+                5
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(double, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      -0.0,
+                      1
+                    ],
+                    [
+                      1.5,
+                      2
+                    ],
+                    [
+                      "Infinity",
+                      3
+                    ],
+                    [
+                      "-Infinity",
+                      4
+                    ],
+                    [
+                      "NaN",
+                      5
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182531_00353_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 9,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 352,
+              "spilledBytes": 0
+            },
+            "duration_ms": 16.01
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "geometry",
+          "sql": "SELECT MAP(ARRAY[ST_Point(1,2)],ARRAY[1]) AS value",
+          "expected_type": "map(Geometry, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                {
+                  "trino_type": "Geometry",
+                  "encoding": "trino-object-value-to-string",
+                  "value": "POINT (1 2)"
+                },
+                1
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(Geometry, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      {
+                        "trino_type": "Geometry",
+                        "encoding": "trino-object-value-to-string",
+                        "value": "POINT (1 2)"
+                      },
+                      1
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182531_00354_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 8,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 328,
+              "spilledBytes": 0
+            },
+            "duration_ms": 14.041
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "spherical",
+          "sql": "SELECT MAP(ARRAY[to_spherical_geography(ST_Point(1,2))],ARRAY[1]) AS value",
+          "expected_type": "map(SphericalGeography, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                {
+                  "trino_type": "SphericalGeography",
+                  "encoding": "trino-object-value-to-string",
+                  "value": "POINT (1 2)"
+                },
+                1
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(SphericalGeography, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      {
+                        "trino_type": "SphericalGeography",
+                        "encoding": "trino-object-value-to-string",
+                        "value": "POINT (1 2)"
+                      },
+                      1
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182532_00355_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 8,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 328,
+              "spilledBytes": 0
+            },
+            "duration_ms": 14.25
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "color",
+          "sql": "SELECT MAP(ARRAY[rgb(255,0,0)],ARRAY[1]) AS value",
+          "expected_type": "map(color, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                {
+                  "trino_type": "color",
+                  "encoding": "trino-object-value-to-string",
+                  "value": "#ff0000"
+                },
+                1
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(color, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      {
+                        "trino_type": "color",
+                        "encoding": "trino-object-value-to-string",
+                        "value": "#ff0000"
+                      },
+                      1
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182532_00356_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 1,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 8,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 0,
+              "spilledBytes": 0
+            },
+            "duration_ms": 14.503
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "bing_tile",
+          "sql": "SELECT MAP(ARRAY[bing_tile(1,2,3)],ARRAY[1]) AS value",
+          "expected_type": "map(BingTile, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                {
+                  "trino_type": "BingTile",
+                  "encoding": "trino-object-value-to-string",
+                  "value": "BingTile{x=1, y=2, zoom_level=3}"
+                },
+                1
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(BingTile, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      {
+                        "trino_type": "BingTile",
+                        "encoding": "trino-object-value-to-string",
+                        "value": "BingTile{x=1, y=2, zoom_level=3}"
+                      },
+                      1
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182532_00357_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 7,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 224,
+              "spilledBytes": 0
+            },
+            "duration_ms": 13.488
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "hll_unavailable",
+          "sql": "SELECT MAP(ARRAY[approx_set(1)],ARRAY[1]) AS value",
+          "expected_type": null,
+          "expected_value": null,
+          "expected_error": "FUNCTION_NOT_FOUND",
+          "mcp_is_error": true,
+          "error": "[TextContent(type='text', text='Error executing tool query: Trino FUNCTION_NOT_FOUND (query 20261216_182532_00358_k9a6k): line 1:8: Unexpected parameters (array(HyperLogLog), array(integer)) for function map. Expected: map(), map(array(K), array(V)) K:comparable, V', annotations=None, meta=None)]",
+          "status": "verified-live",
+          "capability": "not-available: key type is not comparable"
+        },
+        {
+          "id": "qdigest_unavailable",
+          "sql": "SELECT MAP(ARRAY[qdigest_agg(CAST(1 AS BIGINT))],ARRAY[1]) AS value",
+          "expected_type": null,
+          "expected_value": null,
+          "expected_error": "FUNCTION_NOT_FOUND",
+          "mcp_is_error": true,
+          "error": "[TextContent(type='text', text='Error executing tool query: Trino FUNCTION_NOT_FOUND (query 20261216_182532_00359_k9a6k): line 1:8: Unexpected parameters (array(qdigest(bigint)), array(integer)) for function map. Expected: map(), map(array(K), array(V)) K:comparable, V', annotations=None, meta=None)]",
+          "status": "verified-live",
+          "capability": "not-available: key type is not comparable"
+        },
+        {
+          "id": "tdigest_unavailable",
+          "sql": "SELECT MAP(ARRAY[tdigest_agg(CAST(1 AS DOUBLE))],ARRAY[1]) AS value",
+          "expected_type": null,
+          "expected_value": null,
+          "expected_error": "FUNCTION_NOT_FOUND",
+          "mcp_is_error": true,
+          "error": "[TextContent(type='text', text='Error executing tool query: Trino FUNCTION_NOT_FOUND (query 20261216_182532_00360_k9a6k): line 1:8: Unexpected parameters (array(tdigest), array(integer)) for function map. Expected: map(), map(array(K), array(V)) K:comparable, V', annotations=None, meta=None)]",
+          "status": "verified-live",
+          "capability": "not-available: key type is not comparable"
+        },
+        {
+          "id": "setdigest_unavailable",
+          "sql": "SELECT MAP(ARRAY[make_set_digest(1)],ARRAY[1]) AS value",
+          "expected_type": null,
+          "expected_value": null,
+          "expected_error": "FUNCTION_NOT_FOUND",
+          "mcp_is_error": true,
+          "error": "[TextContent(type='text', text='Error executing tool query: Trino FUNCTION_NOT_FOUND (query 20261216_182532_00361_k9a6k): line 1:8: Unexpected parameters (array(SetDigest), array(integer)) for function map. Expected: map(), map(array(K), array(V)) K:comparable, V', annotations=None, meta=None)]",
+          "status": "verified-live",
+          "capability": "not-available: key type is not comparable"
+        }
+      ]
+    },
+    {
+      "profile": "bounded",
+      "settings": {
+        "TRINO_MAX_ROWS": "1",
+        "TRINO_MAX_RESULT_BYTES": "8192",
+        "TRINO_QUERY_TIMEOUT_SECONDS": "20",
+        "TRINO_REQUEST_TIMEOUT_SECONDS": "5"
+      },
+      "cases": [
+        {
+          "id": "varchar",
+          "sql": "SELECT MAP(ARRAY[CAST('' AS VARCHAR),CAST('Привет 😀' AS VARCHAR)],ARRAY[X'',X'00FF']) AS value",
+          "expected_type": "map(varchar, varbinary)",
+          "expected_value": {
+            "": {
+              "base64": ""
+            },
+            "Привет 😀": {
+              "base64": "AP8="
+            }
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(varchar, varbinary)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "": {
+                    "base64": ""
+                  },
+                  "Привет 😀": {
+                    "base64": "AP8="
+                  }
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182532_00362_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 8,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 448,
+              "spilledBytes": 0
+            },
+            "duration_ms": 18.818
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "char",
+          "sql": "SELECT MAP(ARRAY[CAST('a' AS CHAR(3)),CAST('b' AS CHAR(3))],ARRAY[1,2]) AS value",
+          "expected_type": "map(char(3), integer)",
+          "expected_value": {
+            "a  ": 1,
+            "b  ": 2
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(char(3), integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "a  ": 1,
+                  "b  ": 2
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182532_00363_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 7,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 304,
+              "spilledBytes": 0
+            },
+            "duration_ms": 12.304
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "boolean",
+          "sql": "SELECT MAP(ARRAY[false,true],ARRAY[1,2]) AS value",
+          "expected_type": "map(boolean, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                false,
+                1
+              ],
+              [
+                true,
+                2
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(boolean, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      false,
+                      1
+                    ],
+                    [
+                      true,
+                      2
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182532_00364_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 8,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 264,
+              "spilledBytes": 0
+            },
+            "duration_ms": 14.431
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "decimal",
+          "sql": "SELECT MAP(ARRAY[DECIMAL '123456789012345678901234567890.12345678',DECIMAL '-123456789012345678901234567890.12345678'],ARRAY[1,2]) AS value",
+          "expected_type": "map(decimal(38, 8), integer)",
+          "expected_value": {
+            "entries": [
+              [
+                "123456789012345678901234567890.12345678",
+                1
+              ],
+              [
+                "-123456789012345678901234567890.12345678",
+                2
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(decimal(38, 8), integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      "123456789012345678901234567890.12345678",
+                      1
+                    ],
+                    [
+                      "-123456789012345678901234567890.12345678",
+                      2
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182532_00365_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 9,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 232,
+              "spilledBytes": 0
+            },
+            "duration_ms": 14.247
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "binary",
+          "sql": "SELECT MAP(ARRAY[X'',X'00FF',X'00017F80FF'],ARRAY[1,2,3]) AS value",
+          "expected_type": "map(varbinary, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                {
+                  "base64": ""
+                },
+                1
+              ],
+              [
+                {
+                  "base64": "AP8="
+                },
+                2
+              ],
+              [
+                {
+                  "base64": "AAF/gP8="
+                },
+                3
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(varbinary, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      {
+                        "base64": ""
+                      },
+                      1
+                    ],
+                    [
+                      {
+                        "base64": "AP8="
+                      },
+                      2
+                    ],
+                    [
+                      {
+                        "base64": "AAF/gP8="
+                      },
+                      3
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182532_00366_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 7,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 232,
+              "spilledBytes": 0
+            },
+            "duration_ms": 13.091
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "json",
+          "sql": "SELECT MAP(ARRAY[JSON '1',JSON '\"AP8=\"'],ARRAY[1,2]) AS value",
+          "expected_type": "map(json, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                "1",
+                1
+              ],
+              [
+                "\"AP8=\"",
+                2
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(json, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      "1",
+                      1
+                    ],
+                    [
+                      "\"AP8=\"",
+                      2
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182532_00367_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 9,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 216,
+              "spilledBytes": 0
+            },
+            "duration_ms": 14.07
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "number",
+          "sql": "SELECT MAP(ARRAY[NUMBER '1.234567890123456789012345678901234567890123456789'],ARRAY[1]) AS value",
+          "expected_type": "map(number, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                "1.234567890123456789012345678901234567890123456789",
+                1
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(number, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      "1.234567890123456789012345678901234567890123456789",
+                      1
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182532_00368_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 8,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 312,
+              "spilledBytes": 0
+            },
+            "duration_ms": 14.548
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "uuid",
+          "sql": "SELECT MAP(ARRAY[UUID '123e4567-e89b-12d3-a456-426614174000'],ARRAY[1]) AS value",
+          "expected_type": "map(uuid, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                "123e4567-e89b-12d3-a456-426614174000",
+                1
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(uuid, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      "123e4567-e89b-12d3-a456-426614174000",
+                      1
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182532_00369_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 13,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 264,
+              "spilledBytes": 0
+            },
+            "duration_ms": 18.046
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "ip",
+          "sql": "SELECT MAP(ARRAY[IPADDRESS '192.0.2.1',IPADDRESS '2001:db8::1'],ARRAY[1,2]) AS value",
+          "expected_type": "map(ipaddress, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                "192.0.2.1",
+                1
+              ],
+              [
+                "2001:db8::1",
+                2
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(ipaddress, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      "192.0.2.1",
+                      1
+                    ],
+                    [
+                      "2001:db8::1",
+                      2
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182532_00370_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 7,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 0,
+              "spilledBytes": 0
+            },
+            "duration_ms": 13.214
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "date",
+          "sql": "SELECT MAP(ARRAY[DATE '-2001-08-22',DATE '10000-01-02'],ARRAY[1,2]) AS value",
+          "expected_type": "map(date, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                "-2001-08-22",
+                1
+              ],
+              [
+                "+10000-01-02",
+                2
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(date, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      "-2001-08-22",
+                      1
+                    ],
+                    [
+                      "+10000-01-02",
+                      2
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182532_00371_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 2,
+              "elapsedTimeMillis": 8,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 296,
+              "spilledBytes": 0
+            },
+            "duration_ms": 14.149
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "time",
+          "sql": "SELECT MAP(ARRAY[TIME '03:04:05.123456789011',TIME '03:04:05.123456789012'],ARRAY[1,2]) AS value",
+          "expected_type": "map(time(12), integer)",
+          "expected_value": {
+            "entries": [
+              [
+                "03:04:05.123456789011",
+                1
+              ],
+              [
+                "03:04:05.123456789012",
+                2
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(time(12), integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      "03:04:05.123456789011",
+                      1
+                    ],
+                    [
+                      "03:04:05.123456789012",
+                      2
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182532_00372_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 8,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 0,
+              "spilledBytes": 0
+            },
+            "duration_ms": 14.021
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "time_zone",
+          "sql": "SELECT MAP(ARRAY[TIME '03:04:05.123456789011+05:30',TIME '03:04:05.123456789012+05:30'],ARRAY[1,2]) AS value",
+          "expected_type": "map(time(12) with time zone, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                "03:04:05.123456789011+05:30",
+                1
+              ],
+              [
+                "03:04:05.123456789012+05:30",
+                2
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(time(12) with time zone, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      "03:04:05.123456789011+05:30",
+                      1
+                    ],
+                    [
+                      "03:04:05.123456789012+05:30",
+                      2
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182532_00373_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 8,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 368,
+              "spilledBytes": 0
+            },
+            "duration_ms": 14.214
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "timestamp",
+          "sql": "SELECT MAP(ARRAY[TIMESTAMP '2024-01-02 03:04:05.123456789011',TIMESTAMP '2024-01-02 03:04:05.123456789012'],ARRAY[1,2]) AS value",
+          "expected_type": "map(timestamp(12), integer)",
+          "expected_value": {
+            "entries": [
+              [
+                "2024-01-02T03:04:05.123456789011",
+                1
+              ],
+              [
+                "2024-01-02T03:04:05.123456789012",
+                2
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(timestamp(12), integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      "2024-01-02T03:04:05.123456789011",
+                      1
+                    ],
+                    [
+                      "2024-01-02T03:04:05.123456789012",
+                      2
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182532_00374_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 8,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 208,
+              "spilledBytes": 0
+            },
+            "duration_ms": 13.631
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "timestamp_zone",
+          "sql": "SELECT MAP(ARRAY[TIMESTAMP '2024-01-02 03:04:05.123456789011 Europe/Paris',TIMESTAMP '2024-01-02 03:04:05.123456789012 Europe/Paris'],ARRAY[1,2]) AS value",
+          "expected_type": "map(timestamp(12) with time zone, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                "2024-01-02T03:04:05.123456789011 Europe/Paris",
+                1
+              ],
+              [
+                "2024-01-02T03:04:05.123456789012 Europe/Paris",
+                2
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(timestamp(12) with time zone, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      "2024-01-02T03:04:05.123456789011 Europe/Paris",
+                      1
+                    ],
+                    [
+                      "2024-01-02T03:04:05.123456789012 Europe/Paris",
+                      2
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182532_00375_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 8,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 368,
+              "spilledBytes": 0
+            },
+            "duration_ms": 12.456
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "interval_year",
+          "sql": "SELECT MAP(ARRAY[INTERVAL '-123-4' YEAR TO MONTH,INTERVAL '123-4' YEAR TO MONTH],ARRAY[1,2]) AS value",
+          "expected_type": "map(INTERVAL YEAR(3) TO MONTH, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                "-123-4",
+                1
+              ],
+              [
+                "123-4",
+                2
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(INTERVAL YEAR(3) TO MONTH, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      "-123-4",
+                      1
+                    ],
+                    [
+                      "123-4",
+                      2
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182532_00376_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 9,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 0,
+              "spilledBytes": 0
+            },
+            "duration_ms": 15.091
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "interval_day",
+          "sql": "SELECT MAP(ARRAY[INTERVAL '1.123456789011' SECOND,INTERVAL '1.123456789012' SECOND],ARRAY[1,2]) AS value",
+          "expected_type": "map(INTERVAL SECOND(1, 12), integer)",
+          "expected_value": {
+            "entries": [
+              [
+                "0 00:00:01.123456789011",
+                1
+              ],
+              [
+                "0 00:00:01.123456789012",
+                2
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(INTERVAL SECOND(1, 12), integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      "0 00:00:01.123456789011",
+                      1
+                    ],
+                    [
+                      "0 00:00:01.123456789012",
+                      2
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182532_00377_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 8,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 368,
+              "spilledBytes": 0
+            },
+            "duration_ms": 14.394
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "null_map",
+          "sql": "SELECT CAST(NULL AS MAP(integer,VARCHAR)) AS value",
+          "expected_type": "map(integer, varchar)",
+          "expected_value": null,
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(integer, varchar)"
+              }
+            ],
+            "rows": [
+              [
+                null
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182532_00378_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 1,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 7,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 0,
+              "spilledBytes": 0
+            },
+            "duration_ms": 13.565
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "empty_numeric_map",
+          "sql": "SELECT CAST(map() AS MAP(integer,VARCHAR)) AS value",
+          "expected_type": "map(integer, varchar)",
+          "expected_value": {
+            "entries": []
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(integer, varchar)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": []
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182532_00379_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 7,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 192,
+              "spilledBytes": 0
+            },
+            "duration_ms": 11.938
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "empty_string_map",
+          "sql": "SELECT CAST(map() AS MAP(VARCHAR,VARBINARY)) AS value",
+          "expected_type": "map(varchar, varbinary)",
+          "expected_value": {},
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(varchar, varbinary)"
+              }
+            ],
+            "rows": [
+              [
+                {}
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182532_00380_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 8,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 192,
+              "spilledBytes": 0
+            },
+            "duration_ms": 13.437
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "null_empty_values",
+          "sql": "SELECT MAP(ARRAY[1,2],ARRAY[CAST(NULL AS VARCHAR),CAST('' AS VARCHAR)]) AS value",
+          "expected_type": "map(integer, varchar)",
+          "expected_value": {
+            "entries": [
+              [
+                1,
+                null
+              ],
+              [
+                2,
+                ""
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(integer, varchar)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      1,
+                      null
+                    ],
+                    [
+                      2,
+                      ""
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182532_00381_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 1,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 7,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 296,
+              "spilledBytes": 0
+            },
+            "duration_ms": 12.782
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "nested_maps",
+          "sql": "SELECT MAP(ARRAY[1],ARRAY[MAP(ARRAY[false,true],ARRAY[ROW(X'00FF',TIMESTAMP '2024-01-02 03:04:05.123456789012'),ROW(X'',TIMESTAMP '9999-12-31 23:59:59.999999999999')])]) AS value",
+          "expected_type": "map(integer, map(boolean, row(varbinary, timestamp(12))))",
+          "expected_value": {
+            "entries": [
+              [
+                1,
+                {
+                  "entries": [
+                    [
+                      false,
+                      [
+                        {
+                          "base64": "AP8="
+                        },
+                        "2024-01-02T03:04:05.123456789012"
+                      ]
+                    ],
+                    [
+                      true,
+                      [
+                        {
+                          "base64": ""
+                        },
+                        "9999-12-31T23:59:59.999999999999"
+                      ]
+                    ]
+                  ]
+                }
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(integer, map(boolean, row(varbinary, timestamp(12))))"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      1,
+                      {
+                        "entries": [
+                          [
+                            false,
+                            [
+                              {
+                                "base64": "AP8="
+                              },
+                              "2024-01-02T03:04:05.123456789012"
+                            ]
+                          ],
+                          [
+                            true,
+                            [
+                              {
+                                "base64": ""
+                              },
+                              "9999-12-31T23:59:59.999999999999"
+                            ]
+                          ]
+                        ]
+                      }
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182532_00382_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 9,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 496,
+              "spilledBytes": 0
+            },
+            "duration_ms": 16.095
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "array_key",
+          "sql": "SELECT MAP(ARRAY[ARRAY[1,2],ARRAY[3]],ARRAY[1,2]) AS value",
+          "expected_type": "map(array(integer), integer)",
+          "expected_value": {
+            "entries": [
+              [
+                {
+                  "trino_type": "array(integer)",
+                  "encoding": "trino-object-value-to-string",
+                  "value": "[1, 2]"
+                },
+                1
+              ],
+              [
+                {
+                  "trino_type": "array(integer)",
+                  "encoding": "trino-object-value-to-string",
+                  "value": "[3]"
+                },
+                2
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(array(integer), integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      {
+                        "trino_type": "array(integer)",
+                        "encoding": "trino-object-value-to-string",
+                        "value": "[1, 2]"
+                      },
+                      1
+                    ],
+                    [
+                      {
+                        "trino_type": "array(integer)",
+                        "encoding": "trino-object-value-to-string",
+                        "value": "[3]"
+                      },
+                      2
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182532_00383_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 2,
+              "elapsedTimeMillis": 10,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 368,
+              "spilledBytes": 0
+            },
+            "duration_ms": 16.304
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "row_key",
+          "sql": "SELECT MAP(ARRAY[ROW(1,DATE '-2001-08-22')],ARRAY[1]) AS value",
+          "expected_type": "map(row(integer, date), integer)",
+          "expected_value": {
+            "entries": [
+              [
+                {
+                  "trino_type": "row(integer, date)",
+                  "encoding": "trino-object-value-to-string",
+                  "value": "[1, -2001-08-22]"
+                },
+                1
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(row(integer, date), integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      {
+                        "trino_type": "row(integer, date)",
+                        "encoding": "trino-object-value-to-string",
+                        "value": "[1, -2001-08-22]"
+                      },
+                      1
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182532_00384_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 8,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 240,
+              "spilledBytes": 0
+            },
+            "duration_ms": 13.661
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "map_key",
+          "sql": "SELECT MAP(ARRAY[MAP(ARRAY[CAST('a' AS VARCHAR)],ARRAY[CAST('b' AS VARCHAR)])],ARRAY[1]) AS value",
+          "expected_type": "map(map(varchar, varchar), integer)",
+          "expected_value": {
+            "entries": [
+              [
+                {
+                  "trino_type": "map(varchar, varchar)",
+                  "encoding": "trino-object-value-to-string",
+                  "value": "{a=b}"
+                },
+                1
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(map(varchar, varchar), integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      {
+                        "trino_type": "map(varchar, varchar)",
+                        "encoding": "trino-object-value-to-string",
+                        "value": "{a=b}"
+                      },
+                      1
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182532_00385_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 11,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 304,
+              "spilledBytes": 0
+            },
+            "duration_ms": 17.727
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "array_collision",
+          "sql": "SELECT MAP(ARRAY[ARRAY[CAST('a, b' AS VARCHAR)],ARRAY[CAST('a' AS VARCHAR),CAST('b' AS VARCHAR)]],ARRAY[1,2]) AS value",
+          "expected_type": null,
+          "expected_value": null,
+          "expected_error": "duplicate",
+          "mcp_is_error": true,
+          "error": "[TextContent(type='text', text=\"Error executing tool query: Trino result representation error for map(array(varchar), integer) (query 20261216_182532_00386_k9a6k): Duplicate JSON map/object keys would lose distinct entries; the coordinator's key text is not reversible.\", annotations=None, meta=None)]",
+          "status": "verified-live"
+        },
+        {
+          "id": "row_collision",
+          "sql": "SELECT MAP(ARRAY[ROW(CAST('a, b' AS VARCHAR),CAST('c' AS VARCHAR)),ROW(CAST('a' AS VARCHAR),CAST('b, c' AS VARCHAR))],ARRAY[1,2]) AS value",
+          "expected_type": null,
+          "expected_value": null,
+          "expected_error": "duplicate",
+          "mcp_is_error": true,
+          "error": "[TextContent(type='text', text=\"Error executing tool query: Trino result representation error for map(row(varchar, varchar), integer) (query 20261216_182532_00387_k9a6k): Duplicate JSON map/object keys would lose distinct entries; the coordinator's key text is not reversible.\", annotations=None, meta=None)]",
+          "status": "verified-live"
+        },
+        {
+          "id": "map_collision",
+          "sql": "SELECT MAP(ARRAY[MAP(ARRAY[CAST('a=b' AS VARCHAR)],ARRAY[CAST('c' AS VARCHAR)]),MAP(ARRAY[CAST('a' AS VARCHAR)],ARRAY[CAST('b=c' AS VARCHAR)])],ARRAY[1,2]) AS value",
+          "expected_type": null,
+          "expected_value": null,
+          "expected_error": "duplicate",
+          "mcp_is_error": true,
+          "error": "[TextContent(type='text', text=\"Error executing tool query: Trino result representation error for map(map(varchar, varchar), integer) (query 20261216_182532_00388_k9a6k): Duplicate JSON map/object keys would lose distinct entries; the coordinator's key text is not reversible.\", annotations=None, meta=None)]",
+          "status": "verified-live"
+        },
+        {
+          "id": "null_key",
+          "sql": "SELECT MAP(ARRAY[CAST(NULL AS VARCHAR)],ARRAY[1]) AS value",
+          "expected_type": null,
+          "expected_value": null,
+          "expected_error": "INVALID_FUNCTION_ARGUMENT",
+          "mcp_is_error": true,
+          "error": "[TextContent(type='text', text='Error executing tool query: Trino INVALID_FUNCTION_ARGUMENT (query 20261216_182532_00389_k9a6k): map key cannot be null', annotations=None, meta=None)]",
+          "status": "verified-live"
+        },
+        {
+          "id": "indeterminate_key",
+          "sql": "SELECT MAP(ARRAY[ARRAY[CAST(NULL AS VARCHAR)]],ARRAY[1]) AS value",
+          "expected_type": null,
+          "expected_value": null,
+          "expected_error": "INVALID_FUNCTION_ARGUMENT",
+          "mcp_is_error": true,
+          "error": "[TextContent(type='text', text='Error executing tool query: Trino INVALID_FUNCTION_ARGUMENT (query 20261216_182532_00390_k9a6k): map key cannot be indeterminate: [null]', annotations=None, meta=None)]",
+          "status": "verified-live"
+        },
+        {
+          "id": "sql_duplicate_key",
+          "sql": "SELECT MAP(ARRAY[1,1],ARRAY[1,2]) AS value",
+          "expected_type": null,
+          "expected_value": null,
+          "expected_error": "INVALID_FUNCTION_ARGUMENT",
+          "mcp_is_error": true,
+          "error": "[TextContent(type='text', text='Error executing tool query: Trino INVALID_FUNCTION_ARGUMENT (query 20261216_182532_00391_k9a6k): Duplicate map keys (1) are not allowed', annotations=None, meta=None)]",
+          "status": "verified-live"
+        },
+        {
+          "id": "variant_key",
+          "sql": "SELECT MAP(ARRAY[CAST(JSON '1' AS VARIANT)],ARRAY[1]) AS value",
+          "expected_type": "map(variant, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                {
+                  "trino_type": "variant",
+                  "encoding": "trino-object-value-to-string",
+                  "value": "Variant[basicType=PRIMITIVE, primitiveType=INT32]"
+                },
+                1
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(variant, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      {
+                        "trino_type": "variant",
+                        "encoding": "trino-object-value-to-string",
+                        "value": "Variant[basicType=PRIMITIVE, primitiveType=INT32]"
+                      },
+                      1
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182533_00392_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 10,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 272,
+              "spilledBytes": 0
+            },
+            "duration_ms": 16.247
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "variant_collision",
+          "sql": "SELECT MAP(ARRAY[CAST(JSON '1' AS VARIANT),CAST(JSON '2' AS VARIANT)],ARRAY[1,2]) AS value",
+          "expected_type": null,
+          "expected_value": null,
+          "expected_error": "duplicate",
+          "mcp_is_error": true,
+          "error": "[TextContent(type='text', text=\"Error executing tool query: Trino result representation error for map(variant, integer) (query 20261216_182533_00393_k9a6k): Duplicate JSON map/object keys would lose distinct entries; the coordinator's key text is not reversible.\", annotations=None, meta=None)]",
+          "status": "verified-live"
+        },
+        {
+          "id": "tinyint",
+          "sql": "SELECT MAP(ARRAY[tinyint '-128',tinyint '127'],ARRAY[1,2]) AS value",
+          "expected_type": "map(tinyint, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                -128,
+                1
+              ],
+              [
+                127,
+                2
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(tinyint, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      -128,
+                      1
+                    ],
+                    [
+                      127,
+                      2
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182533_00394_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 10,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 264,
+              "spilledBytes": 0
+            },
+            "duration_ms": 16.346
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "smallint",
+          "sql": "SELECT MAP(ARRAY[smallint '-32768',smallint '32767'],ARRAY[1,2]) AS value",
+          "expected_type": "map(smallint, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                -32768,
+                1
+              ],
+              [
+                32767,
+                2
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(smallint, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      -32768,
+                      1
+                    ],
+                    [
+                      32767,
+                      2
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182533_00395_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 11,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 272,
+              "spilledBytes": 0
+            },
+            "duration_ms": 16.89
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "integer",
+          "sql": "SELECT MAP(ARRAY[integer '-2147483648',integer '2147483647'],ARRAY[1,2]) AS value",
+          "expected_type": "map(integer, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                -2147483648,
+                1
+              ],
+              [
+                2147483647,
+                2
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(integer, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      -2147483648,
+                      1
+                    ],
+                    [
+                      2147483647,
+                      2
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182533_00396_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 8,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 296,
+              "spilledBytes": 0
+            },
+            "duration_ms": 13.402
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "bigint",
+          "sql": "SELECT MAP(ARRAY[bigint '-9223372036854775808',bigint '9007199254740993'],ARRAY[1,2]) AS value",
+          "expected_type": "map(bigint, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                -9223372036854775808,
+                1
+              ],
+              [
+                9007199254740993,
+                2
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(bigint, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      -9223372036854775808,
+                      1
+                    ],
+                    [
+                      9007199254740993,
+                      2
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182533_00397_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 10,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 192,
+              "spilledBytes": 0
+            },
+            "duration_ms": 15.151
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "real",
+          "sql": "SELECT MAP(ARRAY[real '-0.0',real '1.5',CAST(infinity() AS real),CAST(-infinity() AS real),CAST(nan() AS real)],ARRAY[1,2,3,4,5]) AS value",
+          "expected_type": "map(real, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                -0.0,
+                1
+              ],
+              [
+                1.5,
+                2
+              ],
+              [
+                "Infinity",
+                3
+              ],
+              [
+                "-Infinity",
+                4
+              ],
+              [
+                "NaN",
+                5
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(real, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      -0.0,
+                      1
+                    ],
+                    [
+                      1.5,
+                      2
+                    ],
+                    [
+                      "Infinity",
+                      3
+                    ],
+                    [
+                      "-Infinity",
+                      4
+                    ],
+                    [
+                      "NaN",
+                      5
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182533_00398_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 11,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 304,
+              "spilledBytes": 0
+            },
+            "duration_ms": 17.045
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "double",
+          "sql": "SELECT MAP(ARRAY[double '-0.0',double '1.5',CAST(infinity() AS double),CAST(-infinity() AS double),CAST(nan() AS double)],ARRAY[1,2,3,4,5]) AS value",
+          "expected_type": "map(double, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                -0.0,
+                1
+              ],
+              [
+                1.5,
+                2
+              ],
+              [
+                "Infinity",
+                3
+              ],
+              [
+                "-Infinity",
+                4
+              ],
+              [
+                "NaN",
+                5
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(double, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      -0.0,
+                      1
+                    ],
+                    [
+                      1.5,
+                      2
+                    ],
+                    [
+                      "Infinity",
+                      3
+                    ],
+                    [
+                      "-Infinity",
+                      4
+                    ],
+                    [
+                      "NaN",
+                      5
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182533_00399_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 9,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 352,
+              "spilledBytes": 0
+            },
+            "duration_ms": 16.294
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "geometry",
+          "sql": "SELECT MAP(ARRAY[ST_Point(1,2)],ARRAY[1]) AS value",
+          "expected_type": "map(Geometry, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                {
+                  "trino_type": "Geometry",
+                  "encoding": "trino-object-value-to-string",
+                  "value": "POINT (1 2)"
+                },
+                1
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(Geometry, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      {
+                        "trino_type": "Geometry",
+                        "encoding": "trino-object-value-to-string",
+                        "value": "POINT (1 2)"
+                      },
+                      1
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182533_00400_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 10,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 328,
+              "spilledBytes": 0
+            },
+            "duration_ms": 18.0
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "spherical",
+          "sql": "SELECT MAP(ARRAY[to_spherical_geography(ST_Point(1,2))],ARRAY[1]) AS value",
+          "expected_type": "map(SphericalGeography, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                {
+                  "trino_type": "SphericalGeography",
+                  "encoding": "trino-object-value-to-string",
+                  "value": "POINT (1 2)"
+                },
+                1
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(SphericalGeography, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      {
+                        "trino_type": "SphericalGeography",
+                        "encoding": "trino-object-value-to-string",
+                        "value": "POINT (1 2)"
+                      },
+                      1
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182533_00401_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 0,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 8,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 328,
+              "spilledBytes": 0
+            },
+            "duration_ms": 14.936
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "color",
+          "sql": "SELECT MAP(ARRAY[rgb(255,0,0)],ARRAY[1]) AS value",
+          "expected_type": "map(color, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                {
+                  "trino_type": "color",
+                  "encoding": "trino-object-value-to-string",
+                  "value": "#ff0000"
+                },
+                1
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(color, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      {
+                        "trino_type": "color",
+                        "encoding": "trino-object-value-to-string",
+                        "value": "#ff0000"
+                      },
+                      1
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182533_00402_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 2,
+              "queuedTimeMillis": 0,
+              "elapsedTimeMillis": 8,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 208,
+              "spilledBytes": 0
+            },
+            "duration_ms": 14.111
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "bing_tile",
+          "sql": "SELECT MAP(ARRAY[bing_tile(1,2,3)],ARRAY[1]) AS value",
+          "expected_type": "map(BingTile, integer)",
+          "expected_value": {
+            "entries": [
+              [
+                {
+                  "trino_type": "BingTile",
+                  "encoding": "trino-object-value-to-string",
+                  "value": "BingTile{x=1, y=2, zoom_level=3}"
+                },
+                1
+              ]
+            ]
+          },
+          "expected_error": null,
+          "mcp_is_error": false,
+          "actual": {
+            "columns": [
+              {
+                "name": "value",
+                "type": "map(BingTile, integer)"
+              }
+            ],
+            "rows": [
+              [
+                {
+                  "entries": [
+                    [
+                      {
+                        "trino_type": "BingTile",
+                        "encoding": "trino-object-value-to-string",
+                        "value": "BingTile{x=1, y=2, zoom_level=3}"
+                      },
+                      1
+                    ]
+                  ]
+                }
+              ]
+            ],
+            "row_count": 1,
+            "truncated": false,
+            "truncation_reason": null,
+            "query_id": "20261216_182533_00403_k9a6k",
+            "stats": {
+              "state": "FINISHED",
+              "queued": false,
+              "scheduled": true,
+              "nodes": 1,
+              "totalSplits": 1,
+              "queuedSplits": 0,
+              "runningSplits": 0,
+              "completedSplits": 1,
+              "cpuTimeMillis": 0,
+              "wallTimeMillis": 1,
+              "queuedTimeMillis": 1,
+              "elapsedTimeMillis": 8,
+              "processedRows": 0,
+              "processedBytes": 0,
+              "physicalInputBytes": 0,
+              "peakMemoryBytes": 224,
+              "spilledBytes": 0
+            },
+            "duration_ms": 14.077
+          },
+          "failures": [],
+          "status": "verified-live"
+        },
+        {
+          "id": "hll_unavailable",
+          "sql": "SELECT MAP(ARRAY[approx_set(1)],ARRAY[1]) AS value",
+          "expected_type": null,
+          "expected_value": null,
+          "expected_error": "FUNCTION_NOT_FOUND",
+          "mcp_is_error": true,
+          "error": "[TextContent(type='text', text='Error executing tool query: Trino FUNCTION_NOT_FOUND (query 20261216_182533_00404_k9a6k): line 1:8: Unexpected parameters (array(HyperLogLog), array(integer)) for function map. Expected: map(), map(array(K), array(V)) K:comparable, V', annotations=None, meta=None)]",
+          "status": "verified-live",
+          "capability": "not-available: key type is not comparable"
+        },
+        {
+          "id": "qdigest_unavailable",
+          "sql": "SELECT MAP(ARRAY[qdigest_agg(CAST(1 AS BIGINT))],ARRAY[1]) AS value",
+          "expected_type": null,
+          "expected_value": null,
+          "expected_error": "FUNCTION_NOT_FOUND",
+          "mcp_is_error": true,
+          "error": "[TextContent(type='text', text='Error executing tool query: Trino FUNCTION_NOT_FOUND (query 20261216_182533_00405_k9a6k): line 1:8: Unexpected parameters (array(qdigest(bigint)), array(integer)) for function map. Expected: map(), map(array(K), array(V)) K:comparable, V', annotations=None, meta=None)]",
+          "status": "verified-live",
+          "capability": "not-available: key type is not comparable"
+        },
+        {
+          "id": "tdigest_unavailable",
+          "sql": "SELECT MAP(ARRAY[tdigest_agg(CAST(1 AS DOUBLE))],ARRAY[1]) AS value",
+          "expected_type": null,
+          "expected_value": null,
+          "expected_error": "FUNCTION_NOT_FOUND",
+          "mcp_is_error": true,
+          "error": "[TextContent(type='text', text='Error executing tool query: Trino FUNCTION_NOT_FOUND (query 20261216_182533_00406_k9a6k): line 1:8: Unexpected parameters (array(tdigest), array(integer)) for function map. Expected: map(), map(array(K), array(V)) K:comparable, V', annotations=None, meta=None)]",
+          "status": "verified-live",
+          "capability": "not-available: key type is not comparable"
+        },
+        {
+          "id": "setdigest_unavailable",
+          "sql": "SELECT MAP(ARRAY[make_set_digest(1)],ARRAY[1]) AS value",
+          "expected_type": null,
+          "expected_value": null,
+          "expected_error": "FUNCTION_NOT_FOUND",
+          "mcp_is_error": true,
+          "error": "[TextContent(type='text', text='Error executing tool query: Trino FUNCTION_NOT_FOUND (query 20261216_182533_00407_k9a6k): line 1:8: Unexpected parameters (array(SetDigest), array(integer)) for function map. Expected: map(), map(array(K), array(V)) K:comparable, V', annotations=None, meta=None)]",
+          "status": "verified-live",
+          "capability": "not-available: key type is not comparable"
+        }
+      ]
+    }
+  ],
+  "limitations": [
+    "Composite key raw tags preserve wire text, not semantic structure",
+    "Duplicate wire names are explicit errors, not recoverable key decoding",
+    "Direct JSON only; spooled storage and other versions are not certified"
+  ],
+  "success": true
+}

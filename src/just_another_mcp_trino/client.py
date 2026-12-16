@@ -13,6 +13,7 @@ from trino.exceptions import HttpError, TrinoAuthError, TrinoConnectionError, Tr
 
 from just_another_mcp_trino.config import Settings
 from just_another_mcp_trino.protocol import ResultSession
+from just_another_mcp_trino.result_protocol import ResultEncodingError
 from just_another_mcp_trino.values import json_value, result_converter
 
 _STAT_KEYS = frozenset(
@@ -97,7 +98,8 @@ class TrinoClient:
         try:
             kwargs = self.settings.connection_kwargs()
             http_session = ResultSession(
-                f"{kwargs['http_scheme']}://{kwargs['host']}:{kwargs['port']}"
+                f"{kwargs['http_scheme']}://{kwargs['host']}:{kwargs['port']}",
+                variant_binary=True,
             )
             # The driver does not apply connect(verify=...) to a supplied Session.
             http_session.verify = kwargs["verify"]
@@ -168,6 +170,13 @@ class TrinoClient:
             return result
         except ExecutionError:
             raise
+        except ResultEncodingError as error:
+            query_id = getattr(cursor, "query_id", None)
+            if not error.query_id and isinstance(query_id, str):
+                error = ResultEncodingError(
+                    error.detail, trino_type=error.trino_type, query_id=query_id
+                )
+            raise ExecutionError(self._safe_message(str(error))) from None
         except TrinoQueryError as error:
             message = (
                 f"Trino {error.error_name or 'QUERY_ERROR'}"

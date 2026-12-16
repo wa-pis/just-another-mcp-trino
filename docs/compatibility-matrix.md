@@ -2,7 +2,7 @@
 
 Снимок на 2026-12-16 для базы **0.1.1, `dace483`** и плана OpenSpec
 `enable-full-trino-compatibility`, `b760250`. Матрица дополнена проверками
-scalar/recursive результатов задач 2.1–2.2 в рабочей реализации. Это не заявление
+scalar/recursive/MAP/opaque результатов задач 2.1–2.4 в рабочей реализации. Это не заявление
 о готовности полного режима: foundation write cases используют прямой driver,
 а новые value probes — существующий read-only MCP. Новые задачи не становятся
 реализованными от появления строки в этой таблице.
@@ -11,11 +11,11 @@ scalar/recursive результатов задач 2.1–2.2 в рабочей �
 
 | Компонент | Проверенная база / цель | Граница утверждения |
 | --- | --- | --- |
-| Сервер | База 0.1.1, `dace483`; рабочие изменения 2.1–2.2 | Шесть инструментов чтения; fresh connection с ResultSession на вызов; full-mode API и управляемых сессий ещё нет. |
+| Сервер | База 0.1.1, `dace483`; рабочие изменения 2.1–2.4 | Шесть инструментов чтения; fresh connection с ResultSession и direct JSON на вызов; full-mode API и управляемых сессий ещё нет. Метаданные пакета пока 0.1.1; новые probes относятся к source feature branch. |
 | Trino | 484 | B-live: локальный TPCH `tiny`, HTTPS/Basic через MCP. F-live: отдельная disposable Memory/TPCH/system fixture через прямой driver. Это не сертификат других версий, connector или производственной нагрузки. |
 | Официальный Python driver | Установлен `trino==0.341.0`, диапазон проекта `>=0.341,<0.342` | [Релиз 0.341.0](https://pypi.org/project/trino/0.341.0/) объявляет Python >=3.11. Поддержка функции драйвером не означает, что MCP-сервер уже предоставляет её. |
 | MCP | Установлен SDK 2.3.0, stdio | Серверный HTTP hosting MCP не входит в этот change. HTTP-протокол Trino рассматривается отдельно. |
-| Python рабочего окружения | CPython 3.13.14 | Текущий checkpoint 2.1–2.2: 219 passed / 5.00 s; ruff и mypy прошли. Историческая foundation suite: 184 passed; прямой driver smoke повторён после clean restart. Остальные minor-версии требуют отдельных прогонов. |
+| Python рабочего окружения | CPython 3.13.14 | Текущий checkpoint 2.3–2.4: 284 passed / 9.04 s; ruff и mypy прошли. Историческая foundation suite: 184 passed; прямой driver smoke повторён после clean restart. Остальные minor-версии требуют отдельных прогонов. |
 | Планируемый диапазон проверки | CPython 3.11–3.14 | `requires-python >=3.11` в [pyproject.toml](../pyproject.toml) — метаданные установки, а не свидетельство прохождения тестов каждой версии. |
 
 Официальные страницы `/current/`, приведённые ниже, при проверке 2026-12-16
@@ -89,6 +89,31 @@ scalar/recursive результатов задач 2.1–2.2 в рабочей �
   qdigest подтверждён только как raw base64 рядом с typed siblings.
 - **R-contract** — два новых [recursive driver/MCP tests](../tests/test_recursive_results.py)
   и существующие codec tests проверяют точное вложенное преобразование.
+- **M-live** — [MAP report](evidence/map-trino-484.json), воспроизведение
+  `.venv/bin/python scripts/trino_map_smoke.py`: **92/92 MCP calls**, 46 cases ×
+  2 profiles (standard 100 rows/100000 bytes, bounded 1 row/8192 bytes),
+  70 value results и 22 ожидаемые ошибки. Отдельно **14 raw probes**: 8 exact
+  representations, 4 actual collisions ARRAY/ROW/MAP/VARIANT с cardinality=2 и
+  duplicate object field names, 2 native limitations. Итог повторён после
+  direct-only negotiation fix. P4 key native error дополнительно подтверждён
+  через MCP seeded column в O-live; его explicit CAST остаётся parser gap 3.2.
+- **M-contract** — 6 [wire/MCP MAP cases](../tests/test_map_contract.py):
+  14 MAP columns плюс SQL NULL и четыре first/late nested/top collision cases;
+  query ID, MCP isError и single submission. Ещё **26 guard/codec cases** в
+  [test_result_protocol.py](../tests/test_result_protocol.py) проверяют privacy,
+  escaped duplicates, exact raw type spelling, named ROW fields, unchanged
+  bytes и direct-only boundary для inline/spooled json/json+lz4/json+zstd.
+- **O-live** — [opaque report](evidence/opaque-trino-484.json) и
+  [границы representations](opaque-compatibility.md): **20/20 MCP SELECT cases**,
+  17 value results и 3 native errors, **156 checks** с отдельными official-driver
+  references. Проверены все 12 перечисленных sketch/spatial/plugin вариантов,
+  NUMBER с 50/200 digits, coordinator rounding на 201-й цифре, normalized-scale
+  bounds, special values и NULL; VARIANT typed/binary/nested/SQL NULL.
+  Cap 10 rows/8192 bytes, query/request 20/5 s. Только один generated Memory
+  schema/table seeded прямым driver для P4/Kdb constructor grammar; оба удалены.
+- **O-contract** — 33 [opaque/Variant cases](../tests/test_opaque_results.py):
+  documented encodings без изменения opaque values 0.1.1, строгий VARIANT raw
+  wrapper, negotiation/redirect scope и nested nulls.
 - **L-contract** — 7 [literal regression cases](../tests/test_read_literal_precision.py)
   и policy corpus: AST allowlist сохранён, coordinator получает исходный проверенный
   token span; DECIMAL literal не теряет scale при SQLGlot generation.
@@ -127,8 +152,8 @@ capability `PARAMETRIC_INTERVAL` включает qualifier/precision и пол�
 включая вложенные значения. Installed `trino/constants.py` 0.341.0 рекламирует
 только `NUMBER`, `PARAMETRIC_DATETIME`, `SESSION_AUTHORIZATION`: отсутствуют
 `PATH`, `PARAMETRIC_INTERVAL`, `VARIANT`, `VARIANT_BINARY`. Production ResultSession
-теперь добавляет только PARAMETRIC_INTERVAL: P-contract проверяет negotiation off/on,
-точные raw значения и scoped origin/redirect boundaries. Stock driver по-прежнему
+теперь добавляет PARAMETRIC_INTERVAL и VARIANT_BINARY: P/O-contract проверяют
+negotiation, точные raw значения и scoped origin/redirect boundaries. Stock driver по-прежнему
 не сохраняет SQL path; отдельный SqlPathSession ещё не интегрирован, задача 4.3.
 Также выявлены gaps Original-Roles, raw SQL transaction lifecycle и устаревшие
 prepared headers при создании нового cursor после DEALLOCATE — см. protocol inventory.
@@ -195,15 +220,15 @@ Plugin/connector availability и wire representation фиксируются фа
 
 | ID / требование | Статус базы и evidence | Acceptance check и ожидаемый результат | Tasks |
 | --- | --- | --- | --- |
-| ENC-01 Каталог представлений | `known-gap`: полного live/wire inventory нет. | Для каждой строки каталога ниже записать declared type, raw wire, итоговый JSON, версию/capabilities и статус decoder/raw/limit. Отсутствие типа требует реальной причины. | 1.1, 2.1–2.4 |
+| ENC-01 Каталог представлений | `verified-live` scoped inventory S/R/M/O-live покрывает все 15 listed families на fixture 484; codec/raw/limit описаны отдельно. M/O-contract подтверждают negotiation и representation errors. Это coverage данного corpus/config, без семантических opaque decoders, всех сочетаний типов или сторонних модулей. | Для каждой строки каталога ниже записать declared type, raw wire, итоговый JSON, версию/capabilities и статус decoder/raw/limit. Отсутствие типа требует реальной причины. | 1.1, 2.1–2.4 |
 | ENC-02 Точные числовые значения | `verified-live` S-live: min/max целых, BIGINT >2^53, REAL/DOUBLE finite/±0/NaN/±Infinity; DECIMAL p=1/18/19/38, s=0/4/8/38, ± и NULL. L-contract сохраняет исходный DECIMAL literal; JSON numbers не обещают точность стороннего JavaScript parser. | Min/max всех целых, ±0/NaN/Infinity, отрицательные DECIMAL и разные scales сохраняют значение; DECIMAL строка, BIGINT точен в JSON-тексте. Потребитель JavaScript сам отвечает за собственный parser. | 2.1 |
 | ENC-03 Диапазон и точность времени | `verified-live` S-live: TIME/TIMESTAMP с/без timezone, каждый P=0..12; negative/year0/+10000 DATE и TIMESTAMP, upper timestamp(12), UTC/offset/region samples. R-live/R-contract подтверждают nested typed conversion; это проверенные границы, не все даты Trino. | Прогнать все P=0..12, даты вне 1..9999, ±years, UTC/offset/region, nested NULL; сохранить digits/zone и T только у typed timestamp, не у похожего VARCHAR. | 2.1–2.2 |
 | ENC-04 Точные интервалы | `verified-live` S-live: 13 qualifiers, leading precision, отрицательные значения/NULL и 12 цифр, включая -1 ps; legacy stock-driver reference показывает округление. `verified-contract` P-contract: negotiation off/on и nested interval12. Production ResultSession интегрирован; неподдерживаемый interval CAST syntax в read-only остаётся fail-closed. | Negotiation-off/on wire/live pair с отрицательным YEAR TO MONTH и DAY TO SECOND(12), qualifiers и nested intervals. Проверить metadata и фактически доставленные 12 цифр, не только готовность Python-конвертера их принять. | 1.2, 2.1, 5.5 |
 | ENC-05 Текст, binary, UUID/IPADDRESS | `verified-live` S-live: Unicode/empty/padded CHAR, JSON object/string/null как текст, UUID, IPv4/IPv6, empty/nonempty VARBINARY и SQL NULL. Похожие на timestamp/base64 VARCHAR не преобразуются; это конкретный scalar corpus. | Сравнить пустой/NULL/Unicode, CHAR spaces, JSON text, bytes 00ff→{base64:AP8=}, UUID, IPv4/IPv6; строка AP8= не становится binary по эвристике. | 2.1 |
 | ENC-06 ARRAY и ROW | `verified-live` R-live: 5 cases / 31 checks, ARRAY/ROW recursion, duplicate/quoted/unnamed fields, NULL/empty/order и точные typed children. `verified-contract` R-contract; не все возможные сочетания типов. | Рекурсивные комбинации, пустые/NULL, duplicate field names, quotes и типы выше; позиции и точные дочерние значения сохраняются. | 2.2 |
-| ENC-07 Ключи MAP | `verified-live` integer/date keys; `verified-contract` bool + opaque-adjacent binary; `known-gap` полный scalar/composite corpus. | Проверить объявленный тип ключа, entries, bool false, precision collisions. ARRAY/ROW/иные допустимые composite keys — только фактический wire probe; reversible keys сохраняют структуру, необратимые явно tagged raw/type/encoding. | 2.3 |
-| ENC-08 Opaque и неизвестные дети | `verified-live` R-live: настоящий qdigest raw base64 в ARRAY/ROW не отключает VARBINARY/timestamp(12) siblings. `verified-contract` synthetic siblings; полный tagged/raw inventory и semantic decoders остаются `known-gap`. | Получить доступные sketch/spatial/plugin значения; сохранить documented raw без угадывания. Неизвестный ребёнок не отключает VARBINARY/timestamp соседей. Недоступное точное представление — явная ошибка, не подставленное значение. | 2.2, 2.4 |
-| ENC-09 NUMBER и VARIANT | `available-unverified` NUMBER (driver capability есть); `known-gap` VARIANT negotiation/representation. | NUMBER с 50 цифрами, границей precision target engine и exponent/nonfinite; VARIANT typed nested/null/binary cases при наличии. Сравнить actual raw с coordinator/VARCHAR reference; не объявлять неизвестный binary обычным JSON. | 1.2, 2.4, 5.5 |
+| ENC-07 Ключи MAP | `verified-live` M-live: 35 value cases × 2 settings profiles, scalar/opaque/composite/nested/NULL keys. `protocol-limited`: ARRAY/ROW/MAP/VARIANT имеют actual Java-to-string collisions; raw keys tagged type/encoding, duplicate JSON names дают explicit error до driver parse. M-contract проверяет 14 MAP columns и first/late nested collisions. P4 CAST read grammar отдельно ждёт 3.2; raw native noncomparability доказана. | Проверить объявленный тип ключа, entries, bool false, precision collisions. ARRAY/ROW/иные допустимые composite keys — только фактический wire probe; reversible keys сохраняют структуру, необратимые явно tagged raw/type/encoding. | 2.3 |
+| ENC-08 Opaque и неизвестные дети | `verified-live` O-live: 12 sketch/spatial/plugin вариантов, base64/WKT/JSON/color и typed NULL, точное существующее raw значение рядом с column.type. R/O-live и contract checks сохраняют известные siblings. Семантические decoders не заявляются; unknown connector leaf проверен synthetic contract, внешние модули unverified. | Получить доступные sketch/spatial/plugin значения; сохранить documented raw без угадывания. Неизвестный ребёнок не отключает VARBINARY/timestamp соседей. Недоступное точное представление — явная ошибка, не подставленное значение. | 2.2, 2.4 |
+| ENC-09 NUMBER и VARIANT | `verified-live` O-live: NUMBER50/200 digits, 201-digit HALF_UP coordinator rounding, unit exponents 1e16384/1e-16383 и native bounds errors, ±Infinity/NaN/NULL; VARIANT_BINARY с exact parquet-variant bytes, binary/string distinction, typed/nested/null. `protocol-limited`: temporal CAST в VARIANT может потерять precision до wire. JSON fallback не используется; wrapper не semantic decoder. | NUMBER с 50 цифрами, границей precision target engine и exponent/nonfinite; VARIANT typed nested/null/binary cases при наличии. Сравнить actual raw с coordinator/VARCHAR reference; не объявлять неизвестный binary обычным JSON. | 1.2, 2.4, 5.5 |
 | ENC-10 Целостность ограниченной выдачи | `verified-live` row10/oversized ARRAY и `verified-contract` UTF-8/metadata growth, baseline. | Повторить budgets с новыми update/warnings/completion fields, VARBINARY и composite keys: только целые строки/значения, точный UTF-8 размер, ошибка слишком больших metadata. | 6.5 |
 
 ### Каталог конкретных type-cases
@@ -220,9 +245,9 @@ Spatial и дополнительные cases сверяются также с �
 | Case | Типы | Минимальный набор проверяемых значений | База |
 | --- | --- | --- | --- |
 | T-01 | BOOLEAN; TINYINT/SMALLINT/INTEGER/BIGINT | true/false/NULL; min/max каждого размера; 9007199254740993 | S-live: true/false, min/max всех четырёх целых, BIGINT 2^53+1 и typed NULL; S-contract сохраняет wire numbers. |
-| T-02 | REAL/DOUBLE | finite, ±0, NaN, ±Infinity, NULL, map keys | S-live: REAL/DOUBLE finite, ±0, NaN, ±Infinity и typed NULL. MAP keys этим corpus не проверены. |
+| T-02 | REAL/DOUBLE | finite, ±0, NaN, ±Infinity, NULL, map keys | S-live: REAL/DOUBLE finite, ±0, NaN, ±Infinity и typed NULL. M-live отдельно проверяет real/double keys и special values. |
 | T-03 | DECIMAL | p=1/18/19/38, s=0 и высокая scale, ±, NULL | S-live: p=1/18/19/38, s=0/4/8/38, ±, ноль/NULL и точный scale. L-contract исключает SQLGlot rounding исходного literal. |
-| T-04 | NUMBER | 50 decimal digits, граница precision engine, exponent, special values, NULL | Capability advertised; actual representation unverified. |
+| T-04 | NUMBER | 50 decimal digits, граница precision engine, exponent, special values, NULL | O-live: exact coordinator strings для 50/200 digits, 201st digit HALF_UP до 200; normalized scale [-16384,16383], unit-coefficient boundaries/errors, +Infinity/-Infinity/NaN/NULL и trailing-zero normalization. Это precision типа Trino, не произвольная точность. |
 | T-05 | VARCHAR/CHAR/JSON | Unicode, spaces, empty, NULL, date-like text, escaped/large/nested JSON | S-live: Unicode/empty/padded CHAR, date/base64-like VARCHAR, JSON object/string/null как текст и SQL NULL. Large/escaped JSON corpus отдельно не сертифицирован. |
 | T-06 | VARBINARY/UUID/IPADDRESS | empty, 00ff, NULL; UUID; IPv4/IPv6 | S-live: empty/nonempty VARBINARY, UUID, IPv4/IPv6 и typed NULL; binary JSON wrapper и текстовый control различаются. |
 | T-07 | DATE | negative year, year 0, >9999, NULL | S-live: -2001, year0, leap date и +10000, typed NULL. Это samples за диапазоном Python, не все крайние даты engine. |
@@ -230,10 +255,10 @@ Spatial и дополнительные cases сверяются также с �
 | T-09 | TIMESTAMP(P), WITH TIME ZONE | P=0..12, upper/negative year, UTC/offset/IANA, NULL | S-live: оба семейства, каждый P=0..12; P12 negative/upper/+10000, year0, UTC/+05:30/Europe/Paris и typed NULL samples. |
 | T-10 | INTERVAL YEAR TO MONTH / DAY TO SECOND | ±, qualifiers/leading precision, 12 fractional digits, nested/NULL | S-live: все 13 qualifiers, leading precision, 12 цифр, отрицательный year-month/-1 ps и typed NULL. P-contract: nested interval12, negotiation off/on; полный interval CAST grammar ждёт native SQL. |
 | T-11 | ARRAY/ROW | empty/NULL, unnamed/named/duplicate/quoted fields, arbitrary nesting | R-live: 5 cases / 31 checks с точными recursive values; R-contract: 2 driver/MCP tests. Весь product типов не заявлен. |
-| T-12 | MAP | scalar и допустимые composite keys; nested maps, NULL values, non-colliding exact keys | Integer/date live; composite wire ещё не исследован. |
-| T-13 | HyperLogLog/P4HyperLogLog, QDigest/TDigest, SetDigest | Реальные sketch values и NULL, opaque sibling controls | R-live подтверждает qdigest(double) только как raw coordinator base64 в ARRAY/ROW с typed siblings. Остальные sketches и semantic decode unverified. |
-| T-14 | Geometry/SphericalGeography, BingTile/KdbTree/Color и plugin-типы при наличии | Safe constant/aggregate probes, declared type, wire bytes/text/JSON, NULL | Наличие и представление каждого устанавливаются отдельно. |
-| T-15 | VARIANT | Scalars, objects/arrays, typed numbers/temporal values, NULL и бинарный вариант при negotiation | Known capability/decoder gap; без fake decode. |
+| T-12 | MAP | scalar и допустимые composite keys; nested maps, NULL values, non-colliding exact keys | M-live: 92 MCP calls / 14 raw probes, точные scalar/typed keys и nested MAP; composite/opaque raw tags. Четыре actual key collisions отклоняются до json.loads; structural decode необратимого key текста не заявляется. |
+| T-13 | HyperLogLog/P4HyperLogLog, QDigest/TDigest, SetDigest | Реальные sketch values и NULL, opaque sibling controls | O-live: все 7 перечисленных sketch вариантов и NULL как exact base64, сопоставленный с native binary reference (P4 через HyperLogLog). R/O-live сохраняют opaque-adjacent typed children; semantic decoder отсутствует. |
+| T-14 | Geometry/SphericalGeography, BingTile/KdbTree/Color и plugin-типы при наличии | Safe constant/aggregate probes, declared type, wire bytes/text/JSON, NULL | O-live: Geometry/SphericalGeography WKT POINT, BingTile/KdbTree JSON и color text с NULL; точное raw сохранение. Другие plugin modules не сертифицированы; KdbTree constructor CAST пока через owned driver seed. |
+| T-15 | VARIANT | Scalars, objects/arrays, typed numbers/temporal values, NULL и бинарный вариант при negotiation | O-live/O-contract: production VARIANT_BINARY и exact parquet-variant wrapper, typed/binary/nested/null distinctions. SQL temporal CAST precision loss до wire отмечен protocol-limited; semantic decoder не заявлен. |
 
 В [release notes 484](https://trino.io/docs/current/release/release-484.html)
 есть изменения interval precision и JSON semantics. Старые fixtures сами по себе
@@ -252,8 +277,8 @@ Spatial и дополнительные cases сверяются также с �
 | CON-04 Kerberos/GSSAPI extras | `known-gap`: server extras/adapters отсутствуют. | Установленные/отсутствующие `kerberos`/`gssapi` prerequisites, supported options и redaction; отсутствие realm не имитируется успешным login. | 5.4 |
 | CON-05 TLS / insecure opt-in | `verified-live` trusted private CA, B-live; F-live driver также работает с verification=true. `verified-contract` CA path + HTTPS/password restriction. Новый explicit insecure path отсутствует; negative hostname/CA live ещё не проверены. | Invalid hostname/CA, missing cert/key, no silent verify=false; HTTP с secrets разрешается только отдельной осознанной настройкой, никогда автоматически. | 5.1–5.2 |
 | CON-06 Identity и headers | `known-gap` расширенного adapter/session API. | principal vs user, roles/extra credentials, protected headers и server ACCESS_DENIED; два connections не делятся credentials/context. | 4.1, 5.1–5.2 |
-| CON-07 Response state updates | F-live driver подтверждает очистку transaction ID после read COMMIT/ROLLBACK. P-contract проверяет headers и отдельный SqlPathSession; production ResultSession сохраняет interval capability. `known-gap` managed MCP context, PATH integration, Original-Roles и raw SQL transaction lifecycle. | Audit set/clear catalog/schema/session/role/auth/prepared/transaction/path headers; проверить последующий request. Upgrade или isolated public HTTP-session adapter — только с wire proof. | 1.2, 4.3–4.5 |
-| CON-08 Direct/spooled encodings | `verified-live` обычное получение данных, B-live; конкретный encoding в отчёте не сертифицирован; spooled unverified. | Identical values/metadata через direct и json/json+lz4/json+zstd spooled inline/remote segments при наличии codec/server; no resubmission мутации из-за negotiation. | 5.5 |
+| CON-07 Response state updates | F-live driver подтверждает очистку transaction ID после read COMMIT/ROLLBACK. P-contract проверяет headers и отдельный SqlPathSession; production ResultSession сохраняет interval/VARIANT_BINARY capabilities. `known-gap` managed MCP context, PATH integration, Original-Roles и raw SQL transaction lifecycle. | Audit set/clear catalog/schema/session/role/auth/prepared/transaction/path headers; проверить последующий request. Upgrade или isolated public HTTP-session adapter — только с wire proof. | 1.2, 4.3–4.5 |
+| CON-08 Direct/spooled encodings | `verified-live` direct JSON в M/O-live; `verified-contract` direct-only negotiation и явный отказ unexpected inline/spooled envelopes json/json+lz4/json+zstd. Review воспроизвёл silent MAP collision внутри inline segment; driver codecs advertisement теперь подавлен, storage fetch не выполняется. `known-gap`: включение и одинаковая payload validation всех supported spooled encodings в 5.5. | Identical values/metadata через direct и json/json+lz4/json+zstd spooled inline/remote segments при наличии codec/server; no resubmission мутации из-за negotiation. | 5.5 |
 | CON-09 Timeouts и ambiguous outcome | `verified-contract` настройки и safe exception mapping; `known-gap` реальный deadline/мутация. | Before/after-send failures, queue/planning/query/request timeout, lost COMMIT, failed cancel: bounded execution, truthful outcome, один submission. | 6.1, 6.3–6.4 |
 | CON-10 Redaction и воспроизводимость | `verified-contract` password/error/config и sanitized B-live report; расширенные tokens/keys unverified. | Sentinels для password/JWT/OAuth/private key/extra headers в nested exceptions, stdout/stderr/JSON/report; сохраняются категории/query IDs, секреты отсутствуют. | 5.1–5.4, 6.3, 7.4 |
 
@@ -279,7 +304,7 @@ Spatial и дополнительные cases сверяются также с �
 | VER-01 Версионированная матрица | Эта исходная карта; full proof `known-gap`. | У каждой из 52 requirement rows есть ID, статус/граница, test plan и task; после реализации добавить actual command/version/evidence без автоматического наследования статуса. | 1.1, 7.1 |
 | VER-02 Локальные fixtures | F-live: поставляемые scripts, старт Memory/TPCH/TLS/Basic, driver smoke и SQL cleanup проверены; F-contract: 9 safety cases. F-live также подтверждает stop/restart с новым namespace, повторные 13 cases, удаление обоих контейнеров/runtime и сохранение Docker context. Full MCP corpus ещё отсутствует. | Clean startup/stop TPCH+Memory+TLS/Basic, unique owner namespace, selective cleanup и отчёт leftovers; без внешней БД/смены глобального Docker context/secrets в git. | 1.3–1.4 |
 | VER-03 SQL corpus | `verified-live` read corpus через MCP, B-live; F-live добавляет прямой driver write/DDL/CALL/native-error corpus. Full corpus через MCP отсутствует. | SQL-01..05 и native connector errors; успешные count/no-data cases, UDF/batch, controlled CALL. | 3.2–3.4, 7.1 |
-| VER-04 Полный каталог типов | S-live: 30 MCP-вызовов / 300 scalar values; R-live: 5 cases / 31 checks; P/S/R-contract дают отдельные wire proofs. Полный каталог остаётся `known-gap`: MAP/composite keys, NUMBER/VARIANT и большинство opaque/plugin типов ещё не сертифицированы. | ENC-01..10/T-01..15 с actual values и negotiation metadata; не пропускать недоступный тип без причины. | 2.1–2.4 |
+| VER-04 Полный каталог типов | `verified-live` S/R/M/O-live: 30 scalar MCP calls/300 values, 5 recursive cases/31 checks, 92 MAP calls/14 raw probes, 20 opaque/NUMBER/VARIANT cases/156 checks. Все 15 listed families имеют scoped evidence; необратимые MAP keys и coordinator CAST limits отмечены явно. Other modules/versions и spooled payload equivalence остаются unverified. | ENC-01..10/T-01..15 с actual values и negotiation metadata; не пропускать недоступный тип без причины. | 2.1–2.4 |
 | VER-05 Stateful/transaction proof | F-live driver: read COMMIT/ROLLBACK и Memory write conflict с rollback/unchanged seeds. `known-gap` managed MCP session; успешная transactional запись с rollback не доказана. | SES-01..06 через real-driver wire fixtures; live cases где доступны; mock rollback не считается live изменением данных. | 4.1–4.6 |
 | VER-06 Connections/protocol proof | B-live MCP Basic; F-live driver TLS+Basic и 401 negative cases; none contract. Остальные scoped gaps CON-01..10, в том числе live encoding equivalence. | Запуск локальных auth profiles, optional adapter tests, direct/spooled equivalence; отдельные статусы внешнего login. | 5.1–5.5 |
 | VER-07 Timeout/cancel/write ambiguity | `known-gap` полного сценария. | Controlled coordinator failures, accepted write with lost response, lost rollback/cancel; bounded cleanup, единственный submission, truthful outcome_unknown. | 6.1–6.4 |

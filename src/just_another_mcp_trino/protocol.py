@@ -12,6 +12,8 @@ from urllib.parse import urlsplit
 
 from requests import PreparedRequest, Response, Session
 
+from just_another_mcp_trino.result_protocol import validate_result_response
+
 _PATH = "X-Trino-Path"
 _SET_PATH = "X-Trino-Set-Path"
 _CAPABILITIES = "X-Trino-Client-Capabilities"
@@ -149,21 +151,26 @@ class SqlPathSession(Session):
 
 
 class ResultSession(Session):
-    """Request exact interval results through the public http_session hook.
+    """Request exact direct results through the public http_session hook.
 
     PARAMETRIC_INTERVAL preserves interval qualifiers and fractional precision
     before the driver's raw values reach application codecs. This session does
-    not advertise PATH or VARIANT, parse values, retry SQL, or retain SQL state.
+    not advertise PATH or VARIANT, decode opaque values, retry SQL, or retain
+    SQL state. VARIANT_BINARY is opt-in with its exact raw wrapper. Direct JSON
+    pages are checked before parsing; segmented encodings remain disabled until
+    their payloads can receive the same lossless validation.
     Configure verify/auth through requests and use one instance per connection.
     """
 
-    def __init__(self, coordinator_url: str) -> None:
+    def __init__(self, coordinator_url: str, *, variant_binary: bool = False) -> None:
         super().__init__()
         origin = _origin(coordinator_url)
         parts = urlsplit(coordinator_url)
         if origin is None or parts.path not in {"", "/"} or parts.query or parts.fragment:
             raise ValueError("coordinator_url must be an absolute HTTP or HTTPS origin.")
         self._coordinator_origin = origin
+        self._variant_binary = variant_binary
+        self.hooks["response"].append(self._validate_response)
 
     def _is_statement(self, url: str | None) -> bool:
         if _origin(url) != self._coordinator_origin:
@@ -173,9 +180,17 @@ class ResultSession(Session):
 
     def send(self, request: PreparedRequest, **kwargs: Any) -> Response:
         if self._is_statement(request.url):
+            # Driver 0.341.0 may advertise codecs even with encoding=None when
+            # optional codecs are absent. Request direct JSON consistently until
+            # segment payloads receive the same pre-parse validation (task 5.5).
+            request.headers.pop("X-Trino-Query-Data-Encoding", None)
             capabilities = _capabilities(request.headers.get(_CAPABILITIES, ""))
-            if "PARAMETRIC_INTERVAL" not in capabilities:
-                capabilities.append("PARAMETRIC_INTERVAL")
+            additions = ["PARAMETRIC_INTERVAL"]
+            if self._variant_binary:
+                additions.append("VARIANT_BINARY")
+            for capability in additions:
+                if capability not in capabilities:
+                    capabilities.append(capability)
             request.headers[_CAPABILITIES] = ",".join(capabilities)
         return super().send(request, **kwargs)
 
@@ -184,12 +199,20 @@ class ResultSession(Session):
         if self._is_statement(response.request.url) and not self._is_statement(
             prepared_request.url
         ):
+            additions = {"PARAMETRIC_INTERVAL"}
+            if self._variant_binary:
+                additions.add("VARIANT_BINARY")
             capabilities = [
                 value
                 for value in _capabilities(prepared_request.headers.get(_CAPABILITIES, ""))
-                if value != "PARAMETRIC_INTERVAL"
+                if value not in additions
             ]
             if capabilities:
                 prepared_request.headers[_CAPABILITIES] = ",".join(capabilities)
             else:
                 prepared_request.headers.pop(_CAPABILITIES, None)
+
+    def _validate_response(self, response: Response, **kwargs: Any) -> Response:
+        if response.status_code == 200 and self._is_statement(response.url):
+            validate_result_response(response)
+        return response

@@ -16,12 +16,38 @@ import sqlglot
 from sqlglot import exp
 from sqlglot.errors import ParseError
 
+from just_another_mcp_trino.opaque import opaque_converter
+
 Converter = Callable[[Any], Any]
 _TIMESTAMP_SEPARATOR = re.compile(r"^([+-]?\d+-\d{2}-\d{2}) ")
 _TYPE_CONTAINER = re.compile(r"^(array|map|row)\s*\((.*)\)$", re.IGNORECASE | re.DOTALL)
 _ROW_FIELD = re.compile(r'^(?:"(?:[^"]|"")*"|[^\W\d]\w*|_\w*)\s+(.+)$', re.DOTALL)
 _STRING_TYPES = {exp.DType.CHAR, exp.DType.VARCHAR, exp.DType.TEXT}
 _INTEGER_TYPES = {exp.DType.TINYINT, exp.DType.SMALLINT, exp.DType.INT, exp.DType.BIGINT}
+# Other MAP key types use Java object-to-string output, which is not the
+# corresponding value encoding (and need not be reversible).
+_SCALAR_KEY_TYPES = {
+    "boolean",
+    "tinyint",
+    "smallint",
+    "integer",
+    "int",
+    "bigint",
+    "real",
+    "double",
+    "decimal",
+    "number",
+    "char",
+    "varchar",
+    "varbinary",
+    "date",
+    "time",
+    "timestamp",
+    "interval",
+    "uuid",
+    "ipaddress",
+    "json",
+}
 
 
 def json_value(value: Any) -> Any:
@@ -59,26 +85,32 @@ def result_converter(type_name: str) -> Converter:
 
 
 def _result_type(type_name: str, *, row_field: bool = False) -> exp.DataType:
-    try:
-        return sqlglot.parse_one(type_name, read="trino", into=exp.DataType)
-    except ParseError:
-        pass
-    # SQLGlot does not recognize every Trino/connector leaf type. Decompose
-    # only known containers so an opaque sibling cannot hide binary/temporal
-    # values. Keep the public column type untouched.
-    if row_field and (field := _ROW_FIELD.fullmatch(type_name.strip())):
-        return _result_type(field[1])
-    container = _TYPE_CONTAINER.fullmatch(type_name.strip())
+    type_name = type_name.strip()
+    # Decompose containers before parsing their leaves so every nested type
+    # retains its exact public spelling for an explicitly tagged raw MAP key.
+    container = _TYPE_CONTAINER.fullmatch(type_name)
     if container and (arguments := _type_arguments(container[2])) is not None:
         kind = container[1].lower()
         if kind == "row" or len(arguments) == (1 if kind == "array" else 2):
-            return exp.DataType(
+            result = exp.DataType(
                 this={"array": exp.DType.ARRAY, "map": exp.DType.MAP, "row": exp.DType.STRUCT}[
                     kind
                 ],
                 expressions=[_result_type(arg, row_field=kind == "row") for arg in arguments],
             )
-    return exp.DataType(this=exp.DType.USERDEFINED, kind=type_name)
+            result.meta["trino_type"] = type_name
+            return result
+    try:
+        result = sqlglot.parse_one(type_name, read="trino", into=exp.DataType)
+    except ParseError:
+        # Multiword temporal types are unnamed ROW fields too. In particular,
+        # SQLGlot currently cannot parse INTERVAL DAY TO SECOND(p).
+        unnamed_temporal = re.match(r"^interval\s+(?:year|day)\b", type_name, re.IGNORECASE)
+        if row_field and not unnamed_temporal and (field := _ROW_FIELD.fullmatch(type_name)):
+            return _result_type(field[1])
+        result = exp.DataType(this=exp.DType.USERDEFINED, kind=type_name)
+    result.meta["trino_type"] = type_name
+    return result
 
 
 def _type_arguments(text: str) -> list[str] | None:
@@ -114,6 +146,21 @@ def _type_arguments(text: str) -> list[str] | None:
 
 def _converter(data_type: exp.DataType, *, map_key: bool = False) -> Converter:
     kind = data_type.this
+    type_name = data_type.meta["trino_type"]
+    if map_key and re.split(r"[\s(]", type_name.casefold(), maxsplit=1)[0] not in _SCALAR_KEY_TYPES:
+
+        def raw_key(value: Any) -> Any:
+            return (
+                None
+                if value is None
+                else {
+                    "trino_type": type_name,
+                    "encoding": "trino-object-value-to-string",
+                    "value": value,
+                }
+            )
+
+        return raw_key
     if kind == exp.DType.ARRAY:
         item = _converter(data_type.expressions[0])
 
@@ -151,6 +198,8 @@ def _converter(data_type: exp.DataType, *, map_key: bool = False) -> Converter:
             }
 
         return mapping
+    if not map_key and (opaque := opaque_converter(type_name)) is not None:
+        return opaque
     if kind in {exp.DType.TIMESTAMP, exp.DType.TIMESTAMPTZ}:
 
         def timestamp(value: Any) -> Any:

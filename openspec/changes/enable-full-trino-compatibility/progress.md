@@ -207,3 +207,144 @@ UUID и IPv4/IPv6. DATE включает отрицательный/нулево
 затем 2.4 и 2.5. Внешние auth providers по-прежнему не проверены live; это не
 blocker для следующих codec задач. Текущих blockers нет. Пакет остаётся в feature
 branch; новый full API, session lifecycle и финальная поставка ещё не завершены.
+
+## 2026-12-16 — MAP и opaque/NUMBER/VARIANT, задачи 2.3–2.4
+
+Входной checkpoint — `cf652c5`; повторно использованы существующие branch и
+прикреплённый worktree. Прочитаны config, apply instructions, proposal/design,
+все семь specs, tasks и automation. Чужих изменений и конкурирующего этапа не
+было. Существующие шесть read-tools, read-only default, TLS verification,
+max_attempts=1 и temporal precision 0.1.1 сохранены. Full mode пока не добавлен.
+
+### 2.3 — типизированные MAP keys и фактические wire collisions
+
+Parser известных ARRAY/MAP/ROW теперь сохраняет exact declared child type
+вместе с деревом типов. Boolean/integer/real/double ключи остаются JSON-типами,
+DECIMAL/NUMBER/temporal — точными строками, binary — прежним base64 wrapper.
+Timestamp(12) и interval(12) ключи, отличающиеся на 1 ps, не сливаются.
+MAP со строковыми ключами остаётся объектом; остальные — entries.
+
+Прямой raw HTTP probe подтвердил, что Trino 484 MapEncoder пишет ключи через
+Java Object.toString(), без обратимого структурного формата. ARRAY из одной
+строки `a, b` и ARRAY из двух строк `a`, `b` дают одинаковое поле `[a, b]`.
+Также доказаны ROW, MAP и VARIANT collisions: coordinator cardinality=2,
+в raw JSON два одинаковых field names, обычный json.loads оставляет одну запись.
+Все composite/opaque keys теперь явно tagged raw с trino_type,
+encoding=trino-object-value-to-string и исходным текстом. Неоднозначный текст
+не выдаётся за восстановленную структуру.
+
+Новый response hook на успешных statement endpoints своего coordinator
+обнаруживает duplicate JSON names до разбора driver. Представление с потерей
+entries отклоняется с representation error, доступным query ID/типом и без
+raw cell. Client сохраняет redaction/cleanup и добавляет уже доступный query ID
+при локальной ошибке codec. Обычные response bytes и HTTP error handling
+остаются прежними; JSON column text не разбирается как вложенный wire object.
+
+[MAP evidence](../../../docs/evidence/map-trino-484.json): **92/92 MCP calls**,
+46 cases × standard/bounded profiles, **70 value results + 22 expected errors**.
+Отдельно **14 raw probes**: 8 exact representations, 4 actual collisions,
+2 native limitations. Corpus охватывает все доступные scalar keys,
+Geometry/SphericalGeography/BingTile/color/JSON/NUMBER, ARRAY/ROW/MAP/VARIANT raw
+keys, nested MAP, NULL/empty и native noncomparable/indeterminate key errors.
+P4 constructor CAST отклоняется текущим read guard, но actual native key
+noncomparability подтверждена raw probe и дополнительным MCP SELECT seeded
+P4 column в O-live. Grammar gap относится к 3.2, не к отсутствию типа.
+
+Шесть новых wire/MCP cases проверяют 14 MAP columns и тот же набор SQL NULL,
+а также first/late nested/top collisions, query ID, MCP isError и один POST.
+26 отдельных guard/codec cases проверяют escaped duplicate names, privacy,
+точное nested type spelling, temporal-looking ROW field names и новые
+encoding boundaries ниже. Прежние opaque-adjacent codec tests не ослаблены.
+
+### Найденный review gap — inline/spooled обход guard
+
+Независимый read-only review воспроизвёл silent MAP entry loss внутри inline
+base64 segment: официальный driver по умолчанию объявлял json+zstd/json+lz4/json,
+а hook видел только внешний JSON envelope. Это реальная причина временно
+ограничить текущий codec checkpoint direct JSON, пока task 5.5 не проверит
+каждый segment payload до его json.loads.
+
+Фабрика явно задаёт encoding=None; ResultSession дополнительно убирает
+X-Trino-Query-Data-Encoding на своих statement requests. В driver 0.341.0 None
+сам по себе может снова объявить доступную часть codecs, когда optional codec
+отсутствует. Неожиданный data object с segmented encoding теперь даёт явную
+representation error до driver decode или storage fetch. Семь новых регрессий
+проверяют header suppression и inline/spooled × json/json+lz4/json+zstd,
+query ID, isError, один submission и отсутствие storage/ack requests.
+Спулинг не выдан за verified и не заменён незаметным повтором SQL.
+После этого изменения MAP live corpus повторён целиком: 92/92 и 14/14.
+
+### 2.4 — доступные opaque, NUMBER и VARIANT
+
+[Opaque evidence](../../../docs/evidence/opaque-trino-484.json) и
+[representation registry](../../../docs/opaque-compatibility.md):
+**20/20 MCP SELECT cases, 156/156 checks**, 17 value results и 3 native errors,
+каждый с отдельным official-driver reference. Trino 484, driver 0.341.0,
+CPython 3.13.14; HTTPS+Basic, CA verification, 10 rows/8192 bytes,
+query/request 20/5 s. Все value results без truncation.
+
+Подтверждены все 12 перечисленных sketch/spatial/plugin вариантов:
+HyperLogLog, P4HyperLogLog, qdigest(bigint/real/double), tdigest, SetDigest,
+Geometry, SphericalGeography, BingTile, KdbTree и color. Обычные opaque values
+сохраняют raw base64/WKT/JSON/text контракт 0.1.1 и declared column.type;
+encoding документирован, semantic decoder не заявляется. P4 binary reference
+использует поддерживаемый P4 → HyperLogLog → VARBINARY, поскольку прямой
+P4 → VARBINARY native cast недоступен. Неизвестный synthetic leaf не отключает
+известные binary/temporal siblings; внешние модули не сертифицированы.
+
+NUMBER остаётся точной coordinator строкой: ±50 значащих цифр, 200 digits,
+координаторское HALF_UP до 200 при 201-й цифре, trailing-zero normalization,
+ноль, +Infinity/-Infinity/NaN/SQL NULL. Нормализованный scale Trino 484 —
+[-16384,16383]; unit-coefficient boundaries 1e16384/1e-16383 успешны,
+соседние 1e16385/1e-16384 дают native INVALID_LITERAL (59) через driver и MCP.
+Это ограничения целевого типа, а не произвольная точность и не ошибка MCP.
+
+Production ResultSession теперь объявляет VARIANT_BINARY без VARIANT fallback.
+Новый VARIANT codec сохраняет точные Parquet Variant metadata/value bytes
+в явно tagged wrapper и валидирует shape/base64, без семантического decoder.
+SQL NULL, variant-null, binary/string и typed DATE/TIMESTAMP/BIGINT/DECIMAL
+различаются; вложенные ARRAY/ROW сохраняют точные внешние siblings. Legacy
+stock-driver reference показывает, что binary 00ff и string AP8= иначе дают
+одинаковый JSON-текст. Сам coordinator CAST в VARIANT может отбросить temporal
+precision до wire; raw bytes не обещают восстановить исходные picoseconds.
+33 новых contract tests проверяют registry/compatibility, malformed VARIANT,
+negotiation, pages, nested/null и scoped redirects.
+
+Для P4/Kdb constructor grammar fixture driver создал только один уникальный
+Memory schema/table, MCP читал настоящие колонки; оба объекта удалены в finally,
+все четыре cleanup counters=1. Первый exploratory setup выявил отсутствие
+schema из state, затем fixture исправлен на собственную уникальную schema.
+Пробный unsupported P4 → VARBINARY заменён native reference через HyperLogLog.
+Ни одна из этих диагностик не выдана за отсутствие доступного value type.
+
+### Проверки checkpoint и дальнейшая работа
+
+`.venv/bin/pytest -q` — **284 passed / 9.04 s**: все 219 предыдущих и 65 новых
+(6 MAP, 33 opaque/Variant, 26 guard/codec). После итогового live прогона script
+изменён только AST-equivalent wrapping строк для Ruff; SQL/values не менялись.
+Compatibility matrix и codec/protocol docs разделяют live, contract,
+protocol-limited и будущие gaps; сохранены 52 requirement IDs / 15 type families.
+Evidence проверен на согласованность counts/statuses и отсутствие generated
+password/user/CA path/ephemeral endpoint. `.env` внешней БД не читался.
+
+Owned контейнер `mcp-trino-compat-70dbe726153a795a` и runtime удалены через down.
+Docker context остался `colima-pg17-three-servers`; исходный read-only
+`just-another-mcp-trino-local` остался healthy, disposable контейнеров нет.
+
+
+- `.venv/bin/ruff check . --no-cache` — pass.
+- `.venv/bin/ruff format --check . --no-cache` — 57 files already formatted.
+- `.venv/bin/mypy src --cache-dir /tmp/just-another-mcp-trino-mypy-cache` —
+  success, 11 source files.
+- `git diff --check` и проверка локальных Markdown links/trailing whitespace — pass.
+- OpenSpec strict validation и актуальный apply status проверены перед commit.
+
+После acceptance отмечены 2.3 и 2.4: **8/37 завершено, 29 осталось**.
+Следующая готовая задача — 2.5 (update_type/update_count, warnings и completion
+metadata), затем 3.1–3.5 для explicit access modes/native execution API.
+Task 5.5 обязан закрыть segment payload validation до включения spooling;
+P4/Kdb constructor grammar ждёт native SQL в 3.2. Эти границы сохранены в matrix,
+не выданы за готовность полного режима. Внешние OAuth/Kerberos providers и
+другие Python/Trino версии ещё не проверены live. Текущих blockers нет;
+автоматизация продолжает работу по оставшимся tasks. Финальный draft PR и
+поставка выполняются после всех 37 задач, отдельного release пока нет.

@@ -40,6 +40,7 @@ def test_each_connection_has_its_own_result_session_with_verified_tls(
     assert first is not second
     assert first.verify == second.verify == (str(ca_bundle) if private_ca else True)
     assert factory.call_args.kwargs["legacy_primitive_types"] is True
+    assert factory.call_args.kwargs["encoding"] is None
     assert factory.call_args.kwargs["max_attempts"] == 1
 
 

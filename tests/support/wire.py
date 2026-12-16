@@ -119,7 +119,7 @@ class WireCoordinator:
         query_id: str = "fixture-query",
         *,
         columns: list[dict[str, Any]] | None = None,
-        data: list[list[Any]] | None = None,
+        data: list[list[Any]] | dict[str, Any] | None = None,
         next_path: str | None = None,
         **metadata: Any,
     ) -> dict[str, Any]:

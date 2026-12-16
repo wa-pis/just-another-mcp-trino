@@ -7,20 +7,35 @@ Trino 484, проверяемый TLS и Basic через настоящий MCP
 
 ## Расширения через публичный HTTP session
 
-Выбранный driver 0.341.0 не объявляет PARAMETRIC_INTERVAL и PATH, не сохраняет
+Выбранный driver 0.341.0 не объявляет PARAMETRIC_INTERVAL, VARIANT_BINARY и PATH, не сохраняет
 SQL path и не обрабатывает X-Trino-Set-Path. Изолированные расширения в
 [protocol.py](../src/just_another_mcp_trino/protocol.py) используют публичный
 аргумент connect(http_session=...) и методы requests.Session. Глобальные классы
 и private API драйвера не изменяются; auth, TLS, polling, поддерживаемые headers
 и получение страниц остаются ответственностью официального драйвера.
 
-**ResultSession уже подключён к основной фабрике.** Он добавляет только
-PARAMETRIC_INTERVAL к statement-запросам своего coordinator. Это сохраняет
+**ResultSession уже подключён к основной фабрике.** Он добавляет
+PARAMETRIC_INTERVAL и VARIANT_BINARY к statement-запросам своего coordinator. Это сохраняет
 qualifier/precision в metadata и полную дробь interval до передачи в raw codec.
 Без negotiation coordinator округляет day-time interval до миллисекунд, в том
 числе внутри ARRAY/ROW/MAP; преобразование готового Python-значения потерянные
-цифры не восстановит. Расширение не объявляет PATH, VARIANT или VARIANT_BINARY,
-не декодирует значения и не сохраняет SQL-состояние.
+цифры не восстановит. VARIANT_BINARY сохраняет declared variant и точные base64
+metadata/value bytes для явного raw wrapper. VARIANT capability с JSON fallback
+не используется. PATH относится к отдельному adapter ниже; SQL state здесь нет.
+
+Публичный response hook успешных statement pages проверяет duplicate JSON field
+names до driver json.loads. MAP composite/opaque ключи могут иметь одинаковый
+Java object-to-string текст: их молчаливое объединение запрещено. Такие страницы
+дают representation error с доступным query ID/типом. Обычные bytes response
+остаются прежними; invalid/empty и HTTP error ответы обрабатывает driver.
+До 5.5 фабрика явно запрашивает direct JSON (`encoding=None`), а ResultSession
+удаляет `X-Trino-Query-Data-Encoding`: driver 0.341.0 иначе может объявить codecs
+даже при None, когда optional codec отсутствует. Неожиданный `data` с segment
+encoding даёт явную representation error до декодирования и storage fetch.
+Read-only review воспроизвёл прежнюю потерю duplicate MAP key внутри inline
+base64 segment; семь новых регрессий закрывают negotiation и inline/spooled
+json/json+lz4/json+zstd bypass. Spooling будет включён только после одинаковой
+проверки каждого segment payload в 5.5.
 
 Каждый connection получает отдельный ResultSession. Фабрика явно переносит
 проверку TLS в session.verify: официальный driver не применяет connect(verify=...)
@@ -28,8 +43,8 @@ qualifier/precision в metadata и полную дробь interval до пер�
 при ошибке создания/закрытия connection. Session освобождается в finally;
 max_attempts=1 не допускает автоматического повторного submission драйвером.
 
-Capability добавляется только на /v1/statement и дочерние endpoints своего
-origin. Redirect за эту границу удаляет только добавленную capability, сохраняя
+Capabilities добавляются только на /v1/statement и дочерние endpoints своего
+origin. Redirect за эту границу удаляет только добавленные capabilities, сохраняя
 остальные driver headers. Scoped IPv6 с исходным `%en0` и URL-формой `%25en0`
 сопоставляется по одному RFC 6874 delimiter; произвольный URL не unquote-ится,
 другой интерфейс остаётся другим origin. Проверки не требуют внешнего адреса.
@@ -57,7 +72,7 @@ Redirect удаляет добавленные path headers; другие connec
 | Started/Clear-Transaction при ручном SQL | Не обновляет состояние автоматически | known-gap для 4.5; публичный transaction API проверен отдельно |
 | NUMBER, PARAMETRIC_DATETIME, SESSION_AUTHORIZATION | Объявляет | Проверен фактический request header; это не сертификация всех значений NUMBER |
 | PARAMETRIC_INTERVAL | Не объявляет сам | Production ResultSession добавляет capability; negotiation-off/on wire proof и точные raw interval(12) |
-| VARIANT / VARIANT_BINARY | Не объявляет | Не объявлять до decoder/raw-контракта в 2.4 |
+| VARIANT / VARIANT_BINARY | Не объявляет сам | Production ResultSession включает только VARIANT_BINARY; точный parquet-variant raw wrapper, nested/null и scoped redirects проверены в 2.4 |
 
 Отдельный wire case выявляет stale prepared header: новый cursor после DEALLOCATE
 может сохранить старое значение в defaults requests.Session. Повторное
@@ -103,7 +118,7 @@ scalar границы/NULL и все 13 interval qualifiers. Отдельный 
 подтверждает legacy bare interval metadata и округление до миллисекунд;
 production MCP сохраняет qualifier и 12 цифр. Все результаты помещаются как
 в cap 100 rows / 100000 bytes, так и в 1 row / 8192 bytes. Это не benchmark
-и не доказательство NUMBER/VARIANT, полного MAP corpus или spooled equivalence.
+и не доказательство spooled equivalence; отдельные MAP/opaque probes приведены ниже.
 Два [scalar wire tests](../tests/test_scalar_contract.py) проверяют 38 columns
 с values и typed NULL через две страницы и настоящий MCP subprocess.
 
@@ -130,3 +145,19 @@ MCP-клиент, удаляя внешние TRINO_* настройки пер�
 - [Public requests.Session hook](https://github.com/trinodb/trino-python-client/blob/0.341.0/README.md#custom-requests-session)
 - [SET TIME ZONE task 484](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/execution/SetTimeZoneTask.java)
 - [Session timezone precedence 484](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/Session.java)
+
+## MAP и VARIANT negotiation, checkpoint 2.3–2.4
+
+[MAP report](evidence/map-trino-484.json) содержит 92/92 MCP calls в двух profiles
+и 14 raw probes, включая четыре доказанных wire collisions ARRAY/ROW/MAP/VARIANT.
+[MAP wire tests](../tests/test_map_contract.py) проверяют 14 типов колонок и NULL,
+а также duplicate errors на первой/поздней странице, в том числе nested MAP.
+[Response guard tests](../tests/test_result_protocol.py) проверяют escaped duplicate
+keys, неизменность valid bytes, JSON text, scope/status, privacy и query context.
+
+[Opaque report и протокол VARIANT](opaque-compatibility.md) описывают base64/WKT/JSON
+encodings, NUMBER и точный raw Parquet Variant. Контрактные проверки
+[test_opaque_results.py](../tests/test_opaque_results.py) подтверждают negotiation
+VARIANT_BINARY без VARIANT, scoped origin/redirects, nested SQL NULL/variant-null
+и явный отказ неверному declared VARIANT format. Семантический decoder и полная
+spooled/compressed equivalence этим checkpoint не заявляются.

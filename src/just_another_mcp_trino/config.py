@@ -113,4 +113,7 @@ class Settings(BaseSettings):
             # Keep protocol values until our type-aware JSON conversion; Python
             # date/datetime cannot represent Trino's full range or precision.
             "legacy_primitive_types": True,
+            # Segment decoders must get the same lossless MAP checks before
+            # spooled/compressed encodings can be enabled (OpenSpec task 5.5).
+            "encoding": None,
         }
