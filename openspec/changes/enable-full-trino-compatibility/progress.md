@@ -480,3 +480,66 @@ managed sessions, spool payload equivalence, внешние auth services и д�
 Python/Trino версии. Это будущие tasks, текущих blockers нет.
 Автоматизация продолжает реализацию; финальный draft PR и release checks —
 после всех 37 задач. Новый пакет не опубликован и main не изменён.
+
+
+## 2026-12-16 — startup access mode, задача 3.1
+
+Повторно использован прикреплённый feature checkout, база `a48f07a`;
+main `b760250` и feature branch перед работой были чистыми. Прочитаны config,
+proposal, design, все семь specs, tasks и automation; актуальный apply показал
+9/37 complete, state=ready. Параллельной реализации этапа не обнаружено.
+
+Добавлен `Settings.access_mode`: Literal `read-only|full`, default `read-only`,
+поле frozen после валидации. Неизвестные значения, иной регистр, whitespace,
+пустая строка, bool/int/None отклоняются. Процесс/явный dotenv используют прежний
+приоритет; автоматической загрузки `.env` нет. Mode не добавлен в driver kwargs
+или Trino session properties. Invalid-mode CLI останавливается с кодом 2 до
+создания MCP server/driver connection, не печатает stdout и неверное секретное
+значение в stderr.
+
+### Acceptance и границы
+
+13 новых configuration cases и 3 новых CLI cases проверяют default, оба режима,
+неизменяемость, точный enum, приоритет settings sources и safe startup error.
+Новые [5 policy cases](../../../tests/test_access_policy.py) подтверждают:
+
+- In-process MCP tools/list в default/full возвращает ровно прежние шесть tools,
+  одинаковые input/output schemas, required fields и все четыре read annotations.
+  Discovery не вызывает connect.
+- 11 классов unsafe SQL × query/explain × default/full = **44 отказа до connect**:
+  INSERT, DROP, CALL, SET SESSION, START TRANSACTION, EXECUTE IMMEDIATE с DELETE,
+  GRANT, batch, неизвестная грамматика, EXPLAIN ANALYZE и connector passthrough.
+  Ещё 4 вызова с `access_mode=full`/`read_only=false` в tool arguments не открывают
+  соединение и не повышают разрешения.
+- Два настоящих stdio subprocess (default и full) работают с официальным driver
+  и локальным fake coordinator. На каждый приходится SHOW COLUMNS, SELECT с
+  директивой режима в комментарии/ячейке и обычный EXPLAIN: **6 фактических SQL**.
+  Полученные строки/legacy fields точны. Повторные 8 query/explain с SQL из
+  untrusted table comment/cell отклоняются без новых coordinator requests.
+
+Targeted конфигурация/CLI/policy: **65 passed / 1.56 s**. Полный regression corpus:
+**365 passed / 10.51 s** (все 344 предыдущих + 21 новый case). Source change —
+только startup setting; SQL guard и контракты read tools не ослаблены.
+
+- Ruff check — pass; format --check — 64 files already formatted.
+- Mypy — success, 12 source files.
+- Strict OpenSpec validation — valid=true, issues=[].
+- `git diff --check` — pass; 22 Markdown files / 107 local links проверены,
+  сохранены все 52 requirement IDs матрицы.
+- Независимый scoped review config/CLI/docs и read boundary — без существенных
+  замечаний. Первый запуск agent wire tests в sandbox был ограничен localhost
+  binding; разрешённый повтор и итоговый full suite прошли.
+
+[Описание режима](../../../docs/execution-policy.md), пример окружения и
+[матрица](../../../docs/compatibility-matrix.md) различают настройку и будущий API:
+**full native execute/get_capabilities ещё не опубликованы**, обе конфигурации пока
+предоставляют прежние шесть guarded read tools. POL-01 оставляет их отсутствие
+known-gap. Внутренний raw driver adapter не объявлен публичной policy boundary.
+Изменяющие live tests для этого setting не требуются; disposable Trino не запускался,
+внешние параметры подключения/.env не использовались.
+
+После acceptance отмечена только 3.1: **10/37 complete, 27 осталось**.
+Далее — 3.2 native forwarding, затем binding/end-to-end/API в 3.3–3.5 и session
+lifecycle в 4.x. Точность temporal values, read-only default и explicit full opt-in
+сохранены. Реальных blockers нет; автоматизация остаётся активной до завершения
+плана. Публичная публикация пакета, main merge и финальный draft PR не выполнялись.

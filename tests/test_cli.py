@@ -101,3 +101,42 @@ def test_subprocess_stdio_negotiation_and_tool_discovery(mode: str) -> None:
             }
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("mode", ["read-only", "full"])
+def test_validated_access_mode_reaches_server_startup(
+    mode: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TRINO_HOST", "unused.example.com")
+    monkeypatch.setenv("TRINO_USER", "analyst")
+    monkeypatch.setenv("TRINO_ACCESS_MODE", mode)
+    server = Mock()
+    create = Mock(return_value=server)
+    monkeypatch.setattr("just_another_mcp_trino.cli.create_server", create)
+    assert main([]) == 0
+    assert create.call_args.args[0].access_mode == mode
+    server.run.assert_called_once_with(transport="stdio")
+
+
+def test_invalid_access_mode_fails_startup_without_connection_or_secret_leak(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    secret = "unique-invalid-mode-secret"
+    monkeypatch.setenv("TRINO_HOST", "unused.example.com")
+    monkeypatch.setenv("TRINO_USER", "analyst")
+    monkeypatch.setenv("TRINO_PASSWORD", secret)
+    monkeypatch.setenv("TRINO_ACCESS_MODE", secret)
+    create = Mock()
+    connect = Mock()
+    monkeypatch.setattr("just_another_mcp_trino.cli.create_server", create)
+    monkeypatch.setattr("just_another_mcp_trino.client.trino.dbapi.connect", connect)
+    with pytest.raises(SystemExit) as exit_info:
+        main([])
+    assert exit_info.value.code == 2
+    create.assert_not_called()
+    connect.assert_not_called()
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert "access_mode" in output.err
+    assert "read-only" in output.err and "full" in output.err
+    assert secret not in output.err

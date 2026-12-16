@@ -2,7 +2,8 @@
 
 Снимок на 2026-12-16 для базы **0.1.1, `dace483`** и плана OpenSpec
 `enable-full-trino-compatibility`, `b760250`. Матрица дополнена проверками
-scalar/recursive/MAP/opaque результатов задач 2.1–2.4 и metadata/completion в 2.5.
+scalar/recursive/MAP/opaque результатов задач 2.1–2.4, metadata/completion в 2.5
+и startup access mode в 3.1.
 Это не заявление о готовности полного режима: foundation write cases используют
 прямой driver, value probes — существующий read-only MCP, а E-live — внутренний
 TrinoClient.execute_statement без нового публичного MCP tool. Новые задачи не становятся
@@ -12,11 +13,11 @@ TrinoClient.execute_statement без нового публичного MCP tool.
 
 | Компонент | Проверенная база / цель | Граница утверждения |
 | --- | --- | --- |
-| Сервер | База 0.1.1, `dace483`; рабочие изменения 2.1–2.5 | Шесть инструментов чтения; fresh connection с ResultSession и direct JSON на вызов; full-mode API и управляемых сессий ещё нет. Метаданные пакета пока 0.1.1; новые probes относятся к source feature branch. |
+| Сервер | База 0.1.1, `dace483`; рабочие изменения 2.1–2.5 и 3.1 | Шесть инструментов чтения; fresh connection с ResultSession и direct JSON на вызов; full-mode API и управляемых сессий ещё нет. Метаданные пакета пока 0.1.1; новые probes относятся к source feature branch. |
 | Trino | 484 | B-live: локальный TPCH `tiny`, HTTPS/Basic через MCP. F-live: отдельная disposable Memory/TPCH/system fixture через прямой driver. Это не сертификат других версий, connector или производственной нагрузки. |
 | Официальный Python driver | Установлен `trino==0.341.0`, диапазон проекта `>=0.341,<0.342` | [Релиз 0.341.0](https://pypi.org/project/trino/0.341.0/) объявляет Python >=3.11. Поддержка функции драйвером не означает, что MCP-сервер уже предоставляет её. |
 | MCP | Установлен SDK 2.3.0, stdio | Серверный HTTP hosting MCP не входит в этот change. HTTP-протокол Trino рассматривается отдельно. |
-| Python рабочего окружения | CPython 3.13.14 | Текущий checkpoint 2.5: 344 passed / 9.79 s; ruff и mypy прошли. Историческая foundation suite: 184 passed; прямой driver smoke повторён после clean restart. Остальные minor-версии требуют отдельных прогонов. |
+| Python рабочего окружения | CPython 3.13.14 | Текущий checkpoint 3.1: 365 passed / 10.51 s; ruff и mypy прошли. Историческая foundation suite: 184 passed; прямой driver smoke повторён после clean restart. Остальные minor-версии требуют отдельных прогонов. |
 | Планируемый диапазон проверки | CPython 3.11–3.14 | `requires-python >=3.11` в [pyproject.toml](../pyproject.toml) — метаданные установки, а не свидетельство прохождения тестов каждой версии. |
 
 Официальные страницы `/current/`, приведённые ниже, при проверке 2026-12-16
@@ -131,6 +132,16 @@ TrinoClient.execute_statement без нового публичного MCP tool.
   Query IDs parameter helper/PREPARE/DEALLOCATE изолированы; новый raw statement
   до terminal при лимите даёт outcome_unknown, legacy query сохраняет контракт.
   Actual MCP tools/list и query подтверждают ровно прежние 6 схем/наборов полей.
+- **A-contract** — startup mode и [граница политики](execution-policy.md):
+  13 новых [configuration cases](../tests/test_config.py), 3 новых
+  [CLI cases](../tests/test_cli.py) и 5 [policy cases](../tests/test_access_policy.py).
+  Default/read-only/full, invalid values, frozen setting и отсутствие driver kwargs;
+  44 unsafe query/explain calls плюс 4 попытки передать mode через аргументы
+  отвергнуты до connect. В двух actual stdio subprocess default/full получены
+  6 ожидаемых read statements через официальный driver/fake coordinator;
+  8 повторных вызовов с SQL из untrusted comments/cells не отправили новых requests.
+  In-process tools/list подтверждает одинаковые шесть legacy schemas/annotations.
+  Это контракт, а не live-проверка нового native execute/capabilities.
 - **L-contract** — 7 [literal regression cases](../tests/test_read_literal_precision.py)
   и policy corpus: AST allowlist сохранён, coordinator получает исходный проверенный
   token span; DECIMAL literal не теряет scale при SQLGlot generation.
@@ -208,8 +219,8 @@ JWT/OAuth2/certificate, Kerberos/GSSAPI extras и spooled encodings `json`,
 
 | ID / требование | Статус базы и evidence | Acceptance check и ожидаемый результат | Tasks |
 | --- | --- | --- | --- |
-| POL-01 Явный режим выполнения | `verified-contract` read-only baseline; `known-gap` setting full. | Отсутствующий setting оставляет read-only; invalid mode — startup error; только валидный TRINO_ACCESS_MODE=full разрешает новый путь. Аргументы SQL/tools не меняют режим. | 3.1 |
-| POL-02 Консервативная проверка чтения | `verified-contract` B-contract и ожидаемые ошибки B-live, не полная security assurance. | Corpus неизвестного SQL, DML, CALL, passthrough и EXPLAIN ANALYZE получает pre-wire отказ; поддерживаемые чтения и explain не регрессируют. | 3.1, 3.5 |
+| POL-01 Явный режим выполнения | `verified-contract` default/read-only/full startup setting, invalid-mode pre-connect error и frozen policy: [mode checks](execution-policy.md). `known-gap`: публикация режима в capabilities и native full execution до 3.2–3.5. | Отсутствующий setting оставляет read-only; invalid mode — startup error; только валидный TRINO_ACCESS_MODE=full разрешает новый путь. Аргументы SQL/tools не меняют режим. | 3.1 |
+| POL-02 Консервативная проверка чтения | `verified-contract` B-contract и [access-policy cases](../tests/test_access_policy.py) в default/full: pre-connect отказ, прежние MCP schemas и real stdio/driver read requests; ожидаемые ошибки B-live. Новый execute guard требует 3.2/3.5. | Corpus неизвестного SQL, DML, CALL, passthrough и EXPLAIN ANALYZE получает pre-wire отказ; поддерживаемые чтения и explain не регрессируют. | 3.1, 3.5 |
 | POL-03 Политика команд состояния | `known-gap`: sessions/stateful commands отсутствуют. | В read-only пользовательские state commands отвергаются; в full USE/SET/PREPARE/COMMIT без session_id отвергаются до сети. Самостоятельный EXECUTE IMMEDIATE и служебный binding разрешённого запроса не ошибочно блокируются. | 3.3, 4.3–4.5 |
 | POL-04 Аннотации не подменяют разрешения | `verified-contract` read tools, B-contract; `known-gap` annotations новых tools. | execute/session-mutating tools не read-only/idempotent; runtime снова проверяет policy; ACCESS_DENIED Trino сохраняется без смены user/role. | 3.5 |
 | POL-05 Неопределённый исход не повторяется | `verified-contract` max_attempts=1 baseline; `known-gap` mutation outcome contract. | Потерять ответ после принятия INSERT/COMMIT: ровно один submission, outcome_unknown, известный query_id; отсутствие ответа на отмену не выдаётся за rollback. | 6.3–6.4 |
@@ -335,7 +346,7 @@ Spatial и дополнительные cases сверяются также с �
 | --- | --- | --- |
 | 3.11 | `available-unverified`: declared minimum проекта и driver; свежего runtime report в этой базе нет. | CI pytest/lint/types, build и clean wheel/sdist smoke; driver/auth-extra compatibility проверяется отдельно. |
 | 3.12 | `available-unverified`: target matrix, отдельного результата нет. | Тот же независимый runtime/install suite. |
-| 3.13 | CPython 3.13.14, checkpoint 2.1–2.2: 219 tests passed / 5.00 s; ruff и mypy прошли. S-live/R-live подтверждают текущий read-only MCP. Историческая foundation suite: 184 passed, см. [progress](../openspec/changes/enable-full-trino-compatibility/progress.md); оставшийся full-mode change и clean install ещё не проверены. | Повторить suite и MCP/wheel/sdist smoke после оставшейся реализации; текущие 219 tests не доказывают новые API и другие Python. |
+| 3.13 | CPython 3.13.14, checkpoint 3.1: 365 tests passed / 10.51 s; ruff и mypy прошли. S/R/M/O-live подтверждают результаты read-only MCP; E-live — внутренний statement layer, A-contract — startup mode. Историческая foundation suite: 184 passed, см. [progress](../openspec/changes/enable-full-trino-compatibility/progress.md); оставшийся full-mode change и clean install ещё не проверены. | Повторить suite и MCP/wheel/sdist smoke после оставшейся реализации; текущие 365 tests не доказывают готовность новых API и другие Python. |
 | 3.14 | `available-unverified`: target matrix, отдельного результата нет. | Независимый CI/runtime/install suite; наличие classifier у driver не равно проверке пакета. |
 
 Базовая установка не должна требовать Kerberos/GSSAPI native prerequisites.

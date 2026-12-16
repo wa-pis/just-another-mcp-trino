@@ -15,7 +15,7 @@
 
 ## 3. Native SQL и режим выполнения
 
-- [ ] 3.1 Добавить валидируемый TRINO_ACCESS_MODE=read-only|full с read-only default; тестами проверить прежнюю конфигурацию, отклонение неверного режима и pre-wire отказ на пользовательские мутации в read-only.
+- [x] 3.1 Добавить валидируемый TRINO_ACCESS_MODE=read-only|full с read-only default; тестами проверить прежнюю конфигурацию, отклонение неверного режима и pre-wire отказ на пользовательские мутации в read-only.
 - [ ] 3.2 Реализовать full-mode execute исходного SQL без SQLGlot round-trip и разбиения по semicolon; wire/live тестами проверить byte-for-byte SQL, SQL UDF с внутренними semicolon и отказ coordinator на batch до побочных эффектов.
 - [ ] 3.3 Поддержать parameter binding официального драйвера и stateless EXECUTE IMMEDIATE; тестами проверить числа, даты, строки с кавычками, NULL и отсутствие ручной SQL-интерполяции или повтора изменяющего statement.
 - [ ] 3.4 Проверить end-to-end SELECT/SHOW/DESCRIBE/EXPLAIN, поддерживаемые DML/DDL и CALL; подтвердить rows/update counts и прозрачную ошибку Trino для неподдерживаемой connector операции.

@@ -167,3 +167,48 @@ def test_dotenv_file_is_explicit_and_environment_wins(
 def test_schema_constructor_alias() -> None:
     assert settings(schema="analytics").schema_ == "analytics"
     assert settings(schema_="analytics").schema_ == "analytics"
+
+
+@pytest.mark.parametrize("mode", ["read-only", "full"])
+def test_access_mode_is_an_explicit_startup_policy(
+    mode: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    baseline = settings().connection_kwargs()
+    monkeypatch.setenv("TRINO_ACCESS_MODE", mode)
+    config = settings()
+    assert config.access_mode == mode
+    # The local MCP policy is not a Trino session property or driver option.
+    assert config.connection_kwargs() == baseline
+    with pytest.raises(ValidationError, match="frozen"):
+        config.access_mode = "full" if mode == "read-only" else "read-only"
+    assert config.access_mode == mode
+
+
+def test_legacy_config_defaults_to_read_only() -> None:
+    assert settings().access_mode == "read-only"
+
+
+@pytest.mark.parametrize(
+    "mode", ["", "FULL", "read_only", " full", "full ", "write", True, 1, None]
+)
+def test_invalid_access_mode_is_rejected_without_coercion(mode: object) -> None:
+    with pytest.raises(ValidationError, match="access_mode"):
+        settings(access_mode=mode)
+
+
+def test_access_mode_dotenv_is_explicit_and_environment_wins(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dotenv = tmp_path / ".env"
+    dotenv.write_text(
+        "TRINO_HOST=dotenv.example.com\nTRINO_USER=analyst\nTRINO_ACCESS_MODE=full\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert settings().access_mode == "read-only"
+    assert Settings(_env_file=dotenv).access_mode == "full"
+    monkeypatch.setenv("TRINO_ACCESS_MODE", "read-only")
+    assert Settings(_env_file=dotenv).access_mode == "read-only"
+    monkeypatch.setenv("TRINO_ACCESS_MODE", "invalid")
+    with pytest.raises(ValidationError, match="access_mode"):
+        Settings(_env_file=dotenv)
