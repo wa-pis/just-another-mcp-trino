@@ -16,7 +16,9 @@ from typing import Any
 from urllib.parse import unquote_plus, urlsplit
 
 from requests import PreparedRequest, Response, Session
+from requests.auth import AuthBase
 from requests.exceptions import Timeout
+from trino.exceptions import TrinoAuthError
 
 from just_another_mcp_trino.execution_metadata import ExecutionMetadataTracker
 from just_another_mcp_trino.result_protocol import ResultEncodingError, validate_result_response
@@ -350,6 +352,12 @@ class _ManagedState:
             self.roles.update(update.assignments.get(_SET_ROLE, {}))
 
 
+class _NoImplicitAuth(AuthBase):
+    def __call__(self, request: PreparedRequest) -> PreparedRequest:
+        # Keep proxy configuration, but do not consult .netrc for initial requests.
+        return request
+
+
 class ResultSession(_CoordinatorSession):
     """Request exact direct results through the public http_session hook.
 
@@ -371,6 +379,9 @@ class ResultSession(_CoordinatorSession):
         managed_state: bool = False,
     ) -> None:
         super().__init__(coordinator_url)
+        # Basic/JWT replace this via their public driver adapters. None and
+        # certificate mode must not acquire a second authentication method.
+        self.auth = _NoImplicitAuth()
         self._variant_binary = variant_binary
         self._managed = _ManagedState() if managed_state else None
         self.statement_stop: Event | None = None
@@ -409,6 +420,15 @@ class ResultSession(_CoordinatorSession):
             kwargs["timeout"] = (
                 min(remaining, timeout) if isinstance(timeout, int | float) else remaining
             )
+        coordinator_request = _origin(request.url) == self._coordinator_origin
+        if not coordinator_request:
+            # Fresh nextUri requests and redirects both inherit Session auth
+            # and client cert settings unless deliberately scoped here.
+            request.headers.pop("Authorization", None)
+            kwargs["cert"] = None
+        elif isinstance(self.verify, str):
+            # An explicit CA bundle takes precedence over ambient CA overrides.
+            kwargs["verify"] = self.verify
         if self._is_statement(request.url):
             if (
                 self.statement_stop is not None
@@ -438,13 +458,15 @@ class ResultSession(_CoordinatorSession):
         else:
             # Extra credentials are coordinator-only even on stateless connections.
             request.headers.pop(_EXTRA_CREDENTIAL, None)
-            if _origin(request.url) != self._coordinator_origin:
-                # A nextUri creates a fresh request and Session.auth applies to it
-                # even without a redirect. Do not send coordinator authentication.
-                request.headers.pop("Authorization", None)
             if managed is not None:
                 self._strip_trino_headers(request)
-        return super().send(request, **kwargs)
+        response = super().send(request, **kwargs)
+        # Inspect the final response after requests and authentication hooks
+        # have run. The driver's generic HttpError otherwise loses the status.
+        if response.status_code == 401 and self._is_statement(response.url):
+            response.close()
+            raise TrinoAuthError("The Trino coordinator rejected authentication.")
+        return response
 
     @staticmethod
     def _strip_trino_headers(request: PreparedRequest) -> None:
@@ -455,7 +477,10 @@ class ResultSession(_CoordinatorSession):
                 del request.headers[name]
 
     def rebuild_auth(self, prepared_request: PreparedRequest, response: Response) -> None:
-        super().rebuild_auth(prepared_request, response)
+        # requests' default rebuild can replace explicitly selected auth from
+        # .netrc, even on a same-origin redirect. Use the fixed coordinator.
+        if _origin(prepared_request.url) != self._coordinator_origin:
+            prepared_request.headers.pop("Authorization", None)
         if not self._is_statement(prepared_request.url):
             prepared_request.headers.pop(_EXTRA_CREDENTIAL, None)
         if self._is_statement(response.request.url) and not self._is_statement(

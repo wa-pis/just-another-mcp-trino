@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
-from trino.auth import BasicAuthentication
+from trino.auth import BasicAuthentication, JWTAuthentication
 from trino.dbapi import connect
 
 from just_another_mcp_trino.config import SessionLimits, Settings
@@ -339,3 +339,62 @@ def test_schema_requires_a_catalog_on_stateless_and_managed_sql() -> None:
         client.connect()
     resource = client.connect(catalog="hive")
     resource.close()
+
+
+def test_selected_auth_adapter_keeps_trino_user_separate_from_principal() -> None:
+    config = settings(auth_mode="basic", auth_user="login-user", password="fixture-secret")
+    kwargs = config.connection_kwargs()
+    assert kwargs["user"] == "analyst"
+    assert kwargs["auth"] == BasicAuthentication("login-user", "fixture-secret")
+    assert kwargs["auth"] is not config.connection_kwargs()["auth"]
+    assert kwargs["verify"] is True
+
+    assert settings(auth_mode="none").connection_kwargs()["auth"] is None
+    bearer = settings(auth_mode="jwt", jwt_token="test.bearer.token").connection_kwargs()
+    assert bearer["auth"] == JWTAuthentication("test.bearer.token")
+    assert bearer["verify"] is True
+
+
+@pytest.mark.parametrize(
+    ("overrides", "diagnostic"),
+    [
+        ({"auth_mode": "oauth2"}, "certificate"),
+        ({"auth_mode": "none", "password": "hidden-password"}, "only valid for Basic"),
+        ({"auth_user": "set-without-password"}, "only valid for Basic"),
+        ({"auth_mode": "basic"}, "requires TRINO_PASSWORD"),
+        ({"auth_mode": "basic", "jwt_token": "hidden.jwt.secret"}, "requires TRINO_AUTH_MODE=jwt"),
+        ({"auth_mode": "jwt"}, "requires TRINO_JWT_TOKEN"),
+        ({"jwt_token": "hidden.jwt.secret"}, "requires TRINO_AUTH_MODE=jwt"),
+        ({"auth_mode": "jwt", "jwt_token": ""}, "at least 1"),
+        ({"auth_mode": "jwt", "jwt_token": "hidden.jwt.secret\r\n"}, "without whitespace"),
+        (
+            {"auth_mode": "jwt", "jwt_token": "hidden.jwt.secret", "http_scheme": "http"},
+            "requires HTTPS",
+        ),
+        ({"auth_mode": "certificate"}, "requires TRINO_CLIENT_CERT and TRINO_CLIENT_KEY"),
+        ({"auth_mode": "certificate", "client_key": "missing.pem"}, "requires TRINO_CLIENT_CERT"),
+        ({"auth_mode": "certificate", "client_cert": "missing.pem"}, "requires TRINO_CLIENT_CERT"),
+        ({"client_key": "missing.pem"}, "require TRINO_AUTH_MODE=certificate"),
+    ],
+)
+def test_invalid_authentication_modes_fail_when_settings_load(
+    overrides: dict[str, object], diagnostic: str
+) -> None:
+    with pytest.raises(ValidationError, match=diagnostic) as error:
+        settings(**overrides)
+    assert "hidden.jwt.secret" not in str(error.value)
+    assert "hidden-password" not in str(error.value)
+
+
+def test_certificate_validation_does_not_expose_files_or_contents(tmp_path: Path) -> None:
+    certificate = tmp_path / "private-client-cert.pem"
+    private_key = tmp_path / "private-client-key.pem"
+    certificate.write_text("invalid certificate content")
+    for key_exists in (False, True):
+        if key_exists:
+            private_key.write_text("invalid private key content")
+        with pytest.raises(ValidationError, match="accessible PEM files") as error:
+            settings(auth_mode="certificate", client_cert=certificate, client_key=private_key)
+        assert private_key.name not in str(error.value)
+        assert certificate.name not in str(error.value)
+        assert "invalid private key content" not in str(error.value)

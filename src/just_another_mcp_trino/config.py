@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import ipaddress
 import re
+import ssl
+from base64 import b64encode
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,9 +22,15 @@ from pydantic import (
     model_validator,
 )
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from trino.auth import BasicAuthentication
+from trino.auth import (
+    Authentication,
+    BasicAuthentication,
+    CertificateAuthentication,
+    JWTAuthentication,
+)
 
 NonEmptyString = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+AuthMode = Literal["none", "basic", "jwt", "certificate"]
 _HEADER_BUDGET = 4096
 _MAX_HEADER_ITEMS = 32
 _PROPERTY_NAME = re.compile(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*")
@@ -90,7 +98,7 @@ class Settings(BaseSettings):
     """Connection and result limits; dotenv files are loaded only when requested.
 
     Pass ``_env_file=path`` to explicitly read a dotenv file. Environment variables
-    take precedence over values in that file. Passwords never appear in the model
+    take precedence over values in that file. Secrets never appear in the model
     representation or formatted validation errors.
     """
 
@@ -103,7 +111,12 @@ class Settings(BaseSettings):
 
     host: NonEmptyString
     user: NonEmptyString
+    auth_mode: AuthMode | None = None
+    auth_user: NonEmptyString | None = None
     password: SecretStr | None = Field(default=None, min_length=1, repr=False)
+    jwt_token: SecretStr | None = Field(default=None, min_length=1, repr=False)
+    client_cert: Path | None = Field(default=None, repr=False)
+    client_key: Path | None = Field(default=None, repr=False)
     port: int = Field(default=443, ge=1, le=65535)
     http_scheme: Literal["https", "http"] = "https"
     catalog: NonEmptyString | None = None
@@ -181,7 +194,7 @@ class Settings(BaseSettings):
                 ) from None
         return value
 
-    @field_validator("user", "catalog", "schema_", "source")
+    @field_validator("user", "auth_user", "catalog", "schema_", "source")
     @classmethod
     def validate_header(cls, value: str | None) -> str | None:
         if value is not None and not valid_header_text(value):
@@ -275,23 +288,107 @@ class Settings(BaseSettings):
                 raise ValueError("ca_bundle must point to an existing CA bundle file")
         return value
 
+    @field_validator("jwt_token")
+    @classmethod
+    def validate_token(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and not re.fullmatch(
+            r"[A-Za-z0-9._~+/-]+=*", value.get_secret_value()
+        ):
+            raise ValueError("TRINO_JWT_TOKEN must be a nonempty bearer token without whitespace.")
+        return value
+
+    @property
+    def effective_auth_mode(self) -> AuthMode:
+        if self.auth_mode is not None:
+            return self.auth_mode
+        return "basic" if self.password is not None else "none"
+
+    @property
+    def basic_username(self) -> str:
+        return self.auth_user or self.user
+
     @model_validator(mode="after")
-    def require_https_for_secrets_and_ca(self) -> Settings:
+    def validate_authentication(self) -> Settings:
+        mode = self.effective_auth_mode
+        if mode != "basic" and (self.auth_user is not None or self.password is not None):
+            raise ValueError(
+                "TRINO_AUTH_USER and TRINO_PASSWORD are only valid for Basic authentication."
+            )
+        if mode != "jwt" and self.jwt_token is not None:
+            raise ValueError("TRINO_JWT_TOKEN requires TRINO_AUTH_MODE=jwt.")
+        if mode != "certificate" and (self.client_cert is not None or self.client_key is not None):
+            raise ValueError(
+                "TRINO_CLIENT_CERT and TRINO_CLIENT_KEY require TRINO_AUTH_MODE=certificate."
+            )
         if self.http_scheme != "https":
-            if self.password is not None:
-                raise ValueError("password authentication requires HTTPS")
+            if mode != "none":
+                label = "password" if mode == "basic" else mode
+                raise ValueError(f"{label} authentication requires HTTPS")
             if self.extra_credentials:
                 raise ValueError("extra credentials require HTTPS")
             if self.ca_bundle is not None:
                 raise ValueError("a CA bundle requires HTTPS")
+        if mode == "basic":
+            if self.password is None:
+                raise ValueError("Basic authentication requires TRINO_PASSWORD.")
+            if ":" in self.basic_username:
+                raise ValueError("The Basic username must not contain a colon.")
+            try:
+                self.password.get_secret_value().encode("latin-1")
+            except UnicodeError:
+                raise ValueError(
+                    "TRINO_PASSWORD must be encodable by Basic authentication."
+                ) from None
+        elif mode == "jwt" and self.jwt_token is None:
+            raise ValueError("JWT authentication requires TRINO_JWT_TOKEN.")
+        elif mode == "certificate":
+            if self.client_cert is None or self.client_key is None:
+                raise ValueError(
+                    "Certificate authentication requires TRINO_CLIENT_CERT and TRINO_CLIENT_KEY."
+                )
+            try:
+                ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT).load_cert_chain(
+                    self.client_cert.expanduser(), self.client_key.expanduser(), password=""
+                )
+            except (OSError, ValueError, RuntimeError):
+                raise ValueError(
+                    "TRINO_CLIENT_CERT and TRINO_CLIENT_KEY must be accessible PEM files "
+                    "with a matching, unencrypted private key."
+                ) from None
         return self
+
+    def _authentication(self) -> Authentication | None:
+        """Create a fresh adapter from the selected, validated settings."""
+        match self.effective_auth_mode:
+            case "basic":
+                assert self.password is not None
+                return BasicAuthentication(self.basic_username, self.password.get_secret_value())
+            case "jwt":
+                assert self.jwt_token is not None
+                return JWTAuthentication(self.jwt_token.get_secret_value())
+            case "certificate":
+                assert self.client_cert is not None and self.client_key is not None
+                return CertificateAuthentication(
+                    str(self.client_cert.expanduser()), str(self.client_key.expanduser())
+                )
+            case "none":
+                return None
 
     def redact(self, text: str) -> str:
         """Mask configured secrets, including the driver's URL-encoded header values."""
         secrets = list(self.extra_credentials.values())
+        variants: set[str] = set()
+        if self.jwt_token is not None:
+            secrets.append(self.jwt_token)
         if self.password is not None:
             secrets.append(self.password)
-        variants = set()
+            with suppress(UnicodeError):
+                pair = f"{self.basic_username}:{self.password.get_secret_value()}"
+                variants.add(b64encode(pair.encode("latin-1")).decode("ascii"))
+        for path in (self.client_cert, self.client_key):
+            if path is not None:
+                with suppress(RuntimeError):
+                    variants.add(str(path.expanduser()))
         for value in secrets:
             raw = value.get_secret_value()
             if raw:
@@ -310,11 +407,6 @@ class Settings(BaseSettings):
         properties = validate_session_properties(
             {**self.session_properties, **(session_properties or {})}
         )
-        auth = (
-            BasicAuthentication(self.user, self.password.get_secret_value())
-            if self.password is not None
-            else None
-        )
         return {
             "host": f"[{self.host}]" if ":" in self.host else self.host,
             "port": self.port,
@@ -322,7 +414,7 @@ class Settings(BaseSettings):
             "catalog": self.catalog,
             "schema": self.schema_,
             "http_scheme": self.http_scheme,
-            "auth": auth,
+            "auth": self._authentication(),
             "verify": str(self.ca_bundle) if self.ca_bundle is not None else True,
             "request_timeout": self.request_timeout_seconds,
             "session_properties": {

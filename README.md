@@ -25,9 +25,9 @@ opening an interactive SQL prompt. Configuration is validated at startup and
 the connection is opened when a tool runs. Dotenv files are loaded only when
 passed explicitly; environment variables take precedence.
 
-The first version supports password authentication and connections without
-authentication. Password authentication requires HTTPS. TLS certificates are
-verified; use `TRINO_CA_BUNDLE` for a private certificate authority.
+The server supports Basic authentication, JWT, client certificates, and
+connections without authentication. Basic, JWT, and client certificates
+require HTTPS. Use `TRINO_CA_BUNDLE` to trust a private certificate authority.
 
 ## Connect an MCP client
 
@@ -116,9 +116,14 @@ repeated.
 | Environment variable | Default | Description |
 | --- | --- | --- |
 | `TRINO_HOST` | Required | Bare hostname or IP address, without scheme, port, or path. |
-| `TRINO_USER` | Required | Trino username. |
-| `TRINO_PASSWORD` | Unset | Password for Basic authentication; omit for no authentication. |
-| `TRINO_HTTP_SCHEME` | `https` | `https` or `http`; passwords and extra credentials require HTTPS. |
+| `TRINO_USER` | Required | Trino session username, even when authentication is disabled. |
+| `TRINO_AUTH_MODE` | Inferred | `none`, `basic`, `jwt`, or `certificate`. With no explicit mode, the server selects Basic when `TRINO_PASSWORD` is set and `none` otherwise. |
+| `TRINO_AUTH_USER` | `TRINO_USER` | Optional login for Basic authentication when it differs from the Trino session username. |
+| `TRINO_PASSWORD` | Unset | Required for Basic authentication. |
+| `TRINO_JWT_TOKEN` | Unset | Required for `jwt`; the token to send as a bearer credential. |
+| `TRINO_CLIENT_CERT` | Unset | Path to the client certificate in PEM format; required for `certificate`. |
+| `TRINO_CLIENT_KEY` | Unset | Path to the unencrypted client private key in PEM format; required for `certificate`. |
+| `TRINO_HTTP_SCHEME` | `https` | `https` or `http`; authentication and extra credentials require HTTPS. |
 | `TRINO_PORT` | `443` | Coordinator port. Set explicitly when using HTTP. |
 | `TRINO_CATALOG` | Unset | Default catalog for unqualified SQL names. |
 | `TRINO_SCHEMA` | Unset | Default schema for unqualified SQL names. Requires a configured catalog or a `catalog` argument to `open_session`. |
@@ -139,6 +144,14 @@ repeated.
 | `TRINO_MAX_SESSIONS_PER_CLIENT` | `8` | Managed sessions per MCP connection, from 1 to 1024. |
 | `TRINO_SESSION_IDLE_TTL_SECONDS` | `300` | Idle timeout for a managed session, from 1 to 86400 seconds. |
 | `TRINO_SESSION_MAX_LIFETIME_SECONDS` | `3600` | Maximum managed session age, from 1 to 604800 seconds. |
+
+Set only the credentials for the selected mode. Startup rejects missing
+credentials, missing certificate files, and credentials from multiple modes.
+An existing `.env` with just `TRINO_USER` and `TRINO_PASSWORD` for authentication
+still selects Basic. TLS always verifies the coordinator certificate;
+`TRINO_CA_BUNDLE` configures which CA to trust, separately from the client
+certificate and key. The connection uses the selected mode even if a local
+`.netrc` contains credentials. See [.env.example](.env.example) for mode examples.
 
 Optional `.env` settings, with a placeholder for a connector secret:
 
@@ -164,9 +177,9 @@ The byte budget includes result metadata. MCP framing and a client's text
 representation of the result are outside that budget. A result whose metadata
 alone exceeds the budget returns an error.
 
-For a local Trino installation without authentication, omit `TRINO_PASSWORD`,
-`TRINO_EXTRA_CREDENTIALS` and `TRINO_CA_BUNDLE`, then set
-`TRINO_HTTP_SCHEME=http` and `TRINO_PORT=8080`.
+For a local Trino installation without authentication, set `TRINO_AUTH_MODE=none`,
+`TRINO_HTTP_SCHEME=http`, and `TRINO_PORT=8080`. Leave authentication credentials,
+`TRINO_EXTRA_CREDENTIALS`, and `TRINO_CA_BUNDLE` unset.
 
 ## Query scope
 

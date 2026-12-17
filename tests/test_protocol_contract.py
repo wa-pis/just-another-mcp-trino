@@ -3,17 +3,18 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote_plus
 
 import pytest
 import trino.dbapi
-from requests import Request
+from requests import Request, Response, Session
 from support.mcp import mcp_client
 from support.wire import WireCoordinator, WireRequest, WireResponse, column, query_error
 from trino.exceptions import TrinoConnectionError, TrinoUserError
 
-from just_another_mcp_trino.protocol import SqlPathSession
+from just_another_mcp_trino.protocol import ResultSession, SqlPathSession
 
 
 def connect(coordinator: WireCoordinator, **kwargs: Any) -> Any:
@@ -393,3 +394,28 @@ def test_sql_path_adapter_does_not_mutate_nonstatement_prepared_requests() -> No
         )
         assert prepared.headers["Opaque"] == "untouched"
         assert "X-Trino-Path" not in prepared.headers
+
+
+def test_trino_session_does_not_read_ambient_netrc_auth(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    netrc = tmp_path / "netrc"
+    netrc.write_text("machine trino.example.test login ambient-account password ambient-secret\n")
+    netrc.chmod(0o600)
+    monkeypatch.setenv("NETRC", str(netrc))
+    target = "https://trino.example.test/v1/statement"
+    with Session() as default:
+        assert "Authorization" in default.prepare_request(Request("POST", target)).headers
+    with ResultSession("https://trino.example.test") as trino:
+        initial = trino.prepare_request(Request("POST", target))
+        assert "Authorization" not in initial.headers
+
+        # A same-origin redirect cannot add .netrc auth or replace an explicit scheme.
+        previous = Response()
+        previous.request = initial
+        redirect = trino.prepare_request(Request("GET", target + "/next"))
+        trino.rebuild_auth(redirect, previous)
+        assert "Authorization" not in redirect.headers
+        redirect.headers["Authorization"] = "Bearer fixture.token"
+        trino.rebuild_auth(redirect, previous)
+        assert redirect.headers["Authorization"] == "Bearer fixture.token"

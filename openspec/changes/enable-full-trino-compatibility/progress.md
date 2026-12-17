@@ -1035,3 +1035,45 @@ START TRANSACTION/COMMIT/ROLLBACK и заголовки транзакций. Б
 Отмечена только **5.1: 21/37 complete, 16 осталось**. Далее 5.2: единый
 auth adapter для none/Basic/JWT/certificate. Блокеров и действий пользователя
 нет. Main, версия пакета и draft PR не изменены.
+
+## 2026-12-17 — 5.2: аутентификация none, Basic, JWT и сертификат
+
+- Режим выбирается через `TRINO_AUTH_MODE`; прежняя конфигурация без
+  этой настройки по-прежнему включает Basic при наличии пароля, иначе none.
+  Basic login можно задать отдельно через `TRINO_AUTH_USER`; пользователь
+  SQL остаётся `TRINO_USER`. Выбранный метод использует адаптер официального
+  драйвера. JWT требует токен, certificate — доступную согласованную пару PEM
+  с незашифрованным ключом. Несовместимые настройки и HTTP с секретами
+  отклоняются при запуске. OAuth2/Kerberos/GSSAPI остаются в 5.3–5.4.
+- TLS проверяет координатора, явный CA имеет приоритет. `.netrc` не
+  подмешивает настройки на запросе или redirect. Authorization и TLS client
+  certificate не передаются другому origin. HTTP 401 и сбой TLS дают
+  безопасные категории; JWT и пароль (включая Base64 Basic) скрыты в
+  диагностике. Read-only по умолчанию и явный opt-in full сохранены.
+
+Проверки:
+
+- 17 целевых [проверок конфигурации](../../../tests/test_config.py) и
+  [протокола](../../../tests/test_protocol_contract.py): фабрика, конфликты,
+  отсутствие JWT/PEM, локальная проверка пары и запрет implicit netrc.
+  Семь [MCP/stdio TLS и HTTP wire-тестов](../../../tests/test_mcp_authentication.py):
+  legacy и explicit Basic, раздельные логин и SQL user, отказ без повторной
+  отправки, signed JWT и скрытие секрета, обязательная клиентская TLS-пара,
+  отсутствие client cert на чужом nextUri, none и безопасный отказ при
+  конфликтующей конфигурации. Полный `pytest -q`: **592 passed / 32.92 s**.
+  Ruff check, Ruff format (92 файла), mypy (15 модулей),
+  `uv lock --check --offline` и `git diff --check` прошли.
+- [Live-отчёт](../../../docs/evidence/authentication-profiles-trino-484.json):
+  **40/40** через публичный MCP stdio на двух disposable Trino 484, driver
+  0.341.0, MCP 2.3.0, Python 3.13.14. Explicit none по loopback HTTP и Basic
+  по HTTPS с частным CA подтверждены для stateless и managed запросов,
+  прежний inferred Basic — для legacy query. Неверный пароль, несовпадающий
+  login, none на защищённом coordinator и недоверенный CA отвергнуты.
+  Аудит нашёл один контрольный запрос и ноль отправок для отклонённых вызовов.
+  Данные не менялись. JWT и client certificate подтверждены только на wire,
+  отдельный live hostname mismatch не проверен. Временные стенды удалены,
+  исходный Trino остался healthy.
+
+Отмечена только **5.2: 22/37 complete, 15 осталось**. Далее 5.3: OAuth2 через
+официальный драйвер с ленивым входом и контрактными проверками challenge/refresh.
+Блокеров и действий пользователя нет. Main, версия пакета и draft PR не изменены.

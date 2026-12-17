@@ -1,0 +1,74 @@
+{
+  "tasks": [
+    "5.2"
+  ],
+  "checked_at_utc": "2026-12-17T18:21:35.548861+00:00",
+  "trino_version": "484",
+  "driver_version": "0.341.0",
+  "mcp_version": "2.3.0",
+  "python_version": "3.13.14",
+  "execution_boundary": "public MCP stdio default read-only, owned disposable fixtures",
+  "profiles": {
+    "none": "HTTP loopback, explicit none, no credentials",
+    "basic": "HTTPS verified by fixture CA, explicit and legacy-inferred Basic"
+  },
+  "status": "verified-live",
+  "checks": {
+    "basic_coordinator_requires_credentials": true,
+    "explicit_basic_capabilities": true,
+    "explicit_basic_read_only_default": true,
+    "explicit_basic_query_completed": true,
+    "explicit_basic_version_and_identity": true,
+    "explicit_basic_open": true,
+    "explicit_basic_handle": true,
+    "explicit_basic_managed_read": true,
+    "explicit_basic_managed_identity": true,
+    "explicit_basic_close": true,
+    "explicit_basic_close_acknowledged": true,
+    "positive_audit_control_completed": true,
+    "positive_audit_control_value": true,
+    "inferred_basic_capabilities": true,
+    "inferred_basic_read_only_default": true,
+    "inferred_basic_query_completed": true,
+    "inferred_basic_version_and_identity": true,
+    "wrong_password_mcp_error": true,
+    "wrong_password_password_not_echoed": true,
+    "wrong_auth_user_mcp_error": true,
+    "wrong_auth_user_password_not_echoed": true,
+    "none_to_basic_mcp_error": true,
+    "none_to_basic_password_not_echoed": true,
+    "untrusted_ca_direct_tls_control": true,
+    "untrusted_ca_mcp_error": true,
+    "untrusted_ca_password_not_echoed": true,
+    "only_authenticated_control_reached_coordinator": true,
+    "basic_fixture_removed": true,
+    "explicit_none_capabilities": true,
+    "explicit_none_read_only_default": true,
+    "explicit_none_query_completed": true,
+    "explicit_none_version_and_identity": true,
+    "explicit_none_open": true,
+    "explicit_none_handle": true,
+    "explicit_none_managed_read": true,
+    "explicit_none_managed_identity": true,
+    "explicit_none_close": true,
+    "explicit_none_close_acknowledged": true,
+    "none_fixture_removed": true,
+    "report_has_no_runtime_secrets": true
+  },
+  "rejection_categories": {
+    "wrong_password": "Trino authentication failed",
+    "wrong_auth_user": "Trino authentication failed",
+    "none_to_basic": "Trino authentication failed",
+    "untrusted_ca": "TLS connection failed"
+  },
+  "coordinator_audit": {
+    "accepted_control_submissions": 1,
+    "denied_query_submissions": 0
+  },
+  "not_claimed": [
+    "live JWT",
+    "live client certificate",
+    "hostname-mismatch TLS probe"
+  ],
+  "database_mutations": 0
+}

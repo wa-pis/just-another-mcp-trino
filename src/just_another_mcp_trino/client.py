@@ -306,12 +306,22 @@ class TrinoClient:
                 outcome="outcome_unknown",
             )
 
-        def transport_failure(message: str) -> ExecutionError:
+        def transport_failure(message: str, *, error_name: str | None = None) -> ExecutionError:
             if transaction_involved:
                 return unknown_transaction()
             if temporary is None and connection is not None:
-                return SessionConnectionError(message, query_id=getattr(cursor, "query_id", None))
-            return ExecutionError(message)
+                return SessionConnectionError(
+                    message, error_name=error_name, query_id=getattr(cursor, "query_id", None)
+                )
+            return ExecutionError(message, error_name=error_name)
+
+        def tls_failure() -> ExecutionError:
+            message = (
+                "TLS connection failed. Check the coordinator certificate and TRINO_CA_BUNDLE."
+            )
+            if self.settings.effective_auth_mode == "certificate":
+                message += " Check the configured client certificate and key."
+            return transport_failure(message, error_name="TRINO_TLS_ERROR")
 
         lease_http = connection.http_session if connection is not None else None
         if lease_http is not None:
@@ -442,7 +452,9 @@ class TrinoClient:
             ) from None
         except TrinoAuthError:
             raise transport_failure(
-                "Trino authentication failed. Check your username and password."
+                f"Trino authentication failed using {self.settings.effective_auth_mode}. "
+                "Check the selected authentication settings.",
+                error_name="TRINO_AUTHENTICATION_ERROR",
             ) from None
         except StatementStopped:
             if transaction_involved:
@@ -451,14 +463,15 @@ class TrinoClient:
                 "The managed statement stopped with its session."
             ) from None
         except request_errors.SSLError:
-            raise transport_failure(
-                "TLS connection failed. Check the coordinator certificate and TRINO_CA_BUNDLE."
-            ) from None
+            raise tls_failure() from None
         except request_errors.Timeout:
             raise transport_failure(
                 "Trino HTTP request timed out. Check connectivity or the request timeout setting."
             ) from None
-        except (TrinoConnectionError, request_errors.ConnectionError):
+        except (TrinoConnectionError, request_errors.ConnectionError) as error:
+            # Trino's DBAPI wraps requests errors after statement POST and GET.
+            if isinstance(error.__cause__ or error.__context__, request_errors.SSLError):
+                raise tls_failure() from None
             raise transport_failure(
                 "Cannot connect to Trino. Check the coordinator host, port, and network access."
             ) from None
