@@ -186,19 +186,19 @@ class TrinoClient:
         session_properties: dict[str, str] | None = None,
     ) -> ConnectedTrino:
         """Create a managed connection with validated per-session overrides."""
-        kwargs = self.settings.connection_kwargs()
+        try:
+            kwargs = self.settings.connection_kwargs(session_properties=session_properties)
+        except ValueError as error:
+            raise ExecutionError(str(error)) from None
         for key, value in (("catalog", catalog), ("schema", schema), ("timezone", timezone)):
             if value is not None:
                 kwargs[key] = value
-        if kwargs["schema"] is not None and kwargs["catalog"] is None:
-            raise ExecutionError("An initial schema requires a catalog argument or TRINO_CATALOG.")
-        if session_properties is not None:
-            # Server-owned limits always win over initial session properties.
-            kwargs["session_properties"] = {**session_properties, **kwargs["session_properties"]}
         try:
             return self._connect(
                 kwargs, detailed=True, managed_state=self.settings.access_mode == "full"
             )
+        except ExecutionError:
+            raise
         except Exception:
             raise ExecutionError(
                 "Cannot open a Trino session. Check the connection settings."
@@ -208,6 +208,8 @@ class TrinoClient:
     def _connect(
         kwargs: dict[str, Any], *, detailed: bool, managed_state: bool = False
     ) -> ConnectedTrino:
+        if kwargs["schema"] is not None and kwargs["catalog"] is None:
+            raise ExecutionError("An initial schema requires a catalog argument or TRINO_CATALOG.")
         http_session = ResultSession(
             f"{kwargs['http_scheme']}://{kwargs['host']}:{kwargs['port']}",
             variant_binary=True,
@@ -525,13 +527,13 @@ class TrinoClient:
         warnings = []
         for warning in metadata.warnings:
             value = warning.model_dump()
-            value["message"] = self._redact_text(value["message"])
-            value["warningCode"]["name"] = self._redact_text(value["warningCode"]["name"])
+            value["message"] = self.settings.redact(value["message"])
+            value["warningCode"]["name"] = self.settings.redact(value["warningCode"]["name"])
             warnings.append(QueryWarning.model_validate(value))
         return StatementResult(
             **result.model_dump(),
             update_type=(
-                self._redact_text(metadata.update_type)
+                self.settings.redact(metadata.update_type)
                 if metadata.update_type is not None
                 else None
             ),
@@ -547,10 +549,5 @@ class TrinoClient:
                 "Select fewer columns or increase the result limit."
             )
 
-    def _redact_text(self, message: str) -> str:
-        if self.settings.password is not None:
-            message = message.replace(self.settings.password.get_secret_value(), "[redacted]")
-        return message
-
     def _safe_message(self, message: str) -> str:
-        return self._redact_text(message)[:2000]
+        return self.settings.redact(message)[:2000]

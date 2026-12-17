@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import re
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -11,8 +10,6 @@ from secrets import token_urlsafe
 from threading import Event, Lock
 from time import monotonic
 from typing import Annotated, TypedDict
-from urllib.parse import quote
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -22,11 +19,14 @@ from just_another_mcp_trino.client import (
     SessionConnectionError,
     TrinoClient,
 )
-from just_another_mcp_trino.config import SessionLimits
+from just_another_mcp_trino.config import (
+    SessionLimits,
+    valid_header_text,
+    validate_session_properties,
+    validate_timezone,
+)
 
 SessionId = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{43}$", min_length=43, max_length=43)]
-_PROPERTY_NAME = re.compile(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*")
-_RESERVED_PROPERTIES = frozenset({"query_max_run_time", "time_zone_id"})
 _UNKNOWN = "Unknown or unavailable session_id."
 _BUSY = "This Trino session is busy; wait for its current operation to finish."
 _CLEANUP_FAILED = "The session was invalidated, but connection cleanup failed."
@@ -57,43 +57,19 @@ class SessionContext(BaseModel):
     @field_validator("catalog", "schema_")
     @classmethod
     def validate_header_name(cls, value: str | None) -> str | None:
-        if value is not None and (
-            value.strip() != value
-            or any(not (32 <= ord(char) <= 255) or 127 <= ord(char) <= 159 for char in value)
-        ):
+        if value is not None and not valid_header_text(value):
             raise ValueError("Catalog and schema must be valid HTTP header text.")
         return value
 
     @field_validator("timezone")
     @classmethod
-    def validate_timezone(cls, value: str | None) -> str | None:
-        if value is not None:
-            try:
-                ZoneInfo(value)
-            except (ZoneInfoNotFoundError, ValueError, UnicodeError):
-                raise ValueError("Timezone must be an available IANA zone.") from None
-        return value
+    def validate_zone(cls, value: str | None) -> str | None:
+        return validate_timezone(value) if value is not None else None
 
     @field_validator("session_properties")
     @classmethod
     def validate_properties(cls, value: dict[str, str] | None) -> dict[str, str] | None:
-        if value is None:
-            return None
-        encoded_length = 0
-        for key, item in value.items():
-            if len(key) > 256 or _PROPERTY_NAME.fullmatch(key) is None:
-                raise ValueError("Invalid session property name.")
-            if key.lower() in _RESERVED_PROPERTIES:
-                raise ValueError("Use the configured query timeout and the timezone argument.")
-            if len(item) > 1024 or any(ord(char) < 32 or 127 <= ord(char) <= 159 for char in item):
-                raise ValueError("Invalid session property value.")
-            try:
-                encoded_length += len(key) + len(quote(item)) + 2
-            except UnicodeError:
-                raise ValueError("Invalid session property value.") from None
-        if encoded_length > 4096:
-            raise ValueError("Encoded session properties exceed the 4096-byte budget.")
-        return value
+        return validate_session_properties(value) if value is not None else None
 
     def connection_options(self) -> _ConnectionOptions:
         # A frozen model's dict remains mutable. Validate and copy before the

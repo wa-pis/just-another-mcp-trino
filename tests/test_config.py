@@ -251,3 +251,91 @@ def test_invalid_session_limits_fail_at_startup_without_echoing_input(
     with pytest.raises(ValidationError, match=name) as error:
         settings(**{name: value})
     assert "private-invalid-limit" not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "diagnostic"),
+    [
+        ("source", "bad\r\nsource", "HTTP header"),
+        ("source", "s" * 257, "at most 256"),
+        ("timezone", "../UTC", "IANA"),
+        ("roles", {"bad=catalog": "NONE"}, "role catalog"),
+        ("roles", {"memory": "ROLE{typed-twice}"}, "plain role"),
+        ("roles", {f"cat{i}": "é" * 256 for i in range(3)}, "4096-byte header"),
+        ("client_tags", ["good", "smuggled,tag"], "without commas"),
+        ("client_tags", [f"tag-{i}" for i in range(33)], "32 client tags"),
+        ("session_properties", {"QUERY_MAX_RUN_TIME": "500h"}, "configured query timeout"),
+        ("session_properties", {"time_zone_id": "UTC"}, "timezone"),
+        ("session_properties", {"invalid,key": "value"}, "property name"),
+        ("session_properties", {"large": "€" * 512}, "4096-byte budget"),
+        ("extra_credentials", {"invalid,key": "fixture-value"}, "credential name"),
+        ("extra_credentials", {"connector.token": 10}, "nonempty strings"),
+        ("extra_credentials", {"connector.token": ""}, "nonempty strings"),
+        ("extra_credentials", {"connector.token": "€" * 512}, "4096-byte header"),
+        ("request_timeout_seconds", True, "boolean"),
+        ("query_timeout_seconds", True, "boolean"),
+    ],
+)
+def test_invalid_initial_configuration_fails_before_using_the_driver(
+    name: str, value: object, diagnostic: str
+) -> None:
+    with pytest.raises(ValidationError, match=diagnostic) as error:
+        settings(**{name: value})
+    assert name in str(error.value)
+    assert "fixture-value" not in str(error.value)
+
+
+def test_https_is_required_for_extra_credentials_and_ca_bundle(tmp_path: Path) -> None:
+    ca_bundle = tmp_path / "ca.pem"
+    ca_bundle.touch()
+    with pytest.raises(ValidationError, match="CA bundle requires HTTPS"):
+        settings(http_scheme="http", ca_bundle=ca_bundle)
+
+    secret = "local-credential-sentinel"
+    with pytest.raises(ValidationError, match="extra credentials require HTTPS") as error:
+        settings(http_scheme="http", extra_credentials={"connector.token": secret})
+    assert secret not in str(error.value)
+
+
+def test_extra_credential_repr_and_nested_validation_dont_expose_secret() -> None:
+    raw = "extra credential + / sentinel"
+    config = settings(extra_credentials={"connector.token": raw})
+    assert raw not in repr(config)
+    assert raw not in config.model_dump_json()
+    assert dict(config.connection_kwargs()["extra_credential"]) == {"connector.token": raw}
+
+    # Pydantic error locations must not quote dynamic keys even for bad inputs.
+    with pytest.raises(ValidationError, match="credential name") as error:
+        settings(extra_credentials={"secret,sentinel": raw})
+    assert raw not in str(error.value)
+    assert "secret,sentinel" not in str(error.value)
+
+
+def test_merged_property_budget_applies_before_constructing_a_managed_connection() -> None:
+    from just_another_mcp_trino.client import ExecutionError, TrinoClient
+
+    config = settings(session_properties={"join_distribution_type": "BROADCAST", "a": "x" * 1024})
+    assert config.connection_kwargs(session_properties={"join_distribution_type": "AUTOMATIC"})[
+        "session_properties"
+    ] == {
+        "join_distribution_type": "AUTOMATIC",
+        "a": "x" * 1024,
+        "query_max_run_time": "60s",
+    }
+    # The separate maps are valid. Combining them exceeds the wire header budget.
+    with pytest.raises(ExecutionError, match="4096-byte budget"):
+        TrinoClient(config).connect(
+            session_properties={f"property_{i}": "x" * 1024 for i in range(3)}
+        )
+
+
+def test_schema_requires_a_catalog_on_stateless_and_managed_sql() -> None:
+    from just_another_mcp_trino.client import ExecutionError, TrinoClient
+
+    client = TrinoClient(settings(schema="analytics"))
+    with pytest.raises(ExecutionError, match="requires a catalog"):
+        client.execute("SELECT 1")
+    with pytest.raises(ExecutionError, match="requires a catalog"):
+        client.connect()
+    resource = client.connect(catalog="hive")
+    resource.close()

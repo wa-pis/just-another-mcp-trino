@@ -187,12 +187,10 @@ def create_server(settings: Settings, client: TrinoClient | None = None) -> MCPS
                 await anyio.to_thread.run_sync(sessions.close_owner, owner)
 
     def execution_failure(error: ExecutionError) -> CallToolResult:
-        password = settings.password.get_secret_value() if settings.password else None
-
         def safe_text(value: object) -> str | None:
             if not isinstance(value, str):
                 return None
-            return value.replace(password, "[redacted]") if password else value
+            return settings.redact(value)
 
         return _tool_failure(
             safe_text(str(error)) or "Trino execution failed.",
@@ -228,7 +226,7 @@ def create_server(settings: Settings, client: TrinoClient | None = None) -> MCPS
         try:
             return trino.execute(sql, max_rows=max_rows, parameters=parameters)
         except (ExecutionError, ValueError) as error:
-            raise ToolError(str(error)) from None
+            raise ToolError(settings.redact(str(error))) from None
 
     def identifier(value: str) -> str:
         try:
@@ -322,7 +320,7 @@ def create_server(settings: Settings, client: TrinoClient | None = None) -> MCPS
             except ExecutionError as error:
                 return execution_failure(error)
             except ValueError as error:
-                return _tool_failure(str(error))
+                return _tool_failure(settings.redact(str(error)))
             return _success(result)
 
         if stop is None:

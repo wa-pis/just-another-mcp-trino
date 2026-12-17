@@ -65,6 +65,22 @@ SqlPathSession остаётся в исходных wire-проверках.
 
 ## Инвентаризация headers и capabilities
 
+Настройки запуска передаются в параметры официального драйвера. Он отправляет
+`TRINO_SOURCE` как `X-Trino-Source`, `TRINO_CLIENT_TAGS` как
+`X-Trino-Client-Tags`, `TRINO_ROLES` как `X-Trino-Role`,
+`TRINO_SESSION_PROPERTIES` как `X-Trino-Session`, `TRINO_TIMEZONE` как
+`X-Trino-Time-Zone` и `TRINO_EXTRA_CREDENTIALS` как
+`X-Trino-Extra-Credential`. Свойства и дополнительные учётные данные передаются
+парами имя–значение; драйвер экранирует значения. Именованную роль указывают
+без обёртки `ROLE{…}`. Семантику заголовков определяет
+[протокол Trino](https://trino.io/docs/current/develop/client-protocol.html#client-request-headers).
+
+Заголовок `X-Trino-Extra-Credential` содержит секреты для коннектора и требует
+HTTPS. Настройки не предоставляют произвольных HTTP-заголовков. Managed и
+stateless вызовы получают одинаковую исходную конфигурацию; `open_session`
+может переопределить начальные каталог, схему, часовой пояс и отдельные
+свойства сессии. См. [начальный контекст](mcp-sessions.md#начальный-контекст).
+
 | Контракт Trino 484 | Драйвер 0.341.0 | Доказательство / следующая задача |
 | --- | --- | --- |
 | Catalog/schema set headers | Применяет | Managed full: wire и Trino 484, обновление после успешной последней страницы |

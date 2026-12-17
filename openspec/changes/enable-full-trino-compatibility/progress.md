@@ -993,3 +993,45 @@ START TRANSACTION/COMMIT/ROLLBACK и заголовки транзакций. Б
 Отмечена только **4.6: 20/37 complete, 17 осталось**. Далее 5.1: конфигурация
 подключения, заголовки и проверка redaction. Блокеров и действий пользователя
 нет. Main, версия пакета и draft PR не изменены.
+
+## 2026-12-17 — 5.1: начальная конфигурация подключения
+
+- Добавлены `TRINO_SOURCE`, `TRINO_ROLES`, `TRINO_CLIENT_TAGS`,
+  `TRINO_SESSION_PROPERTIES`, `TRINO_TIMEZONE` и `TRINO_EXTRA_CREDENTIALS`.
+  Они передаются через публичные аргументы официального драйвера. Контекст
+  наследуется во всех новых соединениях; свойства из `open_session` заменяют
+  только одноимённые свойства новой сессии, а лимит `query_max_run_time`
+  сохраняется. Формат и размер заголовков проверяются локально. TLS и read-only
+  по умолчанию сохранены. Схема без эффективного каталога, HTTP с секретами
+  или с CA bundle отклоняются до отправки SQL.
+- Extra credentials передаются по HTTPS только на statement endpoint
+  настроенного координатора. Переход на другой origin удаляет также
+  Authorization, в том числе при прямом nextUri. Значения и URL-encoded формы
+  скрыты в ошибках, warnings и stderr; ключи входных JSON-объектов не
+  включаются в ошибки CLI. Параметры внешней авторизации относятся к 5.2–5.4.
+
+Проверки:
+
+- 85 [конфигурационных тестов](../../../tests/test_config.py), включая
+  противоречивые параметры TLS, поля с управляющими символами, неверный IANA
+  timezone, ограничения query/header и отсутствие секретов в диагностике.
+  Четыре [MCP/stdio wire-сценария](../../../tests/test_mcp_connection_settings.py)
+  подтвердили заголовки stateless и managed запросов, приоритет managed свойств,
+  реальную TLS-передачу Basic и extra credentials, redaction в ошибке,
+  предупреждении MCP и stderr официального драйвера. После redirect и чужого
+  nextUri второй адрес не получил Authorization или extra credentials.
+  Полный `pytest -q`: **568 passed / 30.21 s**. Ruff check, Ruff format (90
+  файлов), mypy (15 модулей), `uv lock --check --offline` и `git diff --check`
+  прошли.
+- [Live-отчёт](../../../docs/evidence/connection-configuration-trino-484.json):
+  **72/72** через публичный MCP stdio на disposable Trino 484, driver 0.341.0,
+  MCP 2.3.0, Python 3.13.14, HTTPS/Basic в режиме read-only. Проверки SQL и
+  coordinator QueryInfo для собственных запросов подтвердили source, tags,
+  роль Memory NONE, catalog/schema/timezone и свойства сессии. Переопределение
+  каталога, зоны и свойства в managed контексте не меняет следующий stateless
+  запрос. Данные не менялись; live connector с extra credentials и вход во
+  внешний provider не заявлены. Временная fixture удалена, исходная здорова.
+
+Отмечена только **5.1: 21/37 complete, 16 осталось**. Далее 5.2: единый
+auth adapter для none/Basic/JWT/certificate. Блокеров и действий пользователя
+нет. Main, версия пакета и draft PR не изменены.

@@ -32,7 +32,7 @@
 
 ## 5. Подключения, авторизация и протокол
 
-- [ ] 5.1 Расширить configuration для source, roles, tags, session properties и context; тестами проверить применённые headers, противоречивые параметры, валидируемые limits и redaction extra credentials.
+- [x] 5.1 Расширить configuration для source, roles, tags, session properties и context; тестами проверить применённые headers, противоречивые параметры, валидируемые limits и redaction extra credentials.
 - [ ] 5.2 Реализовать единый auth adapter для none/Basic/JWT/certificate с совместимостью 0.1.1; контрактными тестами проверить все конфигурации, live none/Basic и ранние ошибки отсутствующих сертификатов/токенов.
 - [ ] 5.3 Подключить OAuth2 через официальный driver flow с lazy initialization; тестами проверить отсутствие browser/login на tools/list, корректный challenge/refresh и безопасную ошибку без внешнего provider.
 - [ ] 5.4 Добавить optional Kerberos/GSSAPI extras и проверку их prerequisites; тестами проверить адаптеры и объяснимые ранние ошибки без fallback/утечек, пометить внешнюю live-интеграцию отдельно.

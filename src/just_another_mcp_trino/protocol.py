@@ -24,6 +24,7 @@ from just_another_mcp_trino.result_protocol import ResultEncodingError, validate
 _PATH = "X-Trino-Path"
 _SET_PATH = "X-Trino-Set-Path"
 _CAPABILITIES = "X-Trino-Client-Capabilities"
+_EXTRA_CREDENTIAL = "X-Trino-Extra-Credential"
 _ROLE = "X-Trino-Role"
 _SET_ROLE = "X-Trino-Set-Role"
 _ORIGINAL_USER = "X-Trino-Original-User"
@@ -152,6 +153,8 @@ class SqlPathSession(_CoordinatorSession):
 
     def rebuild_auth(self, prepared_request: PreparedRequest, response: Response) -> None:
         super().rebuild_auth(prepared_request, response)
+        if not self._is_statement(prepared_request.url):
+            prepared_request.headers.pop(_EXTRA_CREDENTIAL, None)
         if self._is_statement(response.request.url) and not self._is_statement(
             prepared_request.url
         ):
@@ -432,8 +435,15 @@ class ResultSession(_CoordinatorSession):
                 if capability not in capabilities:
                     capabilities.append(capability)
             request.headers[_CAPABILITIES] = ",".join(capabilities)
-        elif managed is not None:
-            self._strip_trino_headers(request)
+        else:
+            # Extra credentials are coordinator-only even on stateless connections.
+            request.headers.pop(_EXTRA_CREDENTIAL, None)
+            if _origin(request.url) != self._coordinator_origin:
+                # A nextUri creates a fresh request and Session.auth applies to it
+                # even without a redirect. Do not send coordinator authentication.
+                request.headers.pop("Authorization", None)
+            if managed is not None:
+                self._strip_trino_headers(request)
         return super().send(request, **kwargs)
 
     @staticmethod
@@ -446,6 +456,8 @@ class ResultSession(_CoordinatorSession):
 
     def rebuild_auth(self, prepared_request: PreparedRequest, response: Response) -> None:
         super().rebuild_auth(prepared_request, response)
+        if not self._is_statement(prepared_request.url):
+            prepared_request.headers.pop(_EXTRA_CREDENTIAL, None)
         if self._is_statement(response.request.url) and not self._is_statement(
             prepared_request.url
         ):

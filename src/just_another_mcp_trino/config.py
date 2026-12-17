@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import ipaddress
 import re
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any, Literal
+from urllib.parse import quote, quote_plus
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import (
     AliasChoices,
@@ -20,6 +23,54 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from trino.auth import BasicAuthentication
 
 NonEmptyString = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+_HEADER_BUDGET = 4096
+_MAX_HEADER_ITEMS = 32
+_PROPERTY_NAME = re.compile(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*")
+_RESERVED_PROPERTIES = frozenset({"query_max_run_time", "time_zone_id"})
+
+
+def _has_controls(value: str) -> bool:
+    return any(ord(char) < 32 or 127 <= ord(char) <= 159 for char in value)
+
+
+def valid_header_text(value: str) -> bool:
+    return (
+        value.strip() == value
+        and not _has_controls(value)
+        and all(ord(char) <= 255 for char in value)
+    )
+
+
+def _valid_pair_key(value: str) -> bool:
+    return 0 < len(value) <= 256 and all("!" <= char <= "~" and char not in ",=" for char in value)
+
+
+def validate_timezone(value: str) -> str:
+    try:
+        ZoneInfo(value)
+    except (ZoneInfoNotFoundError, ValueError, UnicodeError):
+        raise ValueError("Timezone must be an available IANA zone.") from None
+    return value
+
+
+def validate_session_properties(value: dict[str, str]) -> dict[str, str]:
+    if len(value) > _MAX_HEADER_ITEMS:
+        raise ValueError("Use at most 32 session properties.")
+    encoded_length = max(len(value) - 1, 0)
+    for key, item in value.items():
+        if len(key) > 256 or _PROPERTY_NAME.fullmatch(key) is None:
+            raise ValueError("Invalid session property name.")
+        if key.lower() in _RESERVED_PROPERTIES:
+            raise ValueError("Use the configured query timeout and the timezone setting.")
+        if len(item) > 1024 or _has_controls(item):
+            raise ValueError("Invalid session property value.")
+        try:
+            encoded_length += len(key) + len(quote(item)) + 1
+        except UnicodeError:
+            raise ValueError("Invalid session property value.") from None
+    if encoded_length > _HEADER_BUDGET:
+        raise ValueError("Encoded session properties exceed the 4096-byte budget.")
+    return value
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,6 +113,14 @@ class Settings(BaseSettings):
         serialization_alias="schema",
     )
     ca_bundle: Path | None = None
+    source: Annotated[str, StringConstraints(min_length=1, max_length=256)] = (
+        "just-another-mcp-trino"
+    )
+    timezone: Annotated[str, StringConstraints(min_length=1, max_length=128)] = "UTC"
+    roles: dict[str, str] = Field(default_factory=dict)
+    client_tags: list[str] = Field(default_factory=list)
+    session_properties: dict[str, str] = Field(default_factory=dict, repr=False)
+    extra_credentials: dict[str, SecretStr] = Field(default_factory=dict, repr=False)
     # Access is selected at startup; tool input must never change this policy.
     access_mode: Literal["read-only", "full"] = Field(default="read-only", frozen=True)
     request_timeout_seconds: float = Field(default=30, gt=0, le=300, allow_inf_nan=False)
@@ -81,6 +140,12 @@ class Settings(BaseSettings):
     )
 
     @field_validator(
+        "port",
+        "request_timeout_seconds",
+        "query_timeout_seconds",
+        "max_sql_length",
+        "max_rows",
+        "max_result_bytes",
         "max_sessions",
         "max_sessions_per_client",
         "session_idle_ttl_seconds",
@@ -88,9 +153,9 @@ class Settings(BaseSettings):
         mode="before",
     )
     @classmethod
-    def reject_boolean_session_limits(cls, value: object) -> object:
+    def reject_boolean_limits(cls, value: object) -> object:
         if isinstance(value, bool):
-            raise ValueError("A session limit must be an integer.")
+            raise ValueError("A port or limit must be numeric, not a boolean.")
         return value
 
     def session_limits(self) -> SessionLimits:
@@ -116,12 +181,90 @@ class Settings(BaseSettings):
                 ) from None
         return value
 
-    @field_validator("user", "catalog", "schema_")
+    @field_validator("user", "catalog", "schema_", "source")
     @classmethod
-    def reject_control_characters(cls, value: str | None) -> str | None:
-        if value is not None and any(ord(character) < 32 for character in value):
-            raise ValueError("control characters are not allowed")
+    def validate_header(cls, value: str | None) -> str | None:
+        if value is not None and not valid_header_text(value):
+            raise ValueError("Use valid HTTP header text without control characters.")
         return value
+
+    @field_validator("timezone")
+    @classmethod
+    def validate_zone(cls, value: str) -> str:
+        return validate_timezone(value)
+
+    @field_validator("session_properties")
+    @classmethod
+    def validate_properties(cls, value: dict[str, str]) -> dict[str, str]:
+        return validate_session_properties(value)
+
+    @field_validator("client_tags")
+    @classmethod
+    def validate_tags(cls, value: list[str]) -> list[str]:
+        if len(value) > _MAX_HEADER_ITEMS:
+            raise ValueError("Use at most 32 client tags.")
+        if any(
+            not tag or len(tag) > 256 or "," in tag or not valid_header_text(tag) for tag in value
+        ):
+            raise ValueError("Use valid client tags without commas or surrounding whitespace.")
+        if len(",".join(value)) > _HEADER_BUDGET:
+            raise ValueError("Client tags exceed the 4096-byte header budget.")
+        return value
+
+    @field_validator("roles")
+    @classmethod
+    def validate_roles(cls, value: dict[str, str]) -> dict[str, str]:
+        if len(value) > _MAX_HEADER_ITEMS:
+            raise ValueError("Use at most 32 role assignments.")
+        encoded_length = max(len(value) - 1, 0)
+        for catalog, role in value.items():
+            if not _valid_pair_key(catalog):
+                raise ValueError("Invalid role catalog name.")
+            if (
+                not role
+                or len(role) > 256
+                or role.strip() != role
+                or _has_controls(role)
+                or role.startswith("ROLE{")
+            ):
+                raise ValueError("Use a plain role name, ALL, or NONE.")
+            try:
+                selected = role if role in {"ALL", "NONE"} else f"ROLE{{{role}}}"
+                encoded_length += len(catalog) + len(quote(selected)) + 1
+            except UnicodeError:
+                raise ValueError("Invalid role name.") from None
+        if encoded_length > _HEADER_BUDGET:
+            raise ValueError("Encoded role assignments exceed the 4096-byte header budget.")
+        return value
+
+    @field_validator("extra_credentials", mode="before")
+    @classmethod
+    def validate_extra_credentials(cls, value: object) -> dict[str, SecretStr]:
+        # Validate before Pydantic builds error locations containing dynamic
+        # input keys; even malformed credentials receive only fixed messages.
+        if not isinstance(value, dict) or len(value) > _MAX_HEADER_ITEMS:
+            raise ValueError("Use an object with at most 32 extra credentials.")
+        result: dict[str, SecretStr] = {}
+        encoded_length = 2 * max(len(value) - 1, 0)
+        for key, item in value.items():
+            if not isinstance(key, str) or not _valid_pair_key(key):
+                raise ValueError("Invalid extra credential name.")
+            secret = item.get_secret_value() if isinstance(item, SecretStr) else item
+            if (
+                not isinstance(secret, str)
+                or not secret
+                or len(secret) > 1024
+                or _has_controls(secret)
+            ):
+                raise ValueError("Extra credential values must be nonempty strings.")
+            try:
+                encoded_length += len(key) + len(quote_plus(secret)) + 1
+            except UnicodeError:
+                raise ValueError("Invalid extra credential value.") from None
+            result[key] = SecretStr(secret)
+        if encoded_length > _HEADER_BUDGET:
+            raise ValueError("Encoded extra credentials exceed the 4096-byte header budget.")
+        return result
 
     @field_validator("ca_bundle")
     @classmethod
@@ -133,13 +276,40 @@ class Settings(BaseSettings):
         return value
 
     @model_validator(mode="after")
-    def require_https_for_password(self) -> Settings:
-        if self.password is not None and self.http_scheme != "https":
-            raise ValueError("password authentication requires HTTPS")
+    def require_https_for_secrets_and_ca(self) -> Settings:
+        if self.http_scheme != "https":
+            if self.password is not None:
+                raise ValueError("password authentication requires HTTPS")
+            if self.extra_credentials:
+                raise ValueError("extra credentials require HTTPS")
+            if self.ca_bundle is not None:
+                raise ValueError("a CA bundle requires HTTPS")
         return self
 
-    def connection_kwargs(self) -> dict[str, Any]:
+    def redact(self, text: str) -> str:
+        """Mask configured secrets, including the driver's URL-encoded header values."""
+        secrets = list(self.extra_credentials.values())
+        if self.password is not None:
+            secrets.append(self.password)
+        variants = set()
+        for value in secrets:
+            raw = value.get_secret_value()
+            if raw:
+                variants.add(raw)
+                with suppress(UnicodeError):
+                    variants.update((quote(raw), quote_plus(raw)))
+        if not variants:
+            return text
+        pattern = "|".join(re.escape(value) for value in sorted(variants, key=len, reverse=True))
+        return re.sub(pattern, "[redacted]", text)
+
+    def connection_kwargs(
+        self, *, session_properties: dict[str, str] | None = None
+    ) -> dict[str, Any]:
         """Build arguments for an isolated ``trino.dbapi.connect`` call."""
+        properties = validate_session_properties(
+            {**self.session_properties, **(session_properties or {})}
+        )
         auth = (
             BasicAuthentication(self.user, self.password.get_secret_value())
             if self.password is not None
@@ -155,10 +325,18 @@ class Settings(BaseSettings):
             "auth": auth,
             "verify": str(self.ca_bundle) if self.ca_bundle is not None else True,
             "request_timeout": self.request_timeout_seconds,
-            "session_properties": {"query_max_run_time": f"{self.query_timeout_seconds}s"},
-            "source": "just-another-mcp-trino",
+            "session_properties": {
+                **properties,
+                "query_max_run_time": f"{self.query_timeout_seconds}s",
+            },
+            "source": self.source,
+            "roles": dict(self.roles),
+            "client_tags": list(self.client_tags),
+            "extra_credential": [
+                (key, value.get_secret_value()) for key, value in self.extra_credentials.items()
+            ],
             "max_attempts": 1,
-            "timezone": "UTC",
+            "timezone": self.timezone,
             # Keep protocol values until our type-aware JSON conversion; Python
             # date/datetime cannot represent Trino's full range or precision.
             "legacy_primitive_types": True,

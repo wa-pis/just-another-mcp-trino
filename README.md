@@ -118,11 +118,17 @@ repeated.
 | `TRINO_HOST` | Required | Bare hostname or IP address, without scheme, port, or path. |
 | `TRINO_USER` | Required | Trino username. |
 | `TRINO_PASSWORD` | Unset | Password for Basic authentication; omit for no authentication. |
-| `TRINO_HTTP_SCHEME` | `https` | `https` or `http`; passwords require HTTPS. |
+| `TRINO_HTTP_SCHEME` | `https` | `https` or `http`; passwords and extra credentials require HTTPS. |
 | `TRINO_PORT` | `443` | Coordinator port. Set explicitly when using HTTP. |
 | `TRINO_CATALOG` | Unset | Default catalog for unqualified SQL names. |
-| `TRINO_SCHEMA` | Unset | Default schema for unqualified SQL names. |
-| `TRINO_CA_BUNDLE` | Unset | Path to an existing CA bundle for TLS verification. |
+| `TRINO_SCHEMA` | Unset | Default schema for unqualified SQL names. Requires a configured catalog or a `catalog` argument to `open_session`. |
+| `TRINO_CA_BUNDLE` | Unset | Path to an existing CA bundle; requires HTTPS. |
+| `TRINO_SOURCE` | `just-another-mcp-trino` | Source label for queries sent to Trino. |
+| `TRINO_ROLES` | `{}` | JSON object mapping `system` or a catalog to a bare role name or the uppercase selectors `ALL` and `NONE`. |
+| `TRINO_CLIENT_TAGS` | `[]` | JSON array of client tags. Trino can use these for resource group selection. |
+| `TRINO_SESSION_PROPERTIES` | `{}` | JSON object with string property names and values. |
+| `TRINO_TIMEZONE` | `UTC` | IANA time zone name available to Python. |
+| `TRINO_EXTRA_CREDENTIALS` | `{}` | JSON object of connector credential names and secret string values; transmitted over HTTPS. |
 | `TRINO_ACCESS_MODE` | `read-only` | Set `full` explicitly to allow native SQL writes, DDL and procedures through `execute`. |
 | `TRINO_MAX_SQL_LENGTH` | `100000` | Character limit for `execute` input, from 1 to 100000. |
 | `TRINO_REQUEST_TIMEOUT_SECONDS` | `30` | Timeout for each HTTP request. |
@@ -134,12 +140,33 @@ repeated.
 | `TRINO_SESSION_IDLE_TTL_SECONDS` | `300` | Idle timeout for a managed session, from 1 to 86400 seconds. |
 | `TRINO_SESSION_MAX_LIFETIME_SECONDS` | `3600` | Maximum managed session age, from 1 to 604800 seconds. |
 
+Optional `.env` settings, with a placeholder for a connector secret:
+
+```dotenv
+TRINO_SOURCE=trino-analytics
+TRINO_ROLES='{"system":"NONE"}'
+TRINO_CLIENT_TAGS='["analytics","mcp"]'
+TRINO_SESSION_PROPERTIES='{"join_distribution_type":"AUTOMATIC"}'
+TRINO_TIMEZONE=Europe/Paris
+# TRINO_EXTRA_CREDENTIALS='{"connector-token":"replace_me"}'
+```
+
+Each JSON map or array accepts up to 32 entries and 4096 bytes in its encoded
+Trino header. The server adds its query timeout separately. `TRINO_SOURCE`,
+role values and each tag accept up to 256 characters; property and credential
+values accept up to 1024 characters each. Use `TRINO_QUERY_TIMEOUT_SECONDS`
+and `TRINO_TIMEZONE` for `query_max_run_time` and `time_zone_id` respectively.
+`open_session` overlays its explicit properties on the startup map, subject to
+the same combined limit. The supported settings map to fixed Trino headers;
+arbitrary HTTP headers cannot be configured.
+
 The byte budget includes result metadata. MCP framing and a client's text
 representation of the result are outside that budget. A result whose metadata
 alone exceeds the budget returns an error.
 
-For a local Trino installation without authentication, omit `TRINO_PASSWORD`
-and set `TRINO_HTTP_SCHEME=http` and `TRINO_PORT=8080`.
+For a local Trino installation without authentication, omit `TRINO_PASSWORD`,
+`TRINO_EXTRA_CREDENTIALS` and `TRINO_CA_BUNDLE`, then set
+`TRINO_HTTP_SCHEME=http` and `TRINO_PORT=8080`.
 
 ## Query scope
 
