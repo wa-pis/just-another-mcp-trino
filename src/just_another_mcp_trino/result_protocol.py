@@ -23,7 +23,7 @@ class ResultEncodingError(ValueError):
         super().__init__(f"Trino result representation error{context}: {message}")
 
 
-def validate_result_response(response: Response) -> Response:
+def checked_result_payload(response: Response, *, allow_segments: bool = False) -> object:
     """Detect duplicate JSON object keys through a public response hook.
 
     Trino map keys use Java object-to-string field names. Distinct ARRAY, ROW,
@@ -47,10 +47,23 @@ def validate_result_response(response: Response) -> Response:
         payload = json.loads(response.text, object_pairs_hook=pairs)
     except (ValueError, RecursionError):
         # Preserve the driver's existing invalid/empty-response handling.
-        return response
-    segmented = isinstance(payload, dict) and isinstance(payload.get("data"), dict)
+        return None
+    segmented = (
+        not allow_segments and isinstance(payload, dict) and isinstance(payload.get("data"), dict)
+    )
     if not duplicate and not segmented:
-        return response
+        return payload
+    query_id, trino_type = result_context(payload)
+    message = (
+        "Encoded/segmented result data cannot be validated losslessly; direct JSON was requested."
+        if segmented
+        else "Duplicate JSON map/object keys would lose distinct entries; "
+        "the coordinator's key text is not reversible."
+    )
+    raise ResultEncodingError(message, trino_type=trino_type, query_id=query_id)
+
+
+def result_context(payload: object) -> tuple[str | None, str | None]:
     query_id = None
     trino_type = None
     if isinstance(payload, dict):
@@ -64,14 +77,10 @@ def validate_result_response(response: Response) -> Response:
                 if isinstance(column, dict) and isinstance(column.get("type"), str)
             ]
             trino_type = ", ".join(dict.fromkeys(types)) or None
-    message = (
-        "Encoded/segmented result data cannot be validated losslessly; direct JSON was requested."
-        if segmented
-        else "Duplicate JSON map/object keys would lose distinct entries; "
-        "the coordinator's key text is not reversible."
-    )
-    raise ResultEncodingError(
-        message,
-        trino_type=trino_type,
-        query_id=query_id,
-    )
+    return query_id, trino_type
+
+
+def validate_result_response(response: Response) -> Response:
+    """Reject lossy direct JSON while leaving valid response bytes untouched."""
+    checked_result_payload(response)
+    return response

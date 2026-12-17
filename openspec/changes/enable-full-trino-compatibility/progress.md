@@ -1156,3 +1156,50 @@ GSSAPI как необязательные зависимости. Блокер�
 Отмечена только **5.4: 24/37 complete, 13 осталось**. Далее 5.5:
 проверка direct/spooled encodings, response headers и negotiated errors
 без повторной отправки SQL. Блокеров и действий пользователя нет.
+
+## 2026-12-18 — 5.5: direct и spooled результаты
+
+- `TRINO_RESULT_ENCODING` сохраняет direct по умолчанию и явно включает
+  `json`, `json+lz4` или `json+zstd`. Отсутствие выбранного codec отклоняется
+  до SQL. Прямой ответ от coordinator без несовместимого negotiation
+  используется как есть. Несовпадающие response header/envelope и
+  повреждённый сегмент дают явный `RESULT_ENCODING_ERROR` без переотправки.
+- Валидатор проверяет размеры/число строк при наличии, распаковку и
+  дублирующиеся JSON-ключи в каждом сегменте. Нормализованные raw rows идут
+  в прежний драйверный путь с теми же колонками, session updates, warnings,
+  лимитами и точными temporal codecs. Текущая страница проверяется целиком
+  в пределах wire/decode caps; SQL и следующие страницы остаются у драйвера.
+- Сегменты и ACK используют отдельную HTTP-сессию без открытых в SQL
+  соединении credentials, TLS client cert или session headers. Допускаются
+  собственные download/ack маршруты coordinator и отдельно разрешённые HTTPS
+  origins. Проверяется CA; чужой URL/redirect отклоняется. Flows 5.1–5.4
+  и legacy read-интерфейс сохранены.
+
+Проверки:
+
+- 6 новых [проверок конфигурации](../../../tests/test_config.py) и 13
+  [MCP/stdio TLS сценариев](../../../tests/test_mcp_spooled_results.py).
+  Прямой fallback, inline/remote и все три формата совпадают по значениям
+  и типам; сохранены timestamp(12), DECIMAL, VARBINARY, вложенный MAP,
+  лимит строк legacy tool, warnings и изменения свойств managed session.
+  Дублирующиеся ключи, несовпадающий формат, запрещённый storage и redirect
+  отклоняются. На wire fixture у каждого отклонённого full-mode DDL один
+  POST; TLS storage и ACK не получают Basic или Trino extra credentials.
+- [Обезличенный отчёт](../../../docs/evidence/spooling-trino-484.json) и
+  [harness](../../../scripts/trino_mcp_spooling_smoke.py): 27 MCP stdio
+  вызовов на disposable Trino 484, driver 0.341.0, TLS/Basic, локальный
+  SeaweedFS через COORDINATOR_PROXY. Для всех четырёх вариантов одинаковые
+  72 строки и 7 колонок, точные temporal values, лимит 5 строк и managed
+  timezone. Координатор подтвердил negotiated encoding; wire checks
+  прочитали и подтвердили 18 удалённых сегментов, из них 12 сжаты,
+  плюс отдельные inline сегменты всех трёх форматов. Стенд удалён,
+  исходный Trino остался healthy. Внешний storage, worker redirect и
+  SSE-C отдельно не заявлены как live-совместимые.
+- Полный `pytest -q`: **658 passed / 53.89 s**; целевой прогон config,
+  result protocol и spooling: **161 passed / 7.94 s**. Ruff check,
+  Ruff format (101 файл), mypy (20 модулей), `uv lock --check --offline`,
+  strict OpenSpec validation и `git diff --check` прошли.
+
+Отмечена только **5.5: 25/37 complete, 12 осталось**. Далее 6.1:
+request/query deadlines, включая очередь, планирование и освобождение
+ресурсов. Блокеров и действий пользователя нет.

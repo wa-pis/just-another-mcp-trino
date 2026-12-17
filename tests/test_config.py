@@ -12,6 +12,7 @@ from trino.auth import (
 )
 from trino.dbapi import connect
 
+from just_another_mcp_trino import config as config_module
 from just_another_mcp_trino.config import SessionLimits, Settings
 from just_another_mcp_trino.negotiate import NegotiateAuth
 
@@ -517,3 +518,35 @@ def test_negotiate_rejects_mixed_auth_and_invalid_options(
         settings(**overrides)
     assert problem in str(error.value)
     assert "unselected-mode-secret" not in str(error.value)
+
+
+def test_spooling_selects_one_negotiated_format_and_requires_available_codec(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert settings().connection_kwargs()["encoding"] is None
+    assert settings(result_encoding="json").connection_kwargs()["encoding"] == "json"
+
+    def missing_codec(module: str) -> object:
+        assert module == "lz4.block"
+        raise ImportError("private-native-diagnostic")
+
+    monkeypatch.setattr(config_module, "import_module", missing_codec)
+    with pytest.raises(ValidationError, match=r"json\+lz4 is unavailable") as error:
+        settings(result_encoding="json+lz4")
+    assert "private-native-diagnostic" not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "origins",
+    [
+        ["http://storage.example.com"],
+        ["https://storage.example.com/bucket"],
+        ["https://fixture-storage-private@storage.example.com"],
+        ["https://storage.example.com?key=fixture-storage-private"],
+        ["https://storage.example.com", "https://STORAGE.example.com:443"],
+    ],
+)
+def test_spooling_requires_distinct_https_origins_without_credentials(origins: list[str]) -> None:
+    with pytest.raises(ValidationError, match="distinct HTTPS origins") as error:
+        settings(spooling_allowed_origins=origins)
+    assert "fixture-storage-private" not in str(error.value)

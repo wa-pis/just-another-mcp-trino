@@ -521,6 +521,7 @@ dependencies = [
     { name = "requests" },
     { name = "sqlglot" },
     { name = "trino" },
+    { name = "urllib3" },
 ]
 
 [package.optional-dependencies]
@@ -549,6 +550,7 @@ requires-dist = [
     { name = "trino", specifier = ">=0.341,<0.342" },
     { name = "trino", extras = ["gssapi"], marker = "extra == 'gssapi'", specifier = ">=0.341,<0.342" },
     { name = "trino", extras = ["kerberos"], marker = "extra == 'kerberos'", specifier = ">=0.341,<0.342" },
+    { name = "urllib3", specifier = ">=2.2,<3" },
 ]
 provides-extras = ["kerberos", "gssapi"]
 

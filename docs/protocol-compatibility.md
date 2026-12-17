@@ -28,14 +28,37 @@ names до driver json.loads. MAP composite/opaque ключи могут име�
 Java object-to-string текст: их молчаливое объединение запрещено. Такие страницы
 дают representation error с доступным query ID/типом. Обычные bytes response
 остаются прежними; invalid/empty и HTTP error ответы обрабатывает driver.
-До 5.5 фабрика явно запрашивает direct JSON (`encoding=None`), а ResultSession
-удаляет `X-Trino-Query-Data-Encoding`: driver 0.341.0 иначе может объявить codecs
-даже при None, когда optional codec отсутствует. Неожиданный `data` с segment
-encoding даёт явную representation error до декодирования и storage fetch.
-Read-only review воспроизвёл прежнюю потерю duplicate MAP key внутри inline
-base64 segment; семь новых регрессий закрывают negotiation и inline/spooled
-json/json+lz4/json+zstd bypass. Spooling будет включён только после одинаковой
-проверки каждого segment payload в 5.5.
+По умолчанию фабрика выбирает direct JSON: ResultSession удаляет
+`X-Trino-Query-Data-Encoding`, который driver 0.341.0 иначе может объявить даже
+при `encoding=None`. Незапрошенные сегменты отклоняются до декодирования и
+сетевого запроса. В 5.5 добавлен явный `TRINO_RESULT_ENCODING`:
+`direct`, `json`, `json+lz4` или `json+zstd`.
+
+При выбранном spooling ответ может содержать прямые строки, если coordinator
+не включил spooling. Явная кодировка в response header и в envelope должна
+совпадать с запрошенной. Декодер проверяет объявленные размеры, число строк
+при его наличии, JSON и дублирующиеся ключи, в том числе внутри MAP в inline
+и загруженных сегментах. Значения из корректных сегментов передаются драйверу
+как raw JSON rows того же query page. Заголовки обновления сессии, ID,
+предупреждения, ошибки coordinator и типы колонок идут по обычному тракту.
+Отказ согласования или доступа к сегменту не вызывает повтор SQL.
+
+Сегменты загружаются отдельной HTTP-сессией без SQL credentials, cookies,
+`.netrc` и клиентского сертификата. Обычные download/ack маршруты coordinator
+разрешены автоматически; внешний storage и его разрешённые redirects требуют
+точного HTTPS origin из `TRINO_SPOOLING_ALLOWED_ORIGINS`. Проверяется тот же
+CA; используются только допустимые заголовки из сегмента. Пределы — 32 MiB
+на один segment до и после распаковки, 64 MiB суммарно и 64 сегмента на
+страницу. Подтверждение GET отправляется после проверки страницы; при его
+сетевом сбое coordinator очищает сегмент по TTL. Проверка не имитирует
+доставку результата, если сегмент не прочитан.
+
+[Контракт MCP/stdio](../tests/test_mcp_spooled_results.py) проверяет
+сравнение direct и всех трёх кодировок, управляемые заголовки, ошибки
+согласования и сетевые границы. [Live-отчёт Trino 484](evidence/spooling-trino-484.json)
+отдельно подтверждает inline и `COORDINATOR_PROXY` на локальном S3-совместимом
+хранилище. Внешний облачный storage, реальный worker redirect и SSE-C
+на этом стенде не проверялись.
 
 Каждый connection получает отдельный ResultSession. Фабрика явно переносит
 проверку TLS в session.verify: официальный driver не применяет connect(verify=...)

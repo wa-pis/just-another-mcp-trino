@@ -21,7 +21,14 @@ from requests.exceptions import Timeout
 from trino.exceptions import TrinoAuthError
 
 from just_another_mcp_trino.execution_metadata import ExecutionMetadataTracker
-from just_another_mcp_trino.result_protocol import ResultEncodingError, validate_result_response
+from just_another_mcp_trino.http_origin import http_origin as _origin
+from just_another_mcp_trino.result_protocol import (
+    ResultEncodingError,
+    checked_result_payload,
+    result_context,
+    validate_result_response,
+)
+from just_another_mcp_trino.spool_transport import ENCODING_HEADER, SpooledResults
 
 _PATH = "X-Trino-Path"
 _SET_PATH = "X-Trino-Set-Path"
@@ -58,33 +65,6 @@ _SESSION_UPDATES = (
     "X-Trino-Set-Catalog",
     "X-Trino-Set-Schema",
 )
-
-
-def _origin(url: str | None) -> tuple[str, str, int] | None:
-    try:
-        parts = urlsplit(url or "")
-        if (
-            parts.scheme not in {"http", "https"}
-            or parts.hostname is None
-            or parts.username is not None
-            or parts.password is not None
-        ):
-            return None
-        hostname = parts.hostname.lower()
-        if ":" in hostname:
-            address, delimiter, zone = hostname.partition("%")
-            if delimiter and zone.startswith("25"):
-                # RFC 6874 encodes only the IPv6 zone delimiter as %25.
-                # requests performs this encoding on prepared URLs, while the
-                # configured origin may contain the raw % interface delimiter.
-                hostname = f"{address}%{zone[2:]}"
-        return (
-            parts.scheme,
-            hostname,
-            parts.port or (443 if parts.scheme == "https" else 80),
-        )
-    except ValueError:
-        return None
 
 
 def _validate_path(value: str | None) -> None:
@@ -359,13 +339,13 @@ class _NoImplicitAuth(AuthBase):
 
 
 class ResultSession(_CoordinatorSession):
-    """Request exact direct results through the public http_session hook.
+    """Validate direct and negotiated results through the public http_session hook.
 
     PARAMETRIC_INTERVAL preserves interval qualifiers and fractional precision
     before the driver's raw values reach application codecs. VARIANT_BINARY is
     opt-in with its exact raw wrapper. Direct JSON pages are checked before
-    parsing; segmented encodings remain disabled until their payloads can
-    receive the same lossless validation. A managed connection also preserves
+    parsing; segmented pages are expanded only after the same lossless
+    validation. A managed connection also preserves
     SQL path, original roles and manual transaction SQL state.
     Configure verify/auth through requests and use one instance per connection.
     """
@@ -377,8 +357,15 @@ class ResultSession(_CoordinatorSession):
         variant_binary: bool = False,
         capture_metadata: bool = False,
         managed_state: bool = False,
+        encoding: str | None = None,
+        storage_origins: list[str] | None = None,
     ) -> None:
         super().__init__(coordinator_url)
+        self._spooled = (
+            SpooledResults(encoding, self._coordinator_origin, storage_origins or [])
+            if encoding is not None
+            else None
+        )
         # Basic/JWT replace this via their public driver adapters. None and
         # certificate mode must not acquire a second authentication method.
         self.auth = _NoImplicitAuth()
@@ -438,10 +425,11 @@ class ResultSession(_CoordinatorSession):
                 # The worker owns the cursor. Stop before its next request so
                 # it can close with the last nextUri the driver has accepted.
                 raise StatementStopped()
-            # Driver 0.341.0 may advertise codecs even with encoding=None when
-            # optional codecs are absent. Request direct JSON consistently until
-            # segment payloads receive the same pre-parse validation (task 5.5).
-            request.headers.pop("X-Trino-Query-Data-Encoding", None)
+            if self._spooled is None:
+                # The driver may advertise codecs even with encoding=None.
+                request.headers.pop(ENCODING_HEADER, None)
+            else:
+                request.headers[ENCODING_HEADER] = self._spooled.encoding
             capabilities = _capabilities(request.headers.get(_CAPABILITIES, ""))
             additions = ["PARAMETRIC_INTERVAL"]
             if self._variant_binary:
@@ -513,20 +501,46 @@ class ResultSession(_CoordinatorSession):
             }
         if response.status_code != 200 or not self._is_statement(response.url):
             return response
-        validate_result_response(response)
-        if self.execution_metadata is None and managed is None:
-            return response
-        try:
-            payload = response.json()
-        except ValueError:
-            if managed is not None:
-                managed.pending = None
-            return response
+        if self._spooled is None:
+            validate_result_response(response)
+            if (
+                self.execution_metadata is None
+                and managed is None
+                and ENCODING_HEADER not in response.headers
+            ):
+                return response
+            try:
+                payload = response.json()
+            except ValueError:
+                payload = None
+        else:
+            payload = checked_result_payload(response, allow_segments=True)
+        if isinstance(payload, dict) and not payload.get("error"):
+            if self._spooled is not None:
+                timeout = kwargs.get("timeout")
+                response = self._spooled.expand(
+                    response,
+                    payload,
+                    verify=self.verify,
+                    timeout=timeout if isinstance(timeout, int | float) else 30.0,
+                    check_stopped=self._check_spooling_stopped,
+                )
+            elif ENCODING_HEADER in response.headers:
+                query_id, trino_type = result_context(payload)
+                raise ResultEncodingError(
+                    "Coordinator negotiated a result encoding when direct JSON was requested.",
+                    query_id=query_id,
+                    trino_type=trino_type,
+                )
         if isinstance(payload, dict) and self.execution_metadata is not None:
             self.execution_metadata.observe(payload)
         if managed is not None:
             self._record_managed_response(response, payload, changes, managed)
         return response
+
+    def _check_spooling_stopped(self) -> None:
+        if self.statement_stop is not None and self.statement_stop.is_set():
+            raise StatementStopped()
 
     def _record_managed_response(
         self,
@@ -599,6 +613,8 @@ class ResultSession(_CoordinatorSession):
 
     def close(self) -> None:
         self.statement_stop = None
+        if self._spooled is not None:
+            self._spooled.close()
         if self._managed is not None:
             self._managed = _ManagedState()
             self.headers.pop(_ORIGINAL_USER, None)

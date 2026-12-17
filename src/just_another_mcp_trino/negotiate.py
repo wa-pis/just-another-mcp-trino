@@ -19,7 +19,8 @@ from requests.exceptions import RequestException
 from trino.auth import Authentication
 from trino.exceptions import TrinoAuthError
 
-from just_another_mcp_trino.protocol import StatementStopped, _origin
+from just_another_mcp_trino.http_origin import http_origin as _origin
+from just_another_mcp_trino.protocol import StatementStopped
 
 NegotiateMode = Literal["kerberos", "gssapi"]
 _CHALLENGE = re.compile(r"(?:^|,)\s*Negotiate(?:\s|,|$)", re.IGNORECASE)

@@ -217,9 +217,8 @@ class TrinoClient:
                 "Cannot open a Trino session. Check the connection settings."
             ) from None
 
-    @staticmethod
     def _connect(
-        kwargs: dict[str, Any], *, detailed: bool, managed_state: bool = False
+        self, kwargs: dict[str, Any], *, detailed: bool, managed_state: bool = False
     ) -> ConnectedTrino:
         if kwargs["schema"] is not None and kwargs["catalog"] is None:
             raise ExecutionError("An initial schema requires a catalog argument or TRINO_CATALOG.")
@@ -236,6 +235,10 @@ class TrinoClient:
             variant_binary=True,
             capture_metadata=detailed,
             managed_state=managed_state,
+            encoding=kwargs.get("encoding"),
+            storage_origins=self.settings.spooling_allowed_origins
+            if kwargs.get("encoding")
+            else None,
         )
         # The driver does not apply connect(verify=...) to a supplied Session.
         http_session.verify = kwargs["verify"]

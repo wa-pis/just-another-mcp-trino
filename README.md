@@ -137,6 +137,8 @@ HTTP 401 login challenge, for example when a cached token expires.
 | `TRINO_CATALOG` | Unset | Default catalog for unqualified SQL names. |
 | `TRINO_SCHEMA` | Unset | Default schema for unqualified SQL names. Requires a configured catalog or a `catalog` argument to `open_session`. |
 | `TRINO_CA_BUNDLE` | Unset | Path to an existing CA bundle; requires HTTPS. |
+| `TRINO_RESULT_ENCODING` | `direct` | `direct`, `json`, `json+lz4`, or `json+zstd`. Set a spooled encoding only when the coordinator supports it. |
+| `TRINO_SPOOLING_ALLOWED_ORIGINS` | `[]` | JSON array of trusted HTTPS origins for segments served outside the coordinator; include a port if it differs from 443. |
 | `TRINO_SOURCE` | `just-another-mcp-trino` | Source label for queries sent to Trino. |
 | `TRINO_ROLES` | `{}` | JSON object mapping `system` or a catalog to a bare role name or the uppercase selectors `ALL` and `NONE`. |
 | `TRINO_CLIENT_TAGS` | `[]` | JSON array of client tags. Trino can use these for resource group selection. |
@@ -189,6 +191,22 @@ or `KRB5CCNAME` settings, pass them in the MCP process environment. The
 authentication at `optional` when connecting directly to Trino 484: its
 coordinator doesn't return a final Negotiate token. The client verifies
 a mutual token if present and always verifies the TLS certificate.
+
+For a coordinator with [Trino spooling](https://trino.io/docs/current/client/client-protocol.html#spooling-protocol)
+enabled, choose a single encoding. The default `direct` does not advertise
+spooling. If the coordinator responds with direct JSON, that response is
+accepted without sending the SQL again. Inline and downloaded segments use
+the same exact values, result limits and session state as direct JSON. The
+current coordinator page is validated in full; the MCP row cap limits output
+and stops fetching additional coordinator pages.
+Native coordinator download and acknowledgement routes work without an
+additional origin. For a separate storage host, list only its HTTPS origin,
+for example `TRINO_SPOOLING_ALLOWED_ORIGINS='["https://storage.example.com"]'`.
+Segment requests verify TLS with the same trust store and send only
+per-segment headers, without coordinator credentials. The server rejects
+segments above 32 MiB on the wire or after decoding, or a page above 64 MiB
+decoded. An invalid segment returns an error; SQL is never resubmitted to
+switch formats.
 
 Optional `.env` settings, with a placeholder for a connector secret:
 

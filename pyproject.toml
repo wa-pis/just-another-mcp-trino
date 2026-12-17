@@ -16,6 +16,7 @@ dependencies = [
     "requests>=2.32,<3",
     "sqlglot>=30.12,<31",
     "trino>=0.341,<0.342",
+    "urllib3>=2.2,<3",
 ]
 
 [project.optional-dependencies]

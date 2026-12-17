@@ -36,7 +36,7 @@
 - [x] 5.2 Реализовать единый auth adapter для none/Basic/JWT/certificate с совместимостью 0.1.1; контрактными тестами проверить все конфигурации, live none/Basic и ранние ошибки отсутствующих сертификатов/токенов.
 - [x] 5.3 Подключить OAuth2 через официальный driver flow с lazy initialization; тестами проверить отсутствие browser/login на tools/list, корректный challenge/refresh и безопасную ошибку без внешнего provider.
 - [x] 5.4 Добавить optional Kerberos/GSSAPI extras и проверку их prerequisites; тестами проверить адаптеры и объяснимые ранние ошибки без fallback/утечек, пометить внешнюю live-интеграцию отдельно.
-- [ ] 5.5 Проверить direct и поддерживаемые spooled/compressed result encodings, response session headers и negotiated errors; одинаковые fixtures должны сохранять values/types и не вызывать повтор submission ради смены формата.
+- [x] 5.5 Проверить direct и поддерживаемые spooled/compressed result encodings, response session headers и negotiated errors; одинаковые fixtures должны сохранять values/types и не вызывать повтор submission ради смены формата.
 
 ## 6. Завершение, отмена и ошибки
 

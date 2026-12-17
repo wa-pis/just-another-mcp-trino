@@ -8,6 +8,7 @@ import ssl
 from base64 import b64encode
 from contextlib import suppress
 from dataclasses import dataclass
+from importlib import import_module
 from pathlib import Path
 from typing import Annotated, Any, Literal
 from urllib.parse import quote, quote_plus
@@ -33,6 +34,7 @@ from trino.auth import (
 
 from just_another_mcp_trino.negotiate import NegotiateAuth
 from just_another_mcp_trino.oauth2 import OAuth2Flow
+from just_another_mcp_trino.spool_transport import storage_origin
 
 NonEmptyString = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 AuthMode = Literal["none", "basic", "jwt", "certificate", "oauth2", "kerberos", "gssapi"]
@@ -138,6 +140,8 @@ class Settings(BaseSettings):
         serialization_alias="schema",
     )
     ca_bundle: Path | None = None
+    result_encoding: Literal["direct", "json", "json+lz4", "json+zstd"] = "direct"
+    spooling_allowed_origins: list[str] = Field(default_factory=list, repr=False)
     source: Annotated[str, StringConstraints(min_length=1, max_length=256)] = (
         "just-another-mcp-trino"
     )
@@ -204,6 +208,27 @@ class Settings(BaseSettings):
                     "host must be a hostname or IP address without scheme, "
                     "credentials, port, or path"
                 ) from None
+        return value
+
+    @field_validator("result_encoding")
+    @classmethod
+    def validate_result_encoding(cls, value: str) -> str:
+        codec = {"json+lz4": "lz4.block", "json+zstd": "zstandard"}.get(value)
+        if codec is not None:
+            try:
+                import_module(codec)
+            except (ImportError, OSError):
+                raise ValueError(
+                    f"The codec for {value} is unavailable in this environment."
+                ) from None
+        return value
+
+    @field_validator("spooling_allowed_origins")
+    @classmethod
+    def validate_spooling_origins(cls, value: list[str]) -> list[str]:
+        origins = [storage_origin(url) for url in value]
+        if len(value) > 16 or None in origins or len(set(origins)) != len(value):
+            raise ValueError("Use up to 16 distinct HTTPS origins without paths or credentials.")
         return value
 
     @field_validator("kerberos_principal")
@@ -514,9 +539,7 @@ class Settings(BaseSettings):
             # Keep protocol values until our type-aware JSON conversion; Python
             # date/datetime cannot represent Trino's full range or precision.
             "legacy_primitive_types": True,
-            # Segment decoders must get the same lossless MAP checks before
-            # spooled/compressed encodings can be enabled (OpenSpec task 5.5).
-            "encoding": None,
+            "encoding": None if self.result_encoding == "direct" else self.result_encoding,
         }
 
         if self.effective_auth_mode in {"oauth2", "kerberos", "gssapi"}:

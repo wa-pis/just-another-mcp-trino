@@ -17,7 +17,8 @@ from requests.auth import AuthBase
 from trino.auth import Authentication, CompositeRedirectHandler, OAuth2Authentication
 from trino.exceptions import TrinoAuthError
 
-from just_another_mcp_trino.protocol import StatementStopped, _origin
+from just_another_mcp_trino.http_origin import http_origin as _origin
+from just_another_mcp_trino.protocol import StatementStopped
 
 _BEARER = re.compile(r"(?:^|,)\s*Bearer\s", re.IGNORECASE)
 _TOKEN_SERVER = re.compile(

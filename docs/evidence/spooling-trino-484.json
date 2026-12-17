@@ -1,0 +1,93 @@
+{
+  "trino_version": "484",
+  "trino_image": "trinodb/trino:484",
+  "trino_driver": "0.341.0",
+  "storage_image": "chrislusf/seaweedfs:4.58@sha256:f26673b1a6c7545d8b68f70513ebe07b71d2c5d1173357039e5b679bcb5ea168",
+  "retrieval_mode": "COORDINATOR_PROXY",
+  "coordinator_tls_verified": true,
+  "coordinator_sql_auth": "Basic",
+  "local_storage_segment_encryption": false,
+  "wire": {
+    "direct": {
+      "direct_pages": 1,
+      "inline_segments": 0,
+      "remote_segments": 0,
+      "compressed": 0
+    },
+    "json": {
+      "direct_pages": 0,
+      "inline_segments": 0,
+      "remote_segments": 6,
+      "compressed": 0
+    },
+    "json+lz4": {
+      "direct_pages": 0,
+      "inline_segments": 0,
+      "remote_segments": 6,
+      "compressed": 6
+    },
+    "json+zstd": {
+      "direct_pages": 0,
+      "inline_segments": 0,
+      "remote_segments": 6,
+      "compressed": 6
+    }
+  },
+  "inline_wire": {
+    "json": {
+      "direct_pages": 0,
+      "inline_segments": 1,
+      "remote_segments": 0,
+      "compressed": 0
+    },
+    "json+lz4": {
+      "direct_pages": 0,
+      "inline_segments": 1,
+      "remote_segments": 0,
+      "compressed": 1
+    },
+    "json+zstd": {
+      "direct_pages": 0,
+      "inline_segments": 1,
+      "remote_segments": 0,
+      "compressed": 1
+    }
+  },
+  "mcp_stdio": {
+    "direct": {
+      "rows": 72,
+      "columns": 7,
+      "identical_to_direct": true,
+      "coordinator_audited_encoding": "direct",
+      "client_max_rows": 5,
+      "managed_timezone_retained": true
+    },
+    "json": {
+      "rows": 72,
+      "columns": 7,
+      "identical_to_direct": true,
+      "coordinator_audited_encoding": "json",
+      "client_max_rows": 5,
+      "managed_timezone_retained": true,
+      "inline_rows": 2
+    },
+    "json+lz4": {
+      "rows": 72,
+      "columns": 7,
+      "identical_to_direct": true,
+      "coordinator_audited_encoding": "json+lz4",
+      "client_max_rows": 5,
+      "managed_timezone_retained": true,
+      "inline_rows": 2
+    },
+    "json+zstd": {
+      "rows": 72,
+      "columns": 7,
+      "identical_to_direct": true,
+      "coordinator_audited_encoding": "json+zstd",
+      "client_max_rows": 5,
+      "managed_timezone_retained": true,
+      "inline_rows": 2
+    }
+  }
+}
