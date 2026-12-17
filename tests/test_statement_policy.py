@@ -153,3 +153,50 @@ def test_full_mode_avoids_sqlglot_even_for_unknown_grammar(monkeypatch: pytest.M
         "EXECUTE IMMEDIATE U&'SELECT 1'",
     ):
         assert validate_statement_sql(sql, "full") is sql
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "\t/* контекст; 雪 */\r\n uSE tpch.tiny  ",
+        "SET SESSION optimize_metadata_queries = true",
+        "RESET SESSION optimize_metadata_queries",
+        "SET TIME ZONE LOCAL",
+        "SET PATH tpch.tiny, memory.default",
+        "SET ROLE ALL IN memory",
+        "SET SESSION AUTHORIZATION 'alternate_user'",
+        "RESET SESSION AUTHORIZATION",
+        "EXECUTE IMMEDIATE 'USE tpch.tiny'",
+        r"EXECUTE IMMEDIATE U&'\0053ET ROLE NONE'",
+        'SET SESSION "query_max_run_time".connector_property = 1',
+    ],
+)
+def test_context_commands_keep_original_sql_only_in_full_managed_mode(sql: str) -> None:
+    assert validate_statement_sql(sql, "full", managed=True) is sql
+    with pytest.raises(ValueError, match="managed session_id"):
+        validate_statement_sql(sql, "full")
+    with pytest.raises(ValueError, match="read-only"):
+        validate_statement_sql(sql, "read-only", managed=True)
+
+
+@pytest.mark.parametrize(
+    ("sql", "reason"),
+    [
+        ("PREPARE saved FROM SELECT 1", "prepared statements"),
+        ("DESCRIBE INPUT saved", "prepared statements"),
+        ("EXECUTE saved USING 1", "prepared statements"),
+        ("START TRANSACTION", "transactions"),
+        ("EXECUTE IMMEDIATE 'COMMIT'", "transactions"),
+        ("RESET SESSION QUERY_MAX_RUN_TIME", "TRINO_QUERY_TIMEOUT_SECONDS"),
+        ("SET/*split*/ SESSION \"query_max_run_time\" = '100d'", "TRINO_QUERY_TIMEOUT_SECONDS"),
+        (
+            r"EXECUTE IMMEDIATE U&'!0053ET SESSION query_max_run_time = ''100d''' UESCAPE '!'",
+            "TRINO_QUERY_TIMEOUT_SECONDS",
+        ),
+    ],
+)
+def test_prepared_transactions_and_server_budget_keep_their_full_mode_boundaries(
+    sql: str, reason: str
+) -> None:
+    with pytest.raises(ValueError, match=reason):
+        validate_statement_sql(sql, "full", managed=True)

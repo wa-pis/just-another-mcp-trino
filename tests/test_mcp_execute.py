@@ -48,7 +48,14 @@ STATEMENT_FIELDS = {
 }
 ERROR_FIELDS = {"message", "error_name", "error_code", "query_id", "outcome"}
 READ_FAMILIES = {"query", "metadata", "explain"}
-FULL_FAMILIES = READ_FAMILIES | {"dml", "ddl", "call", "administration", "execute_immediate"}
+FULL_FAMILIES = READ_FAMILIES | {
+    "dml",
+    "ddl",
+    "call",
+    "administration",
+    "execute_immediate",
+    "session_context",
+}
 
 
 def annotations(tool: Tool) -> tuple[bool | None, ...]:

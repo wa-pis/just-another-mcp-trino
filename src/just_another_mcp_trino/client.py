@@ -142,18 +142,23 @@ class TrinoClient:
             # Server-owned limits always win over initial session properties.
             kwargs["session_properties"] = {**session_properties, **kwargs["session_properties"]}
         try:
-            return self._connect(kwargs, detailed=True)
+            return self._connect(
+                kwargs, detailed=True, managed_state=self.settings.access_mode == "full"
+            )
         except Exception:
             raise ExecutionError(
                 "Cannot open a Trino session. Check the connection settings."
             ) from None
 
     @staticmethod
-    def _connect(kwargs: dict[str, Any], *, detailed: bool) -> ConnectedTrino:
+    def _connect(
+        kwargs: dict[str, Any], *, detailed: bool, managed_state: bool = False
+    ) -> ConnectedTrino:
         http_session = ResultSession(
             f"{kwargs['http_scheme']}://{kwargs['host']}:{kwargs['port']}",
             variant_binary=True,
             capture_metadata=detailed,
+            managed_state=managed_state,
         )
         # The driver does not apply connect(verify=...) to a supplied Session.
         http_session.verify = kwargs["verify"]

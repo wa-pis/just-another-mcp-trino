@@ -6,18 +6,39 @@ authentication, TLS, requests, result pages, and its supported session headers.
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from threading import RLock
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import unquote_plus, urlsplit
 
 from requests import PreparedRequest, Response, Session
 
 from just_another_mcp_trino.execution_metadata import ExecutionMetadataTracker
-from just_another_mcp_trino.result_protocol import validate_result_response
+from just_another_mcp_trino.result_protocol import ResultEncodingError, validate_result_response
 
 _PATH = "X-Trino-Path"
 _SET_PATH = "X-Trino-Set-Path"
 _CAPABILITIES = "X-Trino-Client-Capabilities"
+_ROLE = "X-Trino-Role"
+_SET_ROLE = "X-Trino-Set-Role"
+_ORIGINAL_USER = "X-Trino-Original-User"
+_ORIGINAL_ROLES = "X-Trino-Original-Roles"
+_SET_ORIGINAL_ROLES = "X-Trino-Set-Original-Roles"
+_SET_AUTHORIZATION_USER = "X-Trino-Set-Authorization-User"
+_RESET_AUTHORIZATION_USER = "X-Trino-Reset-Authorization-User"
+_SET_SESSION = "X-Trino-Set-Session"
+_CLEAR_SESSION = "X-Trino-Clear-Session"
+_SESSION_UPDATES = (
+    _SET_PATH,
+    _SET_ROLE,
+    _SET_ORIGINAL_ROLES,
+    _SET_AUTHORIZATION_USER,
+    _RESET_AUTHORIZATION_USER,
+    _SET_SESSION,
+    _CLEAR_SESSION,
+    "X-Trino-Set-Catalog",
+    "X-Trino-Set-Schema",
+)
 
 
 def _origin(url: str | None) -> tuple[str, str, int] | None:
@@ -59,7 +80,30 @@ def _capabilities(value: str | bytes) -> list[str]:
     return [item.strip() for item in text.split(",") if item.strip()]
 
 
-class SqlPathSession(Session):
+def _set_path_header(request: PreparedRequest, path: str | None) -> None:
+    if path is None:
+        request.headers.pop(_PATH, None)
+    else:
+        request.headers[_PATH] = path
+
+
+class _CoordinatorSession(Session):
+    def __init__(self, coordinator_url: str) -> None:
+        super().__init__()
+        origin = _origin(coordinator_url)
+        parts = urlsplit(coordinator_url)
+        if origin is None or parts.path not in {"", "/"} or parts.query or parts.fragment:
+            raise ValueError("coordinator_url must be an absolute HTTP or HTTPS origin.")
+        self._coordinator_origin = origin
+
+    def _is_statement(self, url: str | None) -> bool:
+        if _origin(url) != self._coordinator_origin:
+            return False
+        path = urlsplit(url or "").path
+        return path == "/v1/statement" or path.startswith("/v1/statement/")
+
+
+class SqlPathSession(_CoordinatorSession):
     """Preserve SQL path through the driver's public http_session extension.
 
     PATH is announced only on statement requests to the configured coordinator.
@@ -69,13 +113,8 @@ class SqlPathSession(Session):
     """
 
     def __init__(self, coordinator_url: str, *, sql_path: str | None = None) -> None:
-        super().__init__()
-        origin = _origin(coordinator_url)
-        parts = urlsplit(coordinator_url)
-        if origin is None or parts.path not in {"", "/"} or parts.query or parts.fragment:
-            raise ValueError("coordinator_url must be an absolute HTTP or HTTPS origin.")
+        super().__init__(coordinator_url)
         _validate_path(sql_path)
-        self._coordinator_origin = origin
         self._sql_path = sql_path
         self._path_lock = RLock()
         self.hooks["response"].append(self._capture_sql_path)
@@ -86,20 +125,9 @@ class SqlPathSession(Session):
         with self._path_lock:
             return self._sql_path
 
-    def _is_statement(self, url: str | None) -> bool:
-        if _origin(url) != self._coordinator_origin:
-            return False
-        path = urlsplit(url or "").path
-        return path == "/v1/statement" or path.startswith("/v1/statement/")
-
     def send(self, request: PreparedRequest, **kwargs: Any) -> Response:
         if self._is_statement(request.url):
-            with self._path_lock:
-                path = self._sql_path
-            if path is None:
-                request.headers.pop(_PATH, None)
-            else:
-                request.headers[_PATH] = path
+            _set_path_header(request, self.sql_path)
             capabilities = _capabilities(request.headers.get(_CAPABILITIES, ""))
             if "PATH" not in capabilities:
                 capabilities.append("PATH")
@@ -151,38 +179,152 @@ class SqlPathSession(Session):
         super().close()
 
 
-class ResultSession(Session):
+def _header_text(value: str, *, allow_empty: bool = False) -> str:
+    if (
+        (not value and not allow_empty)
+        or value != value.lstrip()
+        or any(ord(char) < 32 or ord(char) == 127 or ord(char) > 255 for char in value)
+    ):
+        raise ResultEncodingError("Invalid managed session response header.")
+    return value
+
+
+def _selected_role(value: str) -> str:
+    # Trino 484 emits a SelectedRole object directly. The Java client also
+    # accepts URL-encoded response values, but sends Original-Roles as raw text.
+    for role in (value, unquote_plus(value)):
+        if role in {"ALL", "NONE"} or (
+            role.startswith("ROLE{") and role.endswith("}") and len(role) > 6
+        ):
+            return _header_text(role)
+    raise ResultEncodingError("Invalid managed session role response header.")
+
+
+@dataclass(slots=True)
+class _SessionUpdate:
+    query_id: str
+    headers: dict[str, str] = field(default_factory=dict)
+    assignments: dict[str, dict[str, str]] = field(default_factory=dict)
+    cleared: dict[str, None] = field(default_factory=dict)
+
+    def add(self, headers: dict[str, str]) -> None:
+        for name, value in headers.items():
+            _header_text(value, allow_empty=name == _SET_PATH)
+            if name in {_SET_SESSION, _SET_ROLE}:
+                assignments = self.assignments.setdefault(name, {})
+                for item in value.split(","):
+                    key, separator, encoded = item.strip().partition("=")
+                    if not separator or not key or key.strip() != key:
+                        raise ResultEncodingError("Invalid managed session response header.")
+                    if name == _SET_ROLE:
+                        _selected_role(encoded)
+                    assignments[key] = encoded
+            elif name == _CLEAR_SESSION:
+                for item in value.split(","):
+                    self.cleared[_header_text(item.strip())] = None
+            elif name == _SET_ORIGINAL_ROLES:
+                # Trino 484 collapses the original system roles to one
+                # selected role (NONE, an explicit role, or ALL).
+                self.headers[name] = _selected_role(value)
+            elif name == _RESET_AUTHORIZATION_USER:
+                # The Python driver resets on mere presence; Java checks true.
+                if value.lower() == "true":
+                    self.headers[name] = "true"
+            else:
+                self.headers[name] = value
+
+    def for_driver(self) -> dict[str, str]:
+        headers = {
+            name: value
+            for name, value in self.headers.items()
+            if name not in {_SET_PATH, _SET_ORIGINAL_ROLES}
+        }
+        for name, values in self.assignments.items():
+            # JDBC applies removals after additions. Skip a cleared property
+            # here because the Python driver processes the two headers in the
+            # opposite order.
+            assignments = ",".join(
+                f"{key}={value}"
+                for key, value in values.items()
+                if name != _SET_SESSION or key not in self.cleared
+            )
+            if assignments:
+                headers[name] = assignments
+        if self.cleared:
+            headers[_CLEAR_SESSION] = ",".join(self.cleared)
+        return headers
+
+
+class _ManagedState:
+    # The managed session lease serializes statement requests and connection
+    # cleanup. No state is shared by requests belonging to other connections.
+    def __init__(self) -> None:
+        self.path: str | None = None
+        self.original_role: str | None = None
+        self.rebound: bool = False
+        self.roles: dict[str, str] | None = None
+        self.pending: _SessionUpdate | None = None
+
+    def apply_to_request(self, request: PreparedRequest) -> None:
+        _set_path_header(request, self.path)
+        if self.rebound and _ORIGINAL_USER in request.headers and self.original_role is not None:
+            request.headers[_ORIGINAL_ROLES] = self.original_role
+        else:
+            request.headers.pop(_ORIGINAL_ROLES, None)
+        if not self.rebound:
+            request.headers.pop(_ORIGINAL_USER, None)
+        if self.roles is not None:
+            # JDBC clears old active roles on SET/RESET AUTHORIZATION; the
+            # Python driver's role map can only accumulate SET ROLE entries.
+            if self.roles:
+                request.headers[_ROLE] = ",".join(f"{k}={v}" for k, v in self.roles.items())
+            else:
+                request.headers.pop(_ROLE, None)
+
+    def confirm(self, update: _SessionUpdate) -> None:
+        headers = update.headers
+        if _SET_PATH in headers:
+            self.path = headers[_SET_PATH]
+        if _SET_AUTHORIZATION_USER in headers:
+            self.rebound = True
+            self.original_role = headers.get(_SET_ORIGINAL_ROLES, self.original_role)
+            self.roles = {}
+        if _RESET_AUTHORIZATION_USER in headers:
+            self.rebound = False
+            self.original_role = None
+            self.roles = {}
+        if self.roles is not None:
+            self.roles.update(update.assignments.get(_SET_ROLE, {}))
+
+
+class ResultSession(_CoordinatorSession):
     """Request exact direct results through the public http_session hook.
 
     PARAMETRIC_INTERVAL preserves interval qualifiers and fractional precision
-    before the driver's raw values reach application codecs. This session does
-    not advertise PATH or VARIANT, decode opaque values, retry SQL, or retain
-    SQL state. VARIANT_BINARY is opt-in with its exact raw wrapper. Direct JSON
-    pages are checked before parsing; segmented encodings remain disabled until
-    their payloads can receive the same lossless validation.
+    before the driver's raw values reach application codecs. VARIANT_BINARY is
+    opt-in with its exact raw wrapper. Direct JSON pages are checked before
+    parsing; segmented encodings remain disabled until their payloads can
+    receive the same lossless validation. A managed connection also preserves
+    SQL path and original roles, which the pinned driver does not implement.
     Configure verify/auth through requests and use one instance per connection.
     """
 
     def __init__(
-        self, coordinator_url: str, *, variant_binary: bool = False, capture_metadata: bool = False
+        self,
+        coordinator_url: str,
+        *,
+        variant_binary: bool = False,
+        capture_metadata: bool = False,
+        managed_state: bool = False,
     ) -> None:
-        super().__init__()
-        origin = _origin(coordinator_url)
-        parts = urlsplit(coordinator_url)
-        if origin is None or parts.path not in {"", "/"} or parts.query or parts.fragment:
-            raise ValueError("coordinator_url must be an absolute HTTP or HTTPS origin.")
-        self._coordinator_origin = origin
+        super().__init__(coordinator_url)
         self._variant_binary = variant_binary
+        self._managed = _ManagedState() if managed_state else None
         self.execution_metadata = ExecutionMetadataTracker() if capture_metadata else None
         self.hooks["response"].append(self._validate_response)
 
-    def _is_statement(self, url: str | None) -> bool:
-        if _origin(url) != self._coordinator_origin:
-            return False
-        path = urlsplit(url or "").path
-        return path == "/v1/statement" or path.startswith("/v1/statement/")
-
     def send(self, request: PreparedRequest, **kwargs: Any) -> Response:
+        managed = self._managed
         if self._is_statement(request.url):
             # Driver 0.341.0 may advertise codecs even with encoding=None when
             # optional codecs are absent. Request direct JSON consistently until
@@ -192,17 +334,35 @@ class ResultSession(Session):
             additions = ["PARAMETRIC_INTERVAL"]
             if self._variant_binary:
                 additions.append("VARIANT_BINARY")
+            if managed is not None:
+                additions.append("PATH")
+                managed.apply_to_request(request)
+                if request.method in {"POST", "DELETE"}:
+                    managed.pending = None
             for capability in additions:
                 if capability not in capabilities:
                     capabilities.append(capability)
             request.headers[_CAPABILITIES] = ",".join(capabilities)
+        elif managed is not None:
+            self._strip_trino_headers(request)
         return super().send(request, **kwargs)
+
+    @staticmethod
+    def _strip_trino_headers(request: PreparedRequest) -> None:
+        # requests copies custom headers when following redirects. Managed
+        # identities and state belong to the configured statement endpoint.
+        for name in list(request.headers):
+            if name.lower().startswith("x-trino-"):
+                del request.headers[name]
 
     def rebuild_auth(self, prepared_request: PreparedRequest, response: Response) -> None:
         super().rebuild_auth(prepared_request, response)
         if self._is_statement(response.request.url) and not self._is_statement(
             prepared_request.url
         ):
+            if self._managed is not None:
+                self._strip_trino_headers(prepared_request)
+                return
             additions = {"PARAMETRIC_INTERVAL"}
             if self._variant_binary:
                 additions.add("VARIANT_BINARY")
@@ -217,13 +377,72 @@ class ResultSession(Session):
                 prepared_request.headers.pop(_CAPABILITIES, None)
 
     def _validate_response(self, response: Response, **kwargs: Any) -> Response:
-        if response.status_code == 200 and self._is_statement(response.url):
-            validate_result_response(response)
-            if self.execution_metadata is not None:
-                try:
-                    payload = response.json()
-                except ValueError:
-                    return response
-                if isinstance(payload, dict):
-                    self.execution_metadata.observe(payload)
+        managed = self._managed
+        changes: dict[str, str] = {}
+        if managed is not None:
+            changes = {
+                name: response.headers.pop(name)
+                for name in _SESSION_UPDATES
+                if name in response.headers
+            }
+        if response.status_code != 200 or not self._is_statement(response.url):
+            return response
+        validate_result_response(response)
+        if self.execution_metadata is None and managed is None:
+            return response
+        try:
+            payload = response.json()
+        except ValueError:
+            if managed is not None:
+                managed.pending = None
+            return response
+        if isinstance(payload, dict) and self.execution_metadata is not None:
+            self.execution_metadata.observe(payload)
+        if managed is not None:
+            self._record_managed_response(response, payload, changes, managed)
         return response
+
+    def _record_managed_response(
+        self,
+        response: Response,
+        payload: Any,
+        changes: dict[str, str],
+        managed: _ManagedState,
+    ) -> None:
+        if response.request is None or response.request.method not in {"POST", "GET"}:
+            return
+        pending = managed.pending
+        managed.pending = None
+        if not isinstance(payload, dict) or payload.get("error") is not None:
+            return
+        query_id = payload.get("id")
+        next_uri = payload.get("nextUri")
+        if (
+            not isinstance(query_id, str)
+            or not query_id
+            or not isinstance(payload.get("stats"), dict)
+            or not isinstance(payload.get("infoUri"), str)
+            or (next_uri is not None and (not isinstance(next_uri, str) or not next_uri.strip()))
+            or (pending is not None and pending.query_id != query_id)
+        ):
+            if changes or pending is not None:
+                raise ResultEncodingError("Invalid query page for a managed session update.")
+            return
+        update = pending or _SessionUpdate(query_id)
+        update.add(changes)
+        if next_uri is not None:
+            managed.pending = update
+            return
+        # Only pass confirmed native updates to the driver. This keeps its
+        # catalog/properties/identity authoritative, without applying changes
+        # on a page whose query later fails or is abandoned.
+        managed.confirm(update)
+        if _RESET_AUTHORIZATION_USER in update.headers:
+            self.headers.pop(_ORIGINAL_USER, None)
+        response.headers.update(update.for_driver())
+
+    def close(self) -> None:
+        if self._managed is not None:
+            self._managed = _ManagedState()
+            self.headers.pop(_ORIGINAL_USER, None)
+        super().close()

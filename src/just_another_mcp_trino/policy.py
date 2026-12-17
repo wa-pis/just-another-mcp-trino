@@ -122,8 +122,11 @@ def _decode_unicode(value: str, escape: str) -> str:
     return "".join(result)
 
 
-def requires_session(sql: str) -> bool:
-    """Recognize stateful prefixes, including a decoded EXECUTE IMMEDIATE body.
+_SessionCommand = Literal["context", "prepared", "transaction", "server_limit"]
+
+
+def _session_command(sql: str) -> _SessionCommand | None:
+    """Classify stateful prefixes, including a decoded EXECUTE IMMEDIATE body.
 
     Nested dynamic execution is not supported by Trino 484. A bounded scan still
     prevents wrappers from hiding state requirements without recursive Python calls.
@@ -132,21 +135,41 @@ def requires_session(sql: str) -> bool:
         tokens = iter(_tokens(sql))
         first = next(tokens, None)
         if first is None or first.kind != "word":
-            return False
+            return None
         word = first.value.upper()
-        if word in {"USE", "SET", "RESET", "PREPARE", "DEALLOCATE", "START", "COMMIT", "ROLLBACK"}:
-            return True
+        if word in {"START", "COMMIT", "ROLLBACK"}:
+            return "transaction"
+        if word in {"PREPARE", "DEALLOCATE"}:
+            return "prepared"
+        if word == "USE":
+            return "context"
+        if word in {"SET", "RESET"}:
+            second = next(tokens, None)
+            property_name = next(tokens, None) if second and second.word("SESSION") else None
+            if (
+                property_name is not None
+                and property_name.kind in {"word", "identifier"}
+                and property_name.value.lower() == "query_max_run_time"
+            ):
+                following = next(tokens, None)
+                if following is None or not following.symbol("."):
+                    # This system property carries the configured query budget.
+                    # A catalog-qualified connector property is a different name.
+                    return "server_limit"
+            return "context"
         if word == "DESCRIBE":
             second = next(tokens, None)
             third = next(tokens, None)
-            return bool(
+            if (
                 second is not None
                 and (second.word("INPUT") or second.word("OUTPUT"))
                 and third is not None
                 and third.kind in {"word", "identifier"}
-            )
+            ):
+                return "prepared"
+            return None
         if word != "EXECUTE":
-            return False
+            return None
         second = next(tokens, None)
         literal = next(tokens, None)
         if (
@@ -156,7 +179,7 @@ def requires_session(sql: str) -> bool:
             or literal.kind not in {"string", "unicode-string"}
         ):
             # IMMEDIATE itself can be a non-reserved prepared-statement name.
-            return True
+            return "prepared"
         sql = literal.value
         if literal.kind == "unicode-string":
             escape = "\\"
@@ -168,6 +191,11 @@ def requires_session(sql: str) -> bool:
                 escape = escape_literal.value
             sql = _decode_unicode(sql, escape)
     raise ValueError("EXECUTE IMMEDIATE nesting exceeds the policy limit.")
+
+
+def requires_session(sql: str) -> bool:
+    """Identify commands that cannot execute on a stateless connection."""
+    return _session_command(sql) is not None
 
 
 def _metadata_read(tokens: list[_Token]) -> bool:
@@ -234,10 +262,15 @@ def validate_statement_sql(
     if first is None:
         raise ValueError("SQL must contain one statement.")
     if access_mode == "full":
-        if requires_session(sql):
-            if managed:
-                raise ValueError("State-changing session SQL is not available yet.")
+        command = _session_command(sql)
+        if command is not None and not managed:
             raise ValueError("This statement requires a managed session_id.")
+        if command == "server_limit":
+            raise ValueError("query_max_run_time is controlled by TRINO_QUERY_TIMEOUT_SECONDS.")
+        if command == "prepared":
+            raise ValueError("Named prepared statements are not available yet.")
+        if command == "transaction":
+            raise ValueError("Managed transactions are not available yet.")
         return sql
     if access_mode != "read-only":
         raise ValueError("Invalid execution access mode.")

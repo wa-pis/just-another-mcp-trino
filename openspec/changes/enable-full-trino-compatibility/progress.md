@@ -829,3 +829,43 @@ Main, версия пакета, публичная публикация и фи
 Отмечена только **4.2: 16/37 complete, 21 осталось**. Далее 4.3: сохранение
 USE/SET/RESET, ролей и SQL path через response headers в full mode.
 Блокеров и действий пользователя нет. Main, версия пакета и draft PR не изменены.
+
+## 2026-12-17 — 4.3: команды контекста Trino
+
+- `execute` отправляет исходный USE, SET/RESET SESSION, SET TIME ZONE, SET PATH,
+  SET ROLE и SET/RESET SESSION AUTHORIZATION только с действительным
+  `session_id` в явном full mode. Stateless и read-only отклоняют эти команды
+  до SQL. `query_max_run_time` остаётся под контролем настройки MCP;
+  именованные prepared statements и транзакции остаются в 4.4/4.5.
+- Через публичный `requests.Session` добавлены PATH и Original-Roles для
+  managed full. Изменения свойств, ролей, catalog/schema, path и authorization
+  накапливаются по query ID и применяются только после успешной последней
+  страницы. Прежние роли и Original-* очищаются при переключении или сбросе
+  по правилам Trino 484. Отказ, неизвестный handle и redirect за пределы
+  statement endpoint не меняют состояние соседних сессий.
+
+Проверки:
+
+- `test_statement_policy.py`: 43 случая (19 новых), включая native SQL,
+  обязательный ID, read-only, `EXECUTE IMMEDIATE` и зарезервированный лимит.
+  Два [stdio-сценария](../../../tests/test_mcp_session_state.py) проверяют 17
+  исходных SQL-запросов, изоляцию, reset Original-* и поздний отказ.
+  Четыре [HTTP/DBAPI-сценария](../../../tests/test_managed_protocol.py)
+  проверяют последнюю страницу, приоритет CLEAR, некорректные ответы и redirect.
+  Выборка протокола и управляемых сессий: **75 passed**. Полный `pytest -q`:
+  **510 passed / 20.11 s**. Ruff check, Ruff format (82 файла), mypy (15 модулей),
+  `uv lock --check --offline` и `git diff --check` прошли.
+- [Live-отчёт](../../../docs/evidence/managed-session-state-trino-484.json):
+  **114/114** через публичный MCP stdio на disposable Trino 484, driver 0.341.0,
+  MCP 2.3.0, Python 3.13.14, HTTPS/Basic; повтор на отдельном стенде дал тот
+  же результат. Проверены USE, SET/RESET, TIME ZONE LOCAL, замена SQL path,
+  состояние другого handle и stateless, один контрольный managed запрос
+  и ноль отправок для отклонённых stateless команд. SET ROLE NONE/ALL выполнены
+  без выданных ролей; Memory вернул `NOT_SUPPORTED` (13), смена пользователя —
+  `PERMISSION_DENIED` (4) с сохранением identity. Успешная impersonation и
+  Original-Roles проверены только на wire, поиск UDF по path не заявлен.
+  Записи данных не было; оба handle и отдельный стенд очищены.
+
+Отмечена только **4.3: 17/37 complete, 20 осталось**. Далее 4.4:
+PREPARE/EXECUTE/DEALLOCATE и DESCRIBE INPUT/OUTPUT. Блокеров и действий
+пользователя нет. Main, версия пакета и draft PR не изменены.

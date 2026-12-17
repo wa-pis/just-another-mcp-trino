@@ -1,0 +1,196 @@
+{
+  "tasks": [
+    "4.3"
+  ],
+  "checked_at_utc": "2026-12-17T01:08:44.551560+00:00",
+  "trino_version": "484",
+  "driver_version": "0.341.0",
+  "mcp_version": "2.3.0",
+  "python_version": "3.13.14",
+  "environment": "disposable loopback Trino; verified HTTPS and Basic authentication",
+  "execution_boundary": "public MCP stdio tools, explicit full opt-in",
+  "database_mutations": 0,
+  "status": "verified-live",
+  "checks": {
+    "first_open": true,
+    "second_open": true,
+    "distinct_handles": true,
+    "before_use_success": true,
+    "before_use_completed": true,
+    "before_use_context": true,
+    "use_success": true,
+    "use_completed": true,
+    "use_metadata": true,
+    "after_use_success": true,
+    "after_use_completed": true,
+    "after_use_context": true,
+    "use_other_handle_unchanged_success": true,
+    "use_other_handle_unchanged_completed": true,
+    "use_other_handle_unchanged_context": true,
+    "use_stateless_unchanged_success": true,
+    "use_stateless_unchanged_completed": true,
+    "use_stateless_unchanged_context": true,
+    "stateless_use_rejected": true,
+    "stateless_set_rejected": true,
+    "property_before_success": true,
+    "property_before_completed": true,
+    "set_session_success": true,
+    "set_session_completed": true,
+    "set_session_metadata": true,
+    "property_set_success": true,
+    "property_set_completed": true,
+    "property_set_retained": true,
+    "property_other_handle_success": true,
+    "property_other_handle_completed": true,
+    "property_other_handle_unchanged": true,
+    "property_stateless_success": true,
+    "property_stateless_completed": true,
+    "property_stateless_unchanged": true,
+    "reset_session_success": true,
+    "reset_session_completed": true,
+    "reset_session_metadata": true,
+    "property_reset_success": true,
+    "property_reset_completed": true,
+    "property_reset_restored_default": true,
+    "set_timezone_success": true,
+    "set_timezone_completed": true,
+    "set_timezone_metadata": true,
+    "timezone_set_success": true,
+    "timezone_set_completed": true,
+    "timezone_set_context": true,
+    "timezone_other_handle_unchanged_success": true,
+    "timezone_other_handle_unchanged_completed": true,
+    "timezone_other_handle_unchanged_context": true,
+    "timezone_stateless_unchanged_success": true,
+    "timezone_stateless_unchanged_completed": true,
+    "timezone_stateless_unchanged_context": true,
+    "reset_timezone_success": true,
+    "reset_timezone_completed": true,
+    "reset_timezone_metadata": true,
+    "timezone_local_reset_success": true,
+    "timezone_local_reset_completed": true,
+    "timezone_local_reset_context": true,
+    "set_path_success": true,
+    "set_path_completed": true,
+    "set_path_metadata": true,
+    "path_set_success": true,
+    "path_set_completed": true,
+    "path_set_context": true,
+    "path_other_handle_unchanged_success": true,
+    "path_other_handle_unchanged_completed": true,
+    "path_other_handle_unchanged_context": true,
+    "path_stateless_unchanged_success": true,
+    "path_stateless_unchanged_completed": true,
+    "path_stateless_unchanged_context": true,
+    "replace_path_success": true,
+    "replace_path_completed": true,
+    "replace_path_metadata": true,
+    "path_replaced_success": true,
+    "path_replaced_completed": true,
+    "path_replaced_context": true,
+    "path_schema_function_inventory_success": true,
+    "path_schema_function_inventory_completed": true,
+    "fixture_schema_has_no_udfs": true,
+    "set_role_none_success": true,
+    "set_role_none_completed": true,
+    "set_role_none_metadata": true,
+    "set_role_all_success": true,
+    "set_role_all_completed": true,
+    "set_role_all_metadata": true,
+    "current_roles_success": true,
+    "current_roles_completed": true,
+    "fixture_no_system_role_grants": true,
+    "catalog_role_native_limitation": true,
+    "context_after_catalog_role_limitation_success": true,
+    "context_after_catalog_role_limitation_completed": true,
+    "context_after_catalog_role_limitation_context": true,
+    "authorization_native_acl_limitation": true,
+    "identity_unchanged_after_denial_success": true,
+    "identity_unchanged_after_denial_completed": true,
+    "identity_unchanged_after_denial_context": true,
+    "identity_other_handle_unchanged_success": true,
+    "identity_other_handle_unchanged_completed": true,
+    "identity_other_handle_unchanged_context": true,
+    "identity_stateless_unchanged_success": true,
+    "identity_stateless_unchanged_completed": true,
+    "identity_stateless_unchanged_context": true,
+    "reset_authorization_success": true,
+    "reset_authorization_completed": true,
+    "reset_authorization_metadata": true,
+    "identity_original_after_reset_success": true,
+    "identity_original_after_reset_completed": true,
+    "identity_original_after_reset_context": true,
+    "first_close": true,
+    "first_close_confirmed": true,
+    "second_close": true,
+    "second_close_confirmed": true,
+    "only_owned_managed_positive_control_reached_coordinator": true,
+    "report_has_no_runtime_secrets": true
+  },
+  "observed": {
+    "use": {
+      "before": [
+        "memory",
+        "default"
+      ],
+      "selected": [
+        "tpch",
+        "tiny"
+      ],
+      "other_handle": [
+        "memory",
+        "default"
+      ],
+      "stateless": [
+        "tpch",
+        "sf1"
+      ]
+    },
+    "property": {
+      "name": "query_max_execution_time",
+      "before": "100.00d",
+      "set": "7s",
+      "reset": "100.00d"
+    },
+    "timezone": {
+      "set": "Europe/Paris",
+      "reset_local": "UTC"
+    },
+    "path": {
+      "initial": "",
+      "set": "tpch.tiny, memory.default",
+      "replaced": "memory.default",
+      "fixture_path_schema_functions": 0
+    },
+    "roles": {
+      "system_commands_completed": [
+        "NONE",
+        "ALL"
+      ],
+      "available_system_roles": 0,
+      "catalog_role": {
+        "error_name": "NOT_SUPPORTED",
+        "error_code": 13,
+        "query_id_available": true
+      }
+    },
+    "authorization": {
+      "set": {
+        "error_name": "PERMISSION_DENIED",
+        "error_code": 4,
+        "query_id_available": true
+      },
+      "reset_completed": true,
+      "original_user_unchanged": true
+    }
+  },
+  "coordinator_audit": {
+    "managed_positive_controls": 1,
+    "stateless_rejected_submissions": 0
+  },
+  "not_claimed": [
+    "granted role changes",
+    "successful impersonation",
+    "persistent UDF resolution"
+  ]
+}

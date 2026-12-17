@@ -100,11 +100,8 @@ def test_managed_handles_belong_to_mcp_peers_and_reuse_driver_state(
             first_handle = await _open(first, catalog="alpha", schema="first")
             second_handle = await _open(second, catalog="beta", schema="second")
             assert first_handle != second_handle
-            _error(
-                await first.call_tool(
-                    "execute", {"sql": "SET ROLE ALL", "session_id": first_handle}
-                )
-            )
+            gated = "SET ROLE ALL" if access == "read-only" else "START TRANSACTION"
+            _error(await first.call_tool("execute", {"sql": gated, "session_id": first_handle}))
 
             async def rejected(client: Client, handle: str) -> dict[str, Any]:
                 return _error(

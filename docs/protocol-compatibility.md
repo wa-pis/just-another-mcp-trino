@@ -21,7 +21,7 @@ qualifier/precision в metadata и полную дробь interval до пер�
 числе внутри ARRAY/ROW/MAP; преобразование готового Python-значения потерянные
 цифры не восстановит. VARIANT_BINARY сохраняет declared variant и точные base64
 metadata/value bytes для явного raw wrapper. VARIANT capability с JSON fallback
-не используется. PATH относится к отдельному adapter ниже; SQL state здесь нет.
+не используется. Поддержка SQL state включается отдельно для managed full.
 
 Публичный response hook успешных statement pages проверяет duplicate JSON field
 names до driver json.loads. MAP composite/opaque ключи могут иметь одинаковый
@@ -44,31 +44,37 @@ json/json+lz4/json+zstd bypass. Spooling будет включён только 
 max_attempts=1 не допускает автоматического повторного submission драйвером.
 
 Capabilities добавляются только на /v1/statement и дочерние endpoints своего
-origin. Redirect за эту границу удаляет только добавленные capabilities, сохраняя
-остальные driver headers. Scoped IPv6 с исходным `%en0` и URL-формой `%25en0`
+origin. Redirect за эту границу удаляет добавленные capabilities; для managed
+full дополнительно удаляются все X-Trino-* headers. Scoped IPv6 с исходным `%en0` и URL-формой `%25en0`
 сопоставляется по одному RFC 6874 delimiter; произвольный URL не unquote-ится,
 другой интерфейс остаётся другим origin. Проверки не требуют внешнего адреса.
 
-**SqlPathSession пока проверен отдельно и не подключён к фабрике.** Интеграция
-SQL path и совмещение capabilities относятся к 4.3. Adapter хранит path одного
-connection как непрозрачный текст, объявляет PATH, применяет успешный
-X-Trino-Set-Path и отправляет X-Trino-Path только своим statement endpoints.
-Пустое обновление сохраняется; ошибочный или не-JSON ответ не меняет состояние.
-Redirect удаляет добавленные path headers; другие connection и внешние endpoints
-их не получают. Наличие этого adapter не означает готовность managed sessions.
+**В managed full ResultSession сохраняет состояние контекста.** Он объявляет PATH
+вместе с другими capabilities, хранит SQL path как непрозрачный текст и передаёт
+X-Trino-Path на следующие запросы той же сессии. Catalog, schema, session
+properties, roles и authorization updates сначала собираются по query ID.
+После успешной последней страницы adapter передаёт поддерживаемые headers
+драйверу и сохраняет PATH и Original-Roles. Ошибка, недействительный ответ и
+отмена до подтверждения не применяют отложенное состояние. При одновременных
+SET и CLEAR одного свойства применяется CLEAR; смена или сброс authorization
+user очищает прежние роли, а сброс удаляет Original-User и Original-Roles.
+Original-Roles передаётся только пока действует смена пользователя.
+Эти headers не передаются за пределы statement endpoints того же origin.
+У read-only, stateless и старых read tools прежний контракт. Отдельный
+SqlPathSession остаётся в исходных wire-проверках.
 
 ## Инвентаризация headers и capabilities
 
 | Контракт Trino 484 | Драйвер 0.341.0 | Доказательство / следующая задача |
 | --- | --- | --- |
-| Catalog/schema set headers | Применяет | Wire-проверка следующего запроса |
-| Set/Clear-Session | Применяет | Значения URL-decoded, удаление проверено |
+| Catalog/schema set headers | Применяет | Managed full: wire и Trino 484, обновление после успешной последней страницы |
+| Set/Clear-Session | Применяет | Wire: URL-кодирование, приоритет CLEAR и отсутствие обновления после отказа; SET/RESET подтверждены на Trino 484 |
 | SET TIME ZONE / LOCAL | Через Set/Clear-Session time_zone_id | Wire-проверка обновления и сброса; отдельного Set-Time-Zone header нет |
-| Set-Role | Применяет | Wire-проверка следующего запроса |
+| Set-Role | Применяет | Wire: передача и очистка при смене пользователя. Trino 484: NONE/ALL без grants; catalog-specific Memory role не поддерживается |
 | Added/Deallocated-Prepare | Применяет при повторном использовании cursor | Новый cursor может повторно отправить устаревший header из HTTP defaults; known-gap для 4.4 |
-| Set/Reset-Authorization-User, Original-User | Применяет | Переключение и возврат проверены |
-| Set-Original-Roles / Original-Roles | Не обрабатывает | known-gap; проверить при 4.3/5.1 |
-| Path / Set-Path и capability PATH | Не обрабатывает | SqlPathSession проверен отдельно; production integration в 4.3 |
+| Set/Reset-Authorization-User, Original-User | Применяет для текущего request | Managed full: переключение и возврат проверены wire через новые cursor'ы. Trino 484: отказ impersonation без изменения пользователя |
+| Set-Original-Roles / Original-Roles | Не обрабатывает | Managed full adapter передаёт строку SelectedRole и очищает при RESET; подтверждено wire, не успешным live impersonation |
+| Path / Set-Path и capability PATH | Не обрабатывает | Managed full adapter включает PATH и передаёт обновление; wire и Trino 484 подтверждают изоляцию и замену path |
 | Started/Clear-Transaction при ручном SQL | Не обновляет состояние автоматически | known-gap для 4.5; публичный transaction API проверен отдельно |
 | NUMBER, PARAMETRIC_DATETIME, SESSION_AUTHORIZATION | Объявляет | Проверен фактический request header; это не сертификация всех значений NUMBER |
 | PARAMETRIC_INTERVAL | Не объявляет сам | Production ResultSession добавляет capability; negotiation-off/on wire proof и точные raw interval(12) |
@@ -128,6 +134,15 @@ quoted/unnamed fields, NULL, пустые массивы и timestamp(12). На�
 остаётся raw base64 рядом с корректно преобразованными VARBINARY/timestamp;
 семантический sketch decoder не заявлен.
 
+[Managed full wire tests](../tests/test_mcp_session_state.py) проверяют SQL и
+следующие HTTP headers через subprocess MCP и официальный драйвер.
+[Четыре HTTP/DBAPI-сценария](../tests/test_managed_protocol.py) проверяют
+отложенное применение headers, приоритет CLEAR, ошибки протокола и redirect.
+[Live report](evidence/managed-session-state-trino-484.json) подтверждает 114
+проверок с Trino 484, включая USE, SET/RESET, TIME ZONE LOCAL, замену SQL path,
+изоляцию и нативный отказ impersonation. Успешная смена authorization user
+и передача Original-Roles проверены только на wire fixture.
+
 Fixtures tests/support/wire.py строят страницы, headers, QueryError, raw-ответы
 и разрыв соединения с записью запросов. tests/support/mcp.py запускает настоящий
 MCP-клиент, удаляя внешние TRINO_* настройки перед локальным подключением.
@@ -137,6 +152,8 @@ MCP-клиент, удаляя внешние TRINO_* настройки пер�
 
 - [ProtocolHeaders Trino 484](https://github.com/trinodb/trino/blob/484/client/trino-client/src/main/java/io/trino/client/ProtocolHeaders.java)
 - [StatementClientV1 Trino 484](https://github.com/trinodb/trino/blob/484/client/trino-client/src/main/java/io/trino/client/StatementClientV1.java)
+- [Применение обновлений в JDBC 484](https://github.com/trinodb/trino/blob/484/client/trino-jdbc/src/main/java/io/trino/jdbc/TrinoConnection.java)
+- [SET SESSION AUTHORIZATION task 484](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/execution/SetSessionAuthorizationTask.java)
 - [Client protocol Trino 484](https://github.com/trinodb/trino/blob/484/docs/src/main/sphinx/develop/client-protocol.md)
 - [Interval metadata negotiation 484](https://github.com/trinodb/trino/blob/484/core/trino-main/src/test/java/io/trino/server/protocol/TestProtocolUtil.java)
 - [Interval serialization 484](https://github.com/trinodb/trino/blob/484/core/trino-main/src/test/java/io/trino/server/protocol/TestJsonEncodingUtils.java)
