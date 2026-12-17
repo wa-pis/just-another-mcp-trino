@@ -122,7 +122,15 @@ def _decode_unicode(value: str, escape: str) -> str:
     return "".join(result)
 
 
-_SessionCommand = Literal["context", "prepared", "transaction", "server_limit"]
+_TransactionCommand = Literal["transaction_start", "transaction_end"]
+_SessionCommand = Literal[
+    "context",
+    "prepared",
+    "prepared_transaction",
+    "transaction_start",
+    "transaction_end",
+    "server_limit",
+]
 
 
 def _session_command(sql: str) -> _SessionCommand | None:
@@ -139,7 +147,9 @@ def _session_command(sql: str) -> _SessionCommand | None:
             return "prepared" if prepared else None
         word = first.value.upper()
         if word in {"START", "COMMIT", "ROLLBACK"}:
-            return "transaction"
+            if prepared:
+                return "prepared_transaction"
+            return "transaction_start" if word == "START" else "transaction_end"
         if word == "PREPARE":
             name, clause = next(tokens, None), next(tokens, None)
             if name is None or name.kind not in {"word", "identifier"}:
@@ -206,6 +216,14 @@ def _session_command(sql: str) -> _SessionCommand | None:
 def requires_session(sql: str) -> bool:
     """Identify commands that cannot execute on a stateless connection."""
     return _session_command(sql) is not None
+
+
+def transaction_command(sql: str) -> _TransactionCommand | None:
+    """Return control SQL whose terminal response must confirm a transaction update."""
+    command = _session_command(sql)
+    if command == "transaction_start" or command == "transaction_end":
+        return command
+    return None
 
 
 def _metadata_read(tokens: list[_Token]) -> bool:
@@ -277,8 +295,8 @@ def validate_statement_sql(
             raise ValueError("This statement requires a managed session_id.")
         if command == "server_limit":
             raise ValueError("query_max_run_time is controlled by TRINO_QUERY_TIMEOUT_SECONDS.")
-        if command == "transaction":
-            raise ValueError("Managed transactions are not available yet.")
+        if command == "prepared_transaction":
+            raise ValueError("Use direct transaction SQL instead of saving it with PREPARE.")
         return sql
     if access_mode != "read-only":
         raise ValueError("Invalid execution access mode.")

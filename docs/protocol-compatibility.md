@@ -75,7 +75,7 @@ SqlPathSession остаётся в исходных wire-проверках.
 | Set/Reset-Authorization-User, Original-User | Применяет для текущего request | Managed full: переключение и возврат проверены wire через новые cursor'ы. Trino 484: отказ impersonation без изменения пользователя |
 | Set-Original-Roles / Original-Roles | Не обрабатывает | Managed full adapter передаёт строку SelectedRole и очищает при RESET; подтверждено wire, не успешным live impersonation |
 | Path / Set-Path и capability PATH | Не обрабатывает | Managed full adapter включает PATH и передаёт обновление; wire и Trino 484 подтверждают изоляцию и замену path |
-| Started/Clear-Transaction при ручном SQL | Не обновляет состояние автоматически | known-gap для 4.5; публичный transaction API проверен отдельно |
+| Started/Clear-Transaction при ручном SQL | Не обновляет состояние автоматически | Managed full: ResultSession сохраняет ID и учитывает CLEAR даже при нативной ошибке завершения |
 | NUMBER, PARAMETRIC_DATETIME, SESSION_AUTHORIZATION | Объявляет | Проверен фактический request header; это не сертификация всех значений NUMBER |
 | PARAMETRIC_INTERVAL | Не объявляет сам | Production ResultSession добавляет capability; negotiation-off/on wire proof и точные raw interval(12) |
 | VARIANT / VARIANT_BINARY | Не объявляет сам | Production ResultSession включает только VARIANT_BINARY; точный parquet-variant raw wrapper, nested/null и scoped redirects проверены в 2.4 |
@@ -102,11 +102,27 @@ Set-Session либо Clear-Session; Session.getTimeZoneKey отдаёт этом
 приоритет над исходным X-Trino-Time-Zone. Неизменный исходный header UTC
 не означает потерю нового timezone; дополнительный adapter здесь не нужен.
 
-Ручной cursor.execute(START TRANSACTION) и connection.start_transaction() имеют
-разные контракты в 0.341.0. Только сохранения connection недостаточно для
-заявления о transaction SQL; wire fixture фиксирует transaction ID публичного
-API до COMMIT и очистку после подтверждения. Потеря ответа при max_attempts=1
-не приводит к повторному submission. Managed MCP lifecycle остаётся в плане.
+В 0.341.0 публичный `connection.start_transaction()` и ручной
+`cursor.execute("START TRANSACTION ...")` имеют разные контракты. Для ручного
+SQL драйвер не обновляет ID. Managed full использует публичный HTTP hook и
+сохраняет нативный SQL, включая опции изоляции и доступа. Нет обращения к
+внутреннему состоянию драйвера или к контекстному менеджеру DBAPI.
+
+На statement endpoints своего origin ResultSession передаёт
+`X-Trino-Transaction-Id` с `NONE` до начала или после очистки. Присутствие
+заголовка сообщает [Trino 484](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/server/HttpRequestSessionContextFactory.java),
+что клиент поддерживает транзакции. Значения `X-Trino-Started-Transaction-Id`
+и `X-Trino-Clear-Transaction-Id` собираются по query ID. Новый ID применяется
+только после успешной последней страницы. Координатор выставляет `CLEAR`
+до завершения [COMMIT](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/execution/CommitTask.java)
+или [ROLLBACK](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/execution/RollbackTask.java),
+поэтому `CLEAR` в подтверждённом ответе с ошибкой очищает ID и сохраняет
+нативную ошибку. Ошибка без `CLEAR` оставляет прежний ID.
+
+При потере подтверждения MCP возвращает `outcome_unknown` и больше не
+отправляет SQL по этому ID сессии. Драйвер работает с `max_attempts=1`;
+автоматического повторного SQL или COMMIT нет. Закрытие освобождает локальное
+подключение и не подтверждает откат; откат при закрытии относится к 4.6.
 
 ## Проверки и воспроизведение
 
@@ -158,6 +174,11 @@ quoted/unnamed fields, NULL, пустые массивы и timestamp(12). На�
 [MCP/wire сценарии подготовленных запросов](../tests/test_mcp_prepared.py) и
 [сценарий на Trino 484](../scripts/trino_mcp_prepared_smoke.py) относятся к 4.4;
 область и порядок воспроизведения описаны в [контракте сессий](mcp-sessions.md).
+
+[MCP/wire сценарии транзакций](../tests/test_mcp_transactions.py) проверяют
+точный SQL, идентификаторы до и после подтверждения, ошибку с CLEAR и отсутствие
+повторной отправки. Отдельный [сценарий на Trino 484](../scripts/trino_mcp_transactions_smoke.py)
+описан в [контракте транзакций](mcp-sessions.md#транзакции).
 
 Fixtures tests/support/wire.py строят страницы, headers, QueryError, raw-ответы
 и разрыв соединения с записью запросов. tests/support/mcp.py запускает настоящий

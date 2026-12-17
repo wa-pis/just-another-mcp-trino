@@ -156,10 +156,12 @@ With an owned `session_id` in `full`, you can run `USE`, `SET` and `RESET`
 to change the session context. Trino determines which roles and identities
 the connection can use. You can also use `PREPARE`, `DESCRIBE INPUT` and
 `DESCRIBE OUTPUT`, `EXECUTE name USING ...` and `DEALLOCATE PREPARE` with
-the same `session_id`. Transactions are still in progress. See the
-[MCP session contract](docs/mcp-sessions.md) for an example and limits, and the
-[MCP execution contract](docs/mcp-execution.md) for parameters, update counts
-and structured errors.
+the same `session_id`. Use `START TRANSACTION`, `COMMIT` or `ROLLBACK` on
+that session to manage a Trino transaction. Finish an open transaction before
+calling `close_session`; close only releases local resources. If `execute`
+reports `outcome_unknown`, do not retry the statement on another session. See
+the [MCP session contract](docs/mcp-sessions.md) for examples and limits, and
+the [MCP execution contract](docs/mcp-execution.md) for parameters and errors.
 
 Give the Trino identity only the permissions and catalogs it needs. SQL
 validation cannot sandbox connector behavior or side effects from custom
@@ -187,8 +189,9 @@ with TLS, password authentication, and TPCH data. See the
 [comparison with Akko](docs/comparison.md) for results and test scope.
 
 This branch implements native SQL including DML, DDL and CALL, plus managed
-sessions with context commands, named prepared statements, quotas and expiry.
-OpenSpec tracks transactions and the remaining protocol work:
+sessions with context commands, named prepared statements, explicit
+transactions, quotas and expiry. OpenSpec tracks transaction cleanup and
+the remaining protocol work:
 [proposal](openspec/changes/enable-full-trino-compatibility/proposal.md),
 [design](openspec/changes/enable-full-trino-compatibility/design.md), and
 [implementation tasks](openspec/changes/enable-full-trino-compatibility/tasks.md).

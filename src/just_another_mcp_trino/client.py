@@ -18,6 +18,7 @@ from just_another_mcp_trino.execution_metadata import (
     ExecutionMetadataTracker,
     QueryWarning,
 )
+from just_another_mcp_trino.policy import transaction_command
 from just_another_mcp_trino.protocol import ResultSession
 from just_another_mcp_trino.result_protocol import ResultEncodingError
 from just_another_mcp_trino.values import json_value, result_converter
@@ -222,6 +223,32 @@ class TrinoClient:
 
         temporary: ConnectedTrino | None = None
         cursor: Any = None
+        managed_http = (
+            connection.http_session
+            if connection is not None and detailed and self.settings.access_mode == "full"
+            else None
+        )
+        control = transaction_command(sql) if managed_http is not None else None
+        if control is not None and parameters:
+            raise ExecutionError("Transaction control SQL does not accept separate parameters.")
+        if managed_http is not None and managed_http.transaction_uncertain:
+            raise ExecutionError(
+                "The transaction outcome is unknown. Close this session before opening another.",
+                outcome="outcome_unknown",
+            )
+        previous_transaction = managed_http.transaction_id if managed_http is not None else None
+        transaction_involved = control is not None or previous_transaction is not None
+
+        def unknown_transaction(query_id: str | None = None) -> ExecutionError:
+            assert managed_http is not None
+            managed_http.mark_transaction_uncertain()
+            return ExecutionError(
+                "Trino transaction outcome_unknown: the coordinator did not confirm the "
+                "transaction state. Automatic retry is unsafe.",
+                query_id=query_id or getattr(cursor, "query_id", None),
+                outcome="outcome_unknown",
+            )
+
         started = time.monotonic()
         try:
             if connection is None:
@@ -295,6 +322,8 @@ class TrinoClient:
                 result.truncation_reason = "byte_limit"
             self._require_metadata_fits(result)
             if isinstance(result, StatementResult) and result.completion != "completed":
+                if control is not None:
+                    raise unknown_transaction(result.query_id)
                 raise ExecutionError(
                     self._safe_message(
                         f"Trino outcome_unknown (query {result.query_id or 'unknown'}): "
@@ -304,10 +333,21 @@ class TrinoClient:
                     query_id=result.query_id,
                     outcome="outcome_unknown",
                 )
+            if managed_http is not None and control is not None:
+                active = managed_http.transaction_id
+                confirmed = (
+                    active is not None and active != previous_transaction
+                    if control == "transaction_start"
+                    else previous_transaction is not None and active is None
+                )
+                if not confirmed:
+                    raise unknown_transaction(result.query_id)
             return result
         except ExecutionError:
             raise
         except ResultEncodingError as error:
+            if control is not None:
+                raise unknown_transaction(error.query_id) from None
             query_id = getattr(cursor, "query_id", None)
             if not error.query_id and isinstance(query_id, str):
                 error = ResultEncodingError(
@@ -323,6 +363,8 @@ class TrinoClient:
                 f"Trino {error.error_name or 'QUERY_ERROR'}"
                 f" (query {error.query_id or 'unknown'}): {error.message}"
             )
+            if previous_transaction is not None:
+                message = message.replace(previous_transaction, "<transaction>")
             raise ExecutionError(
                 self._safe_message(message),
                 query_id=error.query_id,
@@ -334,22 +376,32 @@ class TrinoClient:
                 "Trino authentication failed. Check your username and password."
             ) from None
         except request_errors.SSLError:
+            if transaction_involved:
+                raise unknown_transaction() from None
             raise ExecutionError(
                 "TLS connection failed. Check the coordinator certificate and TRINO_CA_BUNDLE."
             ) from None
         except request_errors.Timeout:
+            if transaction_involved:
+                raise unknown_transaction() from None
             raise ExecutionError(
                 "Trino HTTP request timed out. Check connectivity or the request timeout setting."
             ) from None
         except (TrinoConnectionError, request_errors.ConnectionError):
+            if transaction_involved:
+                raise unknown_transaction() from None
             raise ExecutionError(
                 "Cannot connect to Trino. Check the coordinator host, port, and network access."
             ) from None
         except (HttpError, request_errors.RequestException):
+            if transaction_involved:
+                raise unknown_transaction() from None
             raise ExecutionError(
                 "Trino HTTP request failed. Check the coordinator address and authentication."
             ) from None
-        except Exception:
+        except Exception as error:
+            if control is not None and isinstance(error, (ValueError, KeyError, TypeError)):
+                raise unknown_transaction() from None
             raise ExecutionError(
                 "Trino execution failed while processing the query result."
             ) from None

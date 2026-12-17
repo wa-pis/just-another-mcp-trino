@@ -7,6 +7,7 @@ authentication, TLS, requests, result pages, and its supported session headers.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from re import fullmatch
 from threading import RLock
 from typing import Any
 from urllib.parse import unquote_plus, urlsplit
@@ -31,6 +32,9 @@ _CLEAR_SESSION = "X-Trino-Clear-Session"
 _PREPARED = "X-Trino-Prepared-Statement"
 _ADDED_PREPARE = "X-Trino-Added-Prepare"
 _DEALLOCATED_PREPARE = "X-Trino-Deallocated-Prepare"
+_TRANSACTION = "X-Trino-Transaction-Id"
+_STARTED_TRANSACTION = "X-Trino-Started-Transaction-Id"
+_CLEAR_TRANSACTION = "X-Trino-Clear-Transaction-Id"
 _SESSION_UPDATES = (
     _SET_PATH,
     _SET_ROLE,
@@ -41,6 +45,8 @@ _SESSION_UPDATES = (
     _CLEAR_SESSION,
     _ADDED_PREPARE,
     _DEALLOCATED_PREPARE,
+    _STARTED_TRANSACTION,
+    _CLEAR_TRANSACTION,
     "X-Trino-Set-Catalog",
     "X-Trino-Set-Schema",
 )
@@ -244,14 +250,28 @@ class _SessionUpdate:
                 # The Python driver resets on mere presence; Java checks true.
                 if value.lower() == "true":
                     self.headers[name] = "true"
+            elif name == _STARTED_TRANSACTION:
+                if (
+                    not fullmatch(r"[A-Za-z0-9-]{1,128}", value)
+                    or value.lower() == "none"
+                    or self.headers.get(name, value) != value
+                ):
+                    raise ResultEncodingError("Invalid managed transaction response.")
+                self.headers[name] = value
+            elif name == _CLEAR_TRANSACTION:
+                if value.lower() == "true":
+                    self.headers[name] = "true"
             else:
                 self.headers[name] = value
+        if _STARTED_TRANSACTION in self.headers and _CLEAR_TRANSACTION in self.headers:
+            raise ResultEncodingError("Conflicting managed transaction response headers.")
 
     def for_driver(self) -> dict[str, str]:
         headers = {
             name: value
             for name, value in self.headers.items()
-            if name not in {_SET_PATH, _SET_ORIGINAL_ROLES}
+            if name
+            not in {_SET_PATH, _SET_ORIGINAL_ROLES, _STARTED_TRANSACTION, _CLEAR_TRANSACTION}
         }
         for name, values in self.assignments.items():
             # JDBC applies removals after additions. Skip a cleared property
@@ -280,9 +300,14 @@ class _ManagedState:
         self.rebound: bool = False
         self.roles: dict[str, str] | None = None
         self.pending: _SessionUpdate | None = None
+        self.transaction_id: str | None = None
+        self.transaction_uncertain = False
 
     def apply_to_request(self, request: PreparedRequest) -> None:
         _set_path_header(request, self.path)
+        # Header presence tells Trino that this client supports explicit
+        # transactions. NONE advertises support without attaching an ID.
+        request.headers[_TRANSACTION] = self.transaction_id or "NONE"
         if self.rebound and _ORIGINAL_USER in request.headers and self.original_role is not None:
             request.headers[_ORIGINAL_ROLES] = self.original_role
         else:
@@ -299,6 +324,10 @@ class _ManagedState:
 
     def confirm(self, update: _SessionUpdate) -> None:
         headers = update.headers
+        if _CLEAR_TRANSACTION in headers:
+            self.transaction_id = None
+        elif _STARTED_TRANSACTION in headers:
+            self.transaction_id = headers[_STARTED_TRANSACTION]
         if _SET_PATH in headers:
             self.path = headers[_SET_PATH]
         if _SET_AUTHORIZATION_USER in headers:
@@ -321,7 +350,7 @@ class ResultSession(_CoordinatorSession):
     opt-in with its exact raw wrapper. Direct JSON pages are checked before
     parsing; segmented encodings remain disabled until their payloads can
     receive the same lossless validation. A managed connection also preserves
-    SQL path and original roles, which the pinned driver does not implement.
+    SQL path, original roles and manual transaction SQL state.
     Configure verify/auth through requests and use one instance per connection.
     """
 
@@ -338,6 +367,18 @@ class ResultSession(_CoordinatorSession):
         self._managed = _ManagedState() if managed_state else None
         self.execution_metadata = ExecutionMetadataTracker() if capture_metadata else None
         self.hooks["response"].append(self._validate_response)
+
+    @property
+    def transaction_id(self) -> str | None:
+        return self._managed.transaction_id if self._managed is not None else None
+
+    @property
+    def transaction_uncertain(self) -> bool:
+        return self._managed is not None and self._managed.transaction_uncertain
+
+    def mark_transaction_uncertain(self) -> None:
+        if self._managed is not None:
+            self._managed.transaction_uncertain = True
 
     def send(self, request: PreparedRequest, **kwargs: Any) -> Response:
         managed = self._managed
@@ -429,8 +470,10 @@ class ResultSession(_CoordinatorSession):
             return
         pending = managed.pending
         managed.pending = None
-        if not isinstance(payload, dict) or payload.get("error") is not None:
+        if not isinstance(payload, dict):
             return
+        error = payload.get("error")
+        failed = error is not None
         query_id = payload.get("id")
         next_uri = payload.get("nextUri")
         if (
@@ -441,8 +484,30 @@ class ResultSession(_CoordinatorSession):
             or (next_uri is not None and (not isinstance(next_uri, str) or not next_uri.strip()))
             or (pending is not None and pending.query_id != query_id)
         ):
-            if changes or pending is not None:
+            if not failed and (changes or pending is not None):
                 raise ResultEncodingError("Invalid query page for a managed session update.")
+            return
+        if failed:
+            # COMMIT and ROLLBACK request CLEAR before their asynchronous
+            # coordinator operation finishes. A failed operation can still
+            # dispose its transaction. Respect CLEAR without hiding QueryError
+            # or applying other headers from the failed statement.
+            native_error = (
+                isinstance(error, dict)
+                and type(error.get("errorCode")) is int
+                and all(
+                    isinstance(error.get(key), str) for key in ("errorType", "errorName", "message")
+                )
+            )
+            if (
+                native_error
+                and next_uri is None
+                and (
+                    changes.get(_CLEAR_TRANSACTION, "").lower() == "true"
+                    or (pending is not None and _CLEAR_TRANSACTION in pending.headers)
+                )
+            ):
+                managed.transaction_id = None
             return
         update = pending or _SessionUpdate(query_id)
         update.add(changes)

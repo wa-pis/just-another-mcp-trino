@@ -16,8 +16,9 @@
 из `open_session`. Семейство `session_context` в full mode означает поддержку
 `USE` и `SET`/`RESET`, а `prepared_statements` — поддержку `PREPARE`, именованного
 `EXECUTE`, `DESCRIBE INPUT` и `DESCRIBE OUTPUT` по имени и `DEALLOCATE PREPARE`.
-Для обеих групп нужен действительный `session_id` в режиме `full`. Без ID и в
-read-only эти команды отклоняются до SQL. Транзакционные команды пока не доступны.
+Семейство `transactions` включает `START TRANSACTION`, `COMMIT` и `ROLLBACK`.
+Для этих семейств нужен действительный `session_id` в режиме `full`. Без ID и
+в read-only эти команды отклоняются до SQL.
 
 Лимит `max_rows` по умолчанию равен `min(100, TRINO_MAX_ROWS)`. Явное значение
 выше серверного лимита отклоняется до подключения. `get_capabilities` сообщает
@@ -55,6 +56,14 @@ read-only эти команды отклоняются до SQL. Транзак�
 имеют `isError: true` и структуру `message`, `error_name`, `error_code`,
 `query_id`, `outcome`. Диагностика координатора сохраняется, когда доступна;
 локальный отказ политики не выдаёт себя за ошибку Trino.
+
+Передавайте опции `START TRANSACTION` в исходном SQL. Для транзакционных
+команд не передавайте отдельный массив `parameters`. Если смена состояния
+транзакции не подтверждена, ответ содержит `outcome: "outcome_unknown"` и
+известный `query_id`. Повторный `execute` с этим ID сессии не отправляет SQL.
+Прежде чем закрыть сессию с подтверждённой открытой транзакцией, выполните
+`COMMIT` или `ROLLBACK`; `close_session` освобождает локальные ресурсы.
+Подробнее см. [контракт транзакций](mcp-sessions.md#транзакции).
 
 ## Живая проверка stateless execute на checkpoint `73e8d3e`
 

@@ -275,9 +275,6 @@ def test_full_session_commands_keep_native_sql_and_scope_confirmed_headers() -> 
             for sql in (
                 "PREPARE pending FROM START TRANSACTION",
                 "PREPARE pending FROM RESET SESSION query_max_run_time",
-                "START TRANSACTION",
-                "COMMIT",
-                "ROLLBACK",
                 "SET SESSION query_max_run_time = '1d'",
                 "RESET SESSION query_max_run_time",
             ):

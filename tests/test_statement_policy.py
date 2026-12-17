@@ -201,13 +201,29 @@ def test_prepared_commands_keep_original_sql_only_in_full_managed_mode(sql: str)
 
 
 @pytest.mark.parametrize(
+    "sql",
+    [
+        "  /* full session */ START TRANSACTION ISOLATION LEVEL READ COMMITTED, READ ONLY",
+        "COMMIT WORK",
+        "ROLLBACK WORK",
+        "EXECUTE IMMEDIATE 'COMMIT'",
+        r"EXECUTE IMMEDIATE U&'!0052OLLBACK' UESCAPE '!'",
+    ],
+)
+def test_transaction_commands_keep_original_sql_only_in_full_managed_mode(sql: str) -> None:
+    assert validate_statement_sql(sql, "full", managed=True) is sql
+    with pytest.raises(ValueError, match="managed session_id"):
+        validate_statement_sql(sql, "full")
+    with pytest.raises(ValueError, match="read-only"):
+        validate_statement_sql(sql, "read-only", managed=True)
+
+
+@pytest.mark.parametrize(
     ("sql", "reason"),
     [
-        ("START TRANSACTION", "transactions"),
-        ("EXECUTE IMMEDIATE 'COMMIT'", "transactions"),
-        ('PREPARE "hidden, name" /* trivia */ FROM START TRANSACTION', "transactions"),
-        ("PREPARE hidden FROM EXECUTE IMMEDIATE 'ROLLBACK'", "transactions"),
-        ("EXECUTE IMMEDIATE 'PREPARE hidden FROM COMMIT'", "transactions"),
+        ('PREPARE "hidden, name" /* trivia */ FROM START TRANSACTION', "direct transaction SQL"),
+        ("PREPARE hidden FROM EXECUTE IMMEDIATE 'ROLLBACK'", "direct transaction SQL"),
+        ("EXECUTE IMMEDIATE 'PREPARE hidden FROM COMMIT'", "direct transaction SQL"),
         ("RESET SESSION QUERY_MAX_RUN_TIME", "TRINO_QUERY_TIMEOUT_SECONDS"),
         ("SET/*split*/ SESSION \"query_max_run_time\" = '100d'", "TRINO_QUERY_TIMEOUT_SECONDS"),
         (
