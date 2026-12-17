@@ -104,9 +104,12 @@ See the [result codecs and precision contract](docs/result-codecs.md) for detail
 
 Read tools and `execute` without a session use a fresh connection per call.
 `execute` with a `session_id` reuses that session's connection and opens a new
-cursor for each statement. Fetching stops at the row or response-size limit
-and unfinished queries are cancelled. Requests use no automatic retries, so an
-uncertain query submission is not silently repeated.
+cursor for each statement. An overlapping `execute` or `close_session` for a
+busy session fails immediately. Sessions expire after an idle timeout or a
+maximum lifetime; expiry lets an active statement finish. Fetching stops at
+the row or response-size limit and unfinished queries are cancelled. Requests
+use no automatic retries, so an uncertain query submission is not silently
+repeated.
 
 ## Configuration
 
@@ -126,6 +129,10 @@ uncertain query submission is not silently repeated.
 | `TRINO_QUERY_TIMEOUT_SECONDS` | `60` | Trino `query_max_run_time`, including queueing and planning. |
 | `TRINO_MAX_ROWS` | `1000` | Maximum rows per tool result; `query` and `execute` default to the smaller of 100 and this limit. |
 | `TRINO_MAX_RESULT_BYTES` | `100000` | UTF-8 byte budget for the structured result JSON. |
+| `TRINO_MAX_SESSIONS` | `32` | Managed sessions per MCP server, from 1 to 1024. |
+| `TRINO_MAX_SESSIONS_PER_CLIENT` | `8` | Managed sessions per MCP connection, from 1 to 1024. |
+| `TRINO_SESSION_IDLE_TTL_SECONDS` | `300` | Idle timeout for a managed session, from 1 to 86400 seconds. |
+| `TRINO_SESSION_MAX_LIFETIME_SECONDS` | `3600` | Maximum managed session age, from 1 to 604800 seconds. |
 
 The byte budget includes result metadata. MCP framing and a client's text
 representation of the result are outside that budget. A result whose metadata
@@ -176,7 +183,7 @@ with TLS, password authentication, and TPCH data. See the
 [comparison with Akko](docs/comparison.md) for results and test scope.
 
 This branch implements native SQL including DML, DDL and CALL, plus managed
-sessions with an initial context. OpenSpec tracks session limits, SQL that
+sessions with an initial context, quotas and expiry. OpenSpec tracks SQL that
 changes session state, transactions and the remaining protocol work:
 [proposal](openspec/changes/enable-full-trino-compatibility/proposal.md),
 [design](openspec/changes/enable-full-trino-compatibility/design.md), and

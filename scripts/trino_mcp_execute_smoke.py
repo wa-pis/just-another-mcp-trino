@@ -57,6 +57,10 @@ _CAPABILITY_FIELDS = {
     "max_result_bytes",
     "request_timeout_seconds",
     "query_timeout_seconds",
+    "max_sessions",
+    "max_sessions_per_client",
+    "session_idle_ttl_seconds",
+    "session_max_lifetime_seconds",
 }
 _READ_HINTS = {
     "readOnlyHint": True,
@@ -259,6 +263,10 @@ class _Probe:
                     and content.get("max_sql_length") == 100000
                     and content.get("request_timeout_seconds") == 5
                     and content.get("query_timeout_seconds") == 20
+                    and content.get("max_sessions") == 32
+                    and content.get("max_sessions_per_client") == 8
+                    and content.get("session_idle_ttl_seconds") == 300
+                    and content.get("session_max_lifetime_seconds") == 3600
                 ),
                 "tested_trino_version": content.get("tested_trino_version") == "484",
                 "supports_managed_sessions": content.get("supports_managed_sessions") is True,

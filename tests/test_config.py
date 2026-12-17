@@ -7,7 +7,7 @@ from pydantic import ValidationError
 from trino.auth import BasicAuthentication
 from trino.dbapi import connect
 
-from just_another_mcp_trino.config import Settings
+from just_another_mcp_trino.config import SessionLimits, Settings
 
 
 @pytest.fixture(autouse=True)
@@ -214,3 +214,40 @@ def test_access_mode_dotenv_is_explicit_and_environment_wins(
     monkeypatch.setenv("TRINO_ACCESS_MODE", "invalid")
     with pytest.raises(ValidationError, match="access_mode"):
         Settings(_env_file=dotenv)
+
+
+def test_session_limits_read_environment_without_becoming_trino_properties(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = settings()
+    assert config.session_limits() == SessionLimits(32, 8, 300, 3600)
+    monkeypatch.setenv("TRINO_MAX_SESSIONS", "5")
+    monkeypatch.setenv("TRINO_MAX_SESSIONS_PER_CLIENT", "3")
+    monkeypatch.setenv("TRINO_SESSION_IDLE_TTL_SECONDS", "17")
+    monkeypatch.setenv("TRINO_SESSION_MAX_LIFETIME_SECONDS", "29")
+    explicit = settings()
+    assert explicit.session_limits() == SessionLimits(5, 3, 17, 29)
+    assert explicit.connection_kwargs() == config.connection_kwargs()
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("max_sessions", 0),
+        ("max_sessions", 1025),
+        ("max_sessions_per_client", -1),
+        ("max_sessions_per_client", 1025),
+        ("session_idle_ttl_seconds", 0),
+        ("session_idle_ttl_seconds", 86401),
+        ("session_max_lifetime_seconds", 0),
+        ("session_max_lifetime_seconds", 604801),
+        ("max_sessions", True),
+        ("session_idle_ttl_seconds", "private-invalid-limit"),
+    ],
+)
+def test_invalid_session_limits_fail_at_startup_without_echoing_input(
+    name: str, value: object
+) -> None:
+    with pytest.raises(ValidationError, match=name) as error:
+        settings(**{name: value})
+    assert "private-invalid-limit" not in str(error.value)

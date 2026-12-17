@@ -24,7 +24,7 @@
 ## 4. Сессии, prepared statements и транзакции
 
 - [x] 4.1 Реализовать open_session/close_session, непрогнозируемые owner-scoped handles и валидируемый начальный контекст; тестами проверить недоступность чужого/неизвестного handle и отсутствие секретов в результате.
-- [ ] 4.2 Добавить session quotas, idle TTL, lifetime и последовательность одного connection; параллельными тестами подтвердить независимость разных сессий, предсказуемый отказ/ожидание и отсутствие утечек.
+- [x] 4.2 Добавить session quotas, idle TTL, lifetime и последовательность одного connection; параллельными тестами подтвердить независимость разных сессий, предсказуемый отказ/ожидание и отсутствие утечек.
 - [ ] 4.3 Поддержать USE/SET/RESET/roles/SQL path и response header updates в full-mode session с решением header gaps из 1.2; проверить сохранение и сброс состояния, изоляцию и явный pre-wire отказ без session_id.
 - [ ] 4.4 Поддержать PREPARE/EXECUTE/DEALLOCATE и DESCRIBE INPUT/OUTPUT внутри managed session; live/wire тестами проверить повторное использование, удаление prepared statement и независимость одноимённых statements разных сессий.
 - [ ] 4.5 Реализовать START TRANSACTION/COMMIT/ROLLBACK через фактический driver/header lifecycle; wire tests должны проверить transaction identifiers, errors/clear, а live matrix — реальный результат либо точную connector limitation.

@@ -22,6 +22,7 @@ from just_another_mcp_trino.sessions import SessionContext, SessionId, SessionMa
 from just_another_mcp_trino.sql import quote_identifier, validate_read_query
 
 RowLimit = Annotated[int | None, Field(strict=True, ge=1, le=10000)]
+_SESSION_SWEEP_INTERVAL_SECONDS = 1.0
 
 
 class _Peer:
@@ -44,6 +45,10 @@ class Capabilities(BaseModel):
     max_result_bytes: int
     request_timeout_seconds: float
     query_timeout_seconds: int
+    max_sessions: int
+    max_sessions_per_client: int
+    session_idle_ttl_seconds: int
+    session_max_lifetime_seconds: int
 
 
 class _ExecuteArguments(BaseModel):
@@ -155,14 +160,25 @@ class _TrinoMCPServer(MCPServer[_Peer]):
 def create_server(settings: Settings, client: TrinoClient | None = None) -> MCPServer[_Peer]:
     """Build a server without connecting to Trino or reading configuration on import."""
     trino = client if client is not None else TrinoClient(settings)
-    sessions = SessionManager(trino)
+    session_limits = settings.session_limits()
+    sessions = SessionManager(trino, limits=session_limits)
     statements = StatementExecutor(settings, client=trino, sessions=sessions)
+
+    async def expire_sessions(owner: _Peer) -> None:
+        while True:
+            await anyio.sleep(_SESSION_SWEEP_INTERVAL_SECONDS)
+            await anyio.to_thread.run_sync(sessions.expire_idle, owner)
 
     @asynccontextmanager
     async def lifespan(_: MCPServer[_Peer]) -> AsyncIterator[_Peer]:
         owner = _Peer()
         try:
-            yield owner
+            async with anyio.create_task_group() as tasks:
+                tasks.start_soon(expire_sessions, owner)
+                try:
+                    yield owner
+                finally:
+                    tasks.cancel_scope.cancel()
         finally:
             # Standard stdio teardown releases local resources even while the
             # request group is unwinding. Transaction cleanup is a separate task.
@@ -283,9 +299,10 @@ def create_server(settings: Settings, client: TrinoClient | None = None) -> MCPS
         """Execute one Trino statement under the configured access mode.
 
         Writes, DDL and procedures require full mode and Trino permissions.
-        Pass a session_id from open_session to reuse its Trino context. Commands
-        that change session state are still unavailable. Parameters are bound by
-        the driver. Omit max_rows to use min(100, the server limit).
+        Pass a session_id from open_session to reuse its Trino context. A busy
+        session rejects overlapping calls. Commands that change session state
+        are still unavailable. Parameters are bound by the driver. Omit max_rows
+        to use min(100, the server limit).
         """
         try:
             result = statements.execute(
@@ -337,7 +354,10 @@ def create_server(settings: Settings, client: TrinoClient | None = None) -> MCPS
     def close_session(
         session_id: str, ctx: Context[_Peer, Any]
     ) -> Annotated[CallToolResult, _SessionClosed]:
-        """Close a managed session owned by this MCP client and invalidate its handle."""
+        """Close this MCP client's idle session and invalidate its handle.
+
+        If an operation is active, wait for that operation to finish before closing.
+        """
         owner = _owner(ctx)
         if owner is None:
             return _tool_failure("An active MCP client is required for managed sessions.")
@@ -374,6 +394,10 @@ def create_server(settings: Settings, client: TrinoClient | None = None) -> MCPS
             max_result_bytes=settings.max_result_bytes,
             request_timeout_seconds=settings.request_timeout_seconds,
             query_timeout_seconds=settings.query_timeout_seconds,
+            max_sessions=session_limits.max_sessions,
+            max_sessions_per_client=session_limits.max_sessions_per_client,
+            session_idle_ttl_seconds=session_limits.idle_ttl_seconds,
+            session_max_lifetime_seconds=session_limits.max_lifetime_seconds,
         )
 
     return server

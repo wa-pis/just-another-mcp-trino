@@ -128,6 +128,10 @@ def test_capabilities_and_tool_discovery_describe_startup_without_connecting(
         "max_result_bytes": 4096,
         "request_timeout_seconds": 2.5,
         "query_timeout_seconds": 7,
+        "max_sessions": 32,
+        "max_sessions_per_client": 8,
+        "session_idle_ttl_seconds": 300,
+        "session_max_lifetime_seconds": 3600,
     }
 
     async def run() -> None:

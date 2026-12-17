@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from secrets import token_urlsafe
 from threading import Lock
+from time import monotonic
 from typing import Annotated, TypedDict
 from urllib.parse import quote
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -15,11 +16,14 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from just_another_mcp_trino.client import ConnectedTrino, ExecutionError, TrinoClient
+from just_another_mcp_trino.config import SessionLimits
 
 SessionId = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{43}$", min_length=43, max_length=43)]
 _PROPERTY_NAME = re.compile(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*")
 _RESERVED_PROPERTIES = frozenset({"query_max_run_time", "time_zone_id"})
 _UNKNOWN = "Unknown or unavailable session_id."
+_BUSY = "This Trino session is busy; wait for its current operation to finish."
+_CLEANUP_FAILED = "The session was invalidated, but connection cleanup failed."
 
 
 class _ConnectionOptions(TypedDict, total=False):
@@ -107,64 +111,158 @@ class SessionError(ExecutionError):
 @dataclass(eq=False, slots=True, repr=False)
 class _Session:
     owner: object
-    connection: ConnectedTrino
-    lock: Lock = field(default_factory=Lock)
+    connection: ConnectedTrino | None = None
+    opened_at: float = 0.0
+    idle_since: float = 0.0
+    busy: bool = False
+    retired: bool = False
 
 
 class SessionManager:
-    """Keep authorizations and DBAPI state bound to the peer that opened them."""
+    """One active lease per handle, with bounded local reservations and expiry."""
 
-    def __init__(self, client: TrinoClient) -> None:
+    def __init__(
+        self,
+        client: TrinoClient,
+        *,
+        limits: SessionLimits | None = None,
+        clock: Callable[[], float] = monotonic,
+    ) -> None:
         self._client = client
+        self._limits = limits if limits is not None else SessionLimits()
+        self._clock = clock
         self._sessions: dict[str, _Session] = {}
+        # Protect registry transitions only. Connect, SQL and close run outside
+        # this lock, and no caller waits on a busy lease.
         self._lock = Lock()
 
     def open(self, owner: object, context: SessionContext | None = None) -> str:
         if owner is None:
             raise SessionError("An active MCP client is required for managed sessions.")
         options = context.connection_options() if context is not None else {}
-        entry = _Session(owner, self._client.connect(**options))
+        self.expire_idle(owner)
         with self._lock:
+            if len(self._sessions) >= self._limits.max_sessions:
+                raise SessionError("The server's managed session limit is reached.")
+            owned = sum(entry.owner is owner for entry in self._sessions.values())
+            if owned >= self._limits.max_sessions_per_client:
+                raise SessionError("This MCP client's managed session limit is reached.")
             session_id = token_urlsafe(32)
             while session_id in self._sessions:
                 session_id = token_urlsafe(32)
-            self._sessions[session_id] = entry
-        return session_id
+            # Opening and closing resources occupy a slot until they are released.
+            entry = self._sessions[session_id] = _Session(owner)
 
-    def _lookup(self, owner: object, session_id: str) -> _Session:
+        try:
+            resource = self._client.connect(**options)
+        except BaseException:
+            with self._lock:
+                del self._sessions[session_id]
+            raise
+
+        with self._lock:
+            entry.connection = resource
+            if not entry.retired:
+                entry.opened_at = entry.idle_since = self._clock()
+                return session_id
+            # The MCP owner left while the resource was opening.
+            self._retire(entry)
+        with suppress(SessionError):
+            self._dispose(session_id, resource)
+        raise SessionError("The MCP client disconnected while opening its Trino session.")
+
+    def _expired(self, entry: _Session, now: float) -> bool:
+        return now - entry.opened_at >= self._limits.max_lifetime_seconds or (
+            not entry.busy and now - entry.idle_since >= self._limits.idle_ttl_seconds
+        )
+
+    @staticmethod
+    def _retire(entry: _Session) -> ConnectedTrino | None:
+        """Invalidate the handle and claim cleanup once no lease is using it."""
+        entry.retired = True
+        if entry.busy:
+            return None
+        connection, entry.connection = entry.connection, None
+        return connection
+
+    def _dispose(self, session_id: str, resource: ConnectedTrino) -> None:
+        try:
+            resource.close()
+        except Exception:
+            raise SessionError(_CLEANUP_FAILED) from None
+        finally:
+            with self._lock:
+                del self._sessions[session_id]
+
+    def _claim(
+        self, owner: object, session_id: str, *, closing: bool = False
+    ) -> tuple[_Session, ConnectedTrino]:
         with self._lock:
             entry = self._sessions.get(session_id)
-            if entry is None or entry.owner is not owner:
+            if (
+                entry is None
+                or entry.owner is not owner
+                or entry.connection is None
+                or entry.retired
+            ):
                 raise SessionError(_UNKNOWN)
-            return entry
+            connection = entry.connection
+            if self._expired(entry, self._clock()):
+                expired = self._retire(entry)
+            else:
+                if entry.busy:
+                    raise SessionError(_BUSY)
+                if closing:
+                    self._retire(entry)
+                else:
+                    entry.busy = True
+                return entry, connection
+        if expired is not None:
+            with suppress(SessionError):
+                self._dispose(session_id, expired)
+        raise SessionError(_UNKNOWN)
 
     @contextmanager
     def connection(self, owner: object, session_id: str) -> Iterator[ConnectedTrino]:
-        entry = self._lookup(owner, session_id)
-        with entry.lock:
-            if self._lookup(owner, session_id) is not entry:
-                raise SessionError(_UNKNOWN)
-            yield entry.connection
+        entry, connection = self._claim(owner, session_id)
+        try:
+            yield connection
+        finally:
+            with self._lock:
+                entry.busy = False
+                entry.idle_since = self._clock()
+                retired = (
+                    self._retire(entry)
+                    if entry.retired or self._expired(entry, entry.idle_since)
+                    else None
+                )
+            if retired is not None:
+                with suppress(SessionError):
+                    self._dispose(session_id, retired)
 
     def close(self, owner: object, session_id: str) -> None:
-        entry = self._lookup(owner, session_id)
-        with entry.lock:
-            with self._lock:
-                if self._sessions.get(session_id) is not entry:
-                    raise SessionError(_UNKNOWN)
-                del self._sessions[session_id]
-            try:
-                entry.connection.close()
-            except Exception:
-                raise SessionError(
-                    "The session was invalidated, but connection cleanup failed."
-                ) from None
+        _, connection = self._claim(owner, session_id, closing=True)
+        self._dispose(session_id, connection)
+
+    def _retire_owned(self, owner: object, *, expired_only: bool) -> None:
+        with self._lock:
+            now = self._clock()
+            closing = []
+            for key, entry in self._sessions.items():
+                if entry.owner is not owner or entry.retired:
+                    continue
+                if expired_only and (entry.connection is None or not self._expired(entry, now)):
+                    continue
+                if (resource := self._retire(entry)) is not None:
+                    closing.append((key, resource))
+        for key, resource in closing:
+            with suppress(SessionError):
+                self._dispose(key, resource)
+
+    def expire_idle(self, owner: object) -> None:
+        """Release idle expired sessions and retire overdue leases on completion."""
+        self._retire_owned(owner, expired_only=True)
 
     def close_owner(self, owner: object) -> None:
-        """Invalidate the peer's handles and close its idle driver resources on EOF."""
-        with self._lock:
-            owned = [key for key, entry in self._sessions.items() if entry.owner is owner]
-            entries = [self._sessions.pop(key) for key in owned]
-        for entry in entries:
-            with entry.lock, suppress(Exception):
-                entry.connection.close()
+        """Close the owner's idle resources; invalidate and defer active cleanup."""
+        self._retire_owned(owner, expired_only=False)

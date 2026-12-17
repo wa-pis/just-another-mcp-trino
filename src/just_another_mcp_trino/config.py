@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -19,6 +20,19 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from trino.auth import BasicAuthentication
 
 NonEmptyString = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+@dataclass(frozen=True, slots=True)
+class SessionLimits:
+    """The managed session limits captured at MCP startup."""
+
+    max_sessions: int = 32
+    max_sessions_per_client: int = 8
+    idle_ttl_seconds: int = 300
+    max_lifetime_seconds: int = 3600
+
+
+_DEFAULT_SESSION_LIMITS = SessionLimits()
 
 
 class Settings(BaseSettings):
@@ -55,6 +69,38 @@ class Settings(BaseSettings):
     max_sql_length: int = Field(default=100_000, ge=1, le=100_000)
     max_rows: int = Field(default=1000, ge=1, le=10000)
     max_result_bytes: int = Field(default=100000, ge=1024, le=1000000)
+    max_sessions: int = Field(default=_DEFAULT_SESSION_LIMITS.max_sessions, ge=1, le=1024)
+    max_sessions_per_client: int = Field(
+        default=_DEFAULT_SESSION_LIMITS.max_sessions_per_client, ge=1, le=1024
+    )
+    session_idle_ttl_seconds: int = Field(
+        default=_DEFAULT_SESSION_LIMITS.idle_ttl_seconds, ge=1, le=86400
+    )
+    session_max_lifetime_seconds: int = Field(
+        default=_DEFAULT_SESSION_LIMITS.max_lifetime_seconds, ge=1, le=604800
+    )
+
+    @field_validator(
+        "max_sessions",
+        "max_sessions_per_client",
+        "session_idle_ttl_seconds",
+        "session_max_lifetime_seconds",
+        mode="before",
+    )
+    @classmethod
+    def reject_boolean_session_limits(cls, value: object) -> object:
+        if isinstance(value, bool):
+            raise ValueError("A session limit must be an integer.")
+        return value
+
+    def session_limits(self) -> SessionLimits:
+        """Snapshot server-owned limits separately from driver settings."""
+        return SessionLimits(
+            max_sessions=self.max_sessions,
+            max_sessions_per_client=self.max_sessions_per_client,
+            idle_ttl_seconds=self.session_idle_ttl_seconds,
+            max_lifetime_seconds=self.session_max_lifetime_seconds,
+        )
 
     @field_validator("host")
     @classmethod
