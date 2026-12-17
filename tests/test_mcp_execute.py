@@ -55,6 +55,7 @@ FULL_FAMILIES = READ_FAMILIES | {
     "administration",
     "execute_immediate",
     "session_context",
+    "prepared_statements",
 }
 
 

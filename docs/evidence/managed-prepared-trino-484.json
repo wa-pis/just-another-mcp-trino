@@ -1,0 +1,108 @@
+{
+  "tasks": [
+    "4.4"
+  ],
+  "checked_at_utc": "2026-12-17T02:08:17.492981+00:00",
+  "trino_version": "484",
+  "driver_version": "0.341.0",
+  "mcp_version": "2.3.0",
+  "python_version": "3.13.14",
+  "environment": "disposable loopback Trino; verified HTTPS and Basic authentication",
+  "execution_boundary": "public MCP stdio, explicit full opt-in and default read-only",
+  "database_mutations": 0,
+  "status": "verified-live",
+  "checks": {
+    "first_opened": true,
+    "second_opened": true,
+    "handles_are_distinct": true,
+    "stateless_prepare_blocked": true,
+    "stateless_execute_blocked": true,
+    "stateless_describe_input_blocked": true,
+    "stateless_describe_output_blocked": true,
+    "stateless_deallocate_blocked": true,
+    "stateless_execute_immediate_works": true,
+    "prepare_quoted_unicode_name": true,
+    "name_absent_from_other_handle": true,
+    "same_name_other_handle_prepared": true,
+    "second_name_on_first_handle_prepared": true,
+    "describe_input_first": true,
+    "describe_output_first": true,
+    "describe_input_other": true,
+    "describe_output_other": true,
+    "native_using_preserves_quotes": true,
+    "execute_same_name_uses_other_sql": true,
+    "ordinary_driver_binding_preserves_data": true,
+    "nested_driver_binding_native_limitation": true,
+    "repeat_native_using_after_binding_preserves_null": true,
+    "deallocate_first": true,
+    "after_deallocate_execute": true,
+    "after_deallocate_describe_input": true,
+    "after_deallocate_describe_output": true,
+    "after_deallocate_deallocate": true,
+    "other_name_on_first_handle_retained": true,
+    "same_name_on_second_handle_retained": true,
+    "deallocated_name_can_be_prepared_again": true,
+    "replacement_uses_new_sql": true,
+    "long_prepared_sql_accepted": true,
+    "long_prepared_sql_executes": true,
+    "first_closed": true,
+    "second_closed": true,
+    "read_only_handle_opened": true,
+    "read_only_prepare_blocked": true,
+    "read_only_execute_blocked": true,
+    "read_only_describe_input_blocked": true,
+    "read_only_describe_output_blocked": true,
+    "read_only_deallocate_blocked": true,
+    "read_only_managed_select_works": true,
+    "read_only_handle_closed": true,
+    "only_managed_positive_control_reached_coordinator": true,
+    "report_has_no_runtime_secrets": true
+  },
+  "native_errors": {
+    "name_absent_from_other_handle": {
+      "error_name": "NOT_FOUND",
+      "error_code": 5,
+      "query_id_available": true
+    },
+    "nested_driver_binding_native_limitation": {
+      "error_name": "INVALID_PARAMETER_USAGE",
+      "error_code": 80,
+      "query_id_available": true
+    },
+    "after_deallocate_execute": {
+      "error_name": "NOT_FOUND",
+      "error_code": 5,
+      "query_id_available": true
+    },
+    "after_deallocate_describe_input": {
+      "error_name": "NOT_FOUND",
+      "error_code": 5,
+      "query_id_available": true
+    },
+    "after_deallocate_describe_output": {
+      "error_name": "NOT_FOUND",
+      "error_code": 5,
+      "query_id_available": true
+    },
+    "after_deallocate_deallocate": {
+      "error_name": "NOT_FOUND",
+      "error_code": 5,
+      "query_id_available": true
+    }
+  },
+  "coordinator_audit": {
+    "positive_control_submissions": 1,
+    "denied_stateless_or_read_only_submissions": 0
+  },
+  "scope": {
+    "prepared_name_features": [
+      "quoted",
+      "whitespace",
+      "punctuation",
+      "Unicode"
+    ],
+    "long_prepared_value_chars": 4096,
+    "wire_compression_evidence": "not measured",
+    "nested_parameter_binding": "coordinator rejected nested EXECUTE USING ?, ?"
+  }
+}

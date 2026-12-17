@@ -14,9 +14,10 @@
 режим, версии, семейства команд и ограничения. `supports_managed_sessions: true`
 означает, что `execute` может использовать подключение и начальный контекст
 из `open_session`. Семейство `session_context` в full mode означает поддержку
-`USE` и `SET`/`RESET` через действительный `session_id`. Без ID и в read-only
-эти команды отклоняются до SQL. Prepared statements и транзакционные команды
-ещё не доступны.
+`USE` и `SET`/`RESET`, а `prepared_statements` — поддержку `PREPARE`, именованного
+`EXECUTE`, `DESCRIBE INPUT` и `DESCRIBE OUTPUT` по имени и `DEALLOCATE PREPARE`.
+Для обеих групп нужен действительный `session_id` в режиме `full`. Без ID и в
+read-only эти команды отклоняются до SQL. Транзакционные команды пока не доступны.
 
 Лимит `max_rows` по умолчанию равен `min(100, TRINO_MAX_ROWS)`. Явное значение
 выше серверного лимита отклоняется до подключения. `get_capabilities` сообщает
@@ -33,6 +34,20 @@
 ```json
 {"sql": "SELECT CAST(? AS DATE) AS event_date", "parameters": ["-2001-08-22"]}
 ```
+
+Именованные запросы используют SQL `EXECUTE name USING ...`. Например, после
+`PREPARE by_date FROM SELECT CAST(? AS DATE)` в той же сессии передайте:
+
+```json
+{"session_id": "…", "sql": "EXECUTE by_date USING DATE '2024-02-29'"}
+```
+
+В этом вызове значения уже находятся в `USING`, поэтому поле `parameters`
+пропускается. Внешний массив `parameters` для `EXECUTE name USING ?` не
+поддерживается связкой Trino 484 и драйвера 0.341.0: в живой проверке координатор
+вернул `INVALID_PARAMETER_USAGE` (код 80). Обычное связывание параметров
+драйвером работает. См.
+[полный цикл подготовленного запроса](mcp-sessions.md#именованные-подготовленные-запросы).
 
 Успешный MCP-ответ содержит структурированный `StatementResult`, включая
 `update_type`, `update_count`, `warnings` и `completion`. `row_count` —

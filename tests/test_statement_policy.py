@@ -180,22 +180,51 @@ def test_context_commands_keep_original_sql_only_in_full_managed_mode(sql: str) 
 
 
 @pytest.mark.parametrize(
+    "sql",
+    [
+        '/* session SQL */ PREPARE "雪,=+" FROM SELECT CAST(? AS VARCHAR)',
+        "PREPARE saved FROM INSERT INTO memory.default.entries VALUES (?)",
+        "EXECUTE saved USING 1",
+        'DEALLOCATE PREPARE "雪,=+"',
+        "DESCRIBE INPUT saved",
+        "DESCRIBE OUTPUT saved",
+        "EXECUTE IMMEDIATE USING 1",
+        "EXECUTE IMMEDIATE 'PREPARE saved FROM SELECT 1'",
+    ],
+)
+def test_prepared_commands_keep_original_sql_only_in_full_managed_mode(sql: str) -> None:
+    assert validate_statement_sql(sql, "full", managed=True) is sql
+    with pytest.raises(ValueError, match="managed session_id"):
+        validate_statement_sql(sql, "full")
+    with pytest.raises(ValueError, match="read-only"):
+        validate_statement_sql(sql, "read-only", managed=True)
+
+
+@pytest.mark.parametrize(
     ("sql", "reason"),
     [
-        ("PREPARE saved FROM SELECT 1", "prepared statements"),
-        ("DESCRIBE INPUT saved", "prepared statements"),
-        ("EXECUTE saved USING 1", "prepared statements"),
         ("START TRANSACTION", "transactions"),
         ("EXECUTE IMMEDIATE 'COMMIT'", "transactions"),
+        ('PREPARE "hidden, name" /* trivia */ FROM START TRANSACTION', "transactions"),
+        ("PREPARE hidden FROM EXECUTE IMMEDIATE 'ROLLBACK'", "transactions"),
+        ("EXECUTE IMMEDIATE 'PREPARE hidden FROM COMMIT'", "transactions"),
         ("RESET SESSION QUERY_MAX_RUN_TIME", "TRINO_QUERY_TIMEOUT_SECONDS"),
         ("SET/*split*/ SESSION \"query_max_run_time\" = '100d'", "TRINO_QUERY_TIMEOUT_SECONDS"),
+        (
+            'PREPARE hidden FROM RESET /* trivia */ SESSION "query_max_run_time"',
+            "TRINO_QUERY_TIMEOUT_SECONDS",
+        ),
+        (
+            "PREPARE hidden FROM SET SESSION query_max_run_time = '100d'",
+            "TRINO_QUERY_TIMEOUT_SECONDS",
+        ),
         (
             r"EXECUTE IMMEDIATE U&'!0053ET SESSION query_max_run_time = ''100d''' UESCAPE '!'",
             "TRINO_QUERY_TIMEOUT_SECONDS",
         ),
     ],
 )
-def test_prepared_transactions_and_server_budget_keep_their_full_mode_boundaries(
+def test_transactions_and_server_budget_keep_their_full_mode_boundaries(
     sql: str, reason: str
 ) -> None:
     with pytest.raises(ValueError, match=reason):

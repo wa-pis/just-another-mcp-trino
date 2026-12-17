@@ -28,6 +28,9 @@ _SET_AUTHORIZATION_USER = "X-Trino-Set-Authorization-User"
 _RESET_AUTHORIZATION_USER = "X-Trino-Reset-Authorization-User"
 _SET_SESSION = "X-Trino-Set-Session"
 _CLEAR_SESSION = "X-Trino-Clear-Session"
+_PREPARED = "X-Trino-Prepared-Statement"
+_ADDED_PREPARE = "X-Trino-Added-Prepare"
+_DEALLOCATED_PREPARE = "X-Trino-Deallocated-Prepare"
 _SESSION_UPDATES = (
     _SET_PATH,
     _SET_ROLE,
@@ -36,6 +39,8 @@ _SESSION_UPDATES = (
     _RESET_AUTHORIZATION_USER,
     _SET_SESSION,
     _CLEAR_SESSION,
+    _ADDED_PREPARE,
+    _DEALLOCATED_PREPARE,
     "X-Trino-Set-Catalog",
     "X-Trino-Set-Schema",
 )
@@ -206,11 +211,12 @@ class _SessionUpdate:
     headers: dict[str, str] = field(default_factory=dict)
     assignments: dict[str, dict[str, str]] = field(default_factory=dict)
     cleared: dict[str, None] = field(default_factory=dict)
+    deallocated: dict[str, None] = field(default_factory=dict)
 
     def add(self, headers: dict[str, str]) -> None:
         for name, value in headers.items():
             _header_text(value, allow_empty=name == _SET_PATH)
-            if name in {_SET_SESSION, _SET_ROLE}:
+            if name in {_SET_SESSION, _SET_ROLE, _ADDED_PREPARE}:
                 assignments = self.assignments.setdefault(name, {})
                 for item in value.split(","):
                     key, separator, encoded = item.strip().partition("=")
@@ -218,10 +224,18 @@ class _SessionUpdate:
                         raise ResultEncodingError("Invalid managed session response header.")
                     if name == _SET_ROLE:
                         _selected_role(encoded)
+                    if name == _ADDED_PREPARE:
+                        # The coordinator encodes both parts. Keep the opaque
+                        # encoded name and payload (possibly compressed) for
+                        # the driver and the corresponding removal header.
+                        _header_text(encoded)
                     assignments[key] = encoded
             elif name == _CLEAR_SESSION:
                 for item in value.split(","):
                     self.cleared[_header_text(item.strip())] = None
+            elif name == _DEALLOCATED_PREPARE:
+                for item in value.split(","):
+                    self.deallocated[_header_text(item.strip())] = None
             elif name == _SET_ORIGINAL_ROLES:
                 # Trino 484 collapses the original system roles to one
                 # selected role (NONE, an explicit role, or ALL).
@@ -252,6 +266,8 @@ class _SessionUpdate:
                 headers[name] = assignments
         if self.cleared:
             headers[_CLEAR_SESSION] = ",".join(self.cleared)
+        if self.deallocated:
+            headers[_DEALLOCATED_PREPARE] = ",".join(self.deallocated)
         return headers
 
 
@@ -439,10 +455,17 @@ class ResultSession(_CoordinatorSession):
         managed.confirm(update)
         if _RESET_AUTHORIZATION_USER in update.headers:
             self.headers.pop(_ORIGINAL_USER, None)
+        if update.deallocated:
+            # A fresh DBAPI cursor copies the prior prepared header into
+            # requests defaults. If the driver then drops the last name, its
+            # next request omits the header and would inherit that stale copy.
+            # Driver-owned state still supplies any names that remain.
+            self.headers.pop(_PREPARED, None)
         response.headers.update(update.for_driver())
 
     def close(self) -> None:
         if self._managed is not None:
             self._managed = _ManagedState()
             self.headers.pop(_ORIGINAL_USER, None)
+            self.headers.pop(_PREPARED, None)
         super().close()

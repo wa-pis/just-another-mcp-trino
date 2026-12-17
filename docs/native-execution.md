@@ -90,13 +90,16 @@ Trino 484. Публичный MCP-доступ к записи, все конн�
 
 USE, SET/RESET, роли/авторизация, prepared statements и START/COMMIT/ROLLBACK
 требуют управляемой сессии. В режиме full действительный ID разрешает
-USE/SET/RESET, включая часовой пояс, PATH, роли и авторизацию. Значение
-`query_max_run_time` остаётся настройкой сервера. Prepared statements и
-транзакционные команды ещё запрещены. Неизвестный, чужой, закрытый или истёкший
-ID отклоняется до SQL. Подробнее см. [контракт сессий](mcp-sessions.md).
-DESCRIBE OUTPUT (query) является
-самостоятельной native формой, а DESCRIBE INPUT/OUTPUT prepared_name требует
-сессии. EXECUTE IMMEDIATE с literal SQL классифицируется по его содержимому:
+USE/SET/RESET, включая часовой пояс, PATH, роли и авторизацию, и работу с
+именованными подготовленными запросами. Значение `query_max_run_time` остаётся
+настройкой сервера. Транзакционные команды пока запрещены, в том числе в
+`PREPARE ... FROM`. Сервер проверяет префикс тела `PREPARE` до сохранения,
+чтобы через именованный `EXECUTE` нельзя было вызвать запрещённую команду
+или изменить `query_max_run_time`. Неизвестный, чужой, закрытый или истёкший ID
+отклоняется до SQL. Подробнее см. [контракт сессий](mcp-sessions.md).
+`DESCRIBE OUTPUT (query)` является самостоятельной native формой, а
+`DESCRIBE INPUT/OUTPUT prepared_name` требует сессии.
+`EXECUTE IMMEDIATE` с literal SQL классифицируется по его содержимому:
 в Trino [QueryPreparer](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/execution/QueryPreparer.java#L61-L89)
 разбирает и исполняет внутренний statement, поэтому обёртка вокруг SET/USE/COMMIT
 не делает команду stateless. IMMEDIATE без string literal может быть именем
@@ -110,9 +113,12 @@ keywords/whitespace, CR/LF boundaries, ненаслоенные block comments �
 Неизвестный full-mode синтаксис остаётся для coordinator; BOM/Unicode whitespace
 не переписываются в другой SQL. Вложенные dynamic wrappers не поддерживаются
 coordinator 484 и дополнительно ограничены локальным сканированием в 16 уровней.
-Параметры передаются только через public `cursor.execute(sql, parameters)`:
-служебные PREPARE/EXECUTE/DEALLOCATE драйвера не являются пользовательскими
-командами состояния. Ошибки локальной проверки не включают исходный SQL/значения.
+Для обычного SQL массив `parameters` передаётся через публичный
+`cursor.execute(sql, parameters)`. При необходимости сам драйвер выполняет
+служебные PREPARE/EXECUTE/DEALLOCATE со своим именем. Для пользовательского
+именованного `EXECUTE` передавайте значения через нативный `USING` в SQL.
+MCP не подставляет значения вместо `?` и не переписывает prepared statements.
+Ошибки локальной проверки не включают исходный SQL или значения.
 
 [Wire tests](../tests/test_native_execution.py) отдельно проверяют новый сервис
 с настоящим драйвером: exact forwarding, native errors, stateful pre-wire отказ,

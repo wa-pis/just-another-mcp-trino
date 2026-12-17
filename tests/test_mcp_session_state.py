@@ -273,8 +273,8 @@ def test_full_session_commands_keep_native_sql_and_scope_confirmed_headers() -> 
                 _local_error(await _execute(client, sql))
             _local_error(await _execute(client, _USE, _UNKNOWN))
             for sql in (
-                "PREPARE pending FROM SELECT 1",
-                "EXECUTE pending",
+                "PREPARE pending FROM START TRANSACTION",
+                "PREPARE pending FROM RESET SESSION query_max_run_time",
                 "START TRANSACTION",
                 "COMMIT",
                 "ROLLBACK",

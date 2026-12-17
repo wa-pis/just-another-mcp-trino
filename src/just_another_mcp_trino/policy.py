@@ -126,23 +126,33 @@ _SessionCommand = Literal["context", "prepared", "transaction", "server_limit"]
 
 
 def _session_command(sql: str) -> _SessionCommand | None:
-    """Classify stateful prefixes, including a decoded EXECUTE IMMEDIATE body.
+    """Classify stateful prefixes, including PREPARE and EXECUTE IMMEDIATE bodies.
 
-    Nested dynamic execution is not supported by Trino 484. A bounded scan still
-    prevents wrappers from hiding state requirements without recursive Python calls.
+    Classify protected prepared bodies before Trino saves them: a later named
+    EXECUTE has no visible body. Keep the scan bounded and the native SQL intact.
     """
+    prepared = False
     for _ in range(16):
         tokens = iter(_tokens(sql))
         first = next(tokens, None)
         if first is None or first.kind != "word":
-            return None
+            return "prepared" if prepared else None
         word = first.value.upper()
         if word in {"START", "COMMIT", "ROLLBACK"}:
             return "transaction"
-        if word in {"PREPARE", "DEALLOCATE"}:
+        if word == "PREPARE":
+            name, clause = next(tokens, None), next(tokens, None)
+            if name is None or name.kind not in {"word", "identifier"}:
+                return "prepared"
+            if clause is None or not clause.word("FROM"):
+                return "prepared"
+            prepared = True
+            sql = sql[clause.end :]
+            continue
+        if word == "DEALLOCATE":
             return "prepared"
         if word == "USE":
-            return "context"
+            return "prepared" if prepared else "context"
         if word in {"SET", "RESET"}:
             second = next(tokens, None)
             property_name = next(tokens, None) if second and second.word("SESSION") else None
@@ -156,7 +166,7 @@ def _session_command(sql: str) -> _SessionCommand | None:
                     # This system property carries the configured query budget.
                     # A catalog-qualified connector property is a different name.
                     return "server_limit"
-            return "context"
+            return "prepared" if prepared else "context"
         if word == "DESCRIBE":
             second = next(tokens, None)
             third = next(tokens, None)
@@ -167,9 +177,9 @@ def _session_command(sql: str) -> _SessionCommand | None:
                 and third.kind in {"word", "identifier"}
             ):
                 return "prepared"
-            return None
+            return "prepared" if prepared else None
         if word != "EXECUTE":
-            return None
+            return "prepared" if prepared else None
         second = next(tokens, None)
         literal = next(tokens, None)
         if (
@@ -267,8 +277,6 @@ def validate_statement_sql(
             raise ValueError("This statement requires a managed session_id.")
         if command == "server_limit":
             raise ValueError("query_max_run_time is controlled by TRINO_QUERY_TIMEOUT_SECONDS.")
-        if command == "prepared":
-            raise ValueError("Named prepared statements are not available yet.")
         if command == "transaction":
             raise ValueError("Managed transactions are not available yet.")
         return sql

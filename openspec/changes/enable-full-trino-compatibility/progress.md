@@ -869,3 +869,43 @@ USE/SET/RESET, ролей и SQL path через response headers в full mode.
 Отмечена только **4.3: 17/37 complete, 20 осталось**. Далее 4.4:
 PREPARE/EXECUTE/DEALLOCATE и DESCRIBE INPUT/OUTPUT. Блокеров и действий
 пользователя нет. Main, версия пакета и draft PR не изменены.
+
+## 2026-12-17 — 4.4: подготовленные операторы
+
+- Управляемая сессия в явном full mode поддерживает нативные PREPARE,
+  EXECUTE с USING, DESCRIBE INPUT/OUTPUT по имени и DEALLOCATE PREPARE.
+  `get_capabilities` показывает `prepared_statements`. Одноразовые вызовы
+  и read-only отклоняют эти команды до сети. PREPARE FROM не обходит защиту
+  `query_max_run_time` или запрет транзакционных команд до 4.5.
+- Официальный драйвер хранит определения и сохраняет кодировку имён Trino.
+  ResultSession передаёт Added/Deallocated-Prepare драйверу только после
+  успешной последней страницы. Подтверждённое удаление также очищает устаревшие
+  HTTP defaults, чтобы следующий свежий курсор не вернул удалённое имя. Другие
+  имена, другие ID и служебные операции привязки драйвера работают независимо.
+
+Проверки:
+
+- Три [stdio/wire сценария](../../../tests/test_mcp_prepared.py): точный SQL,
+  закодированное Unicode-имя, DESCRIBE, повторное выполнение и замена, изоляция,
+  поздний отказ с промежуточными заголовками, очистка после DEALLOCATE и native
+  NOT_FOUND. Проверены предзапросные отказы и fallback драйвера на собственные
+  PREPARE/EXECUTE/DEALLOCATE: его имя исчезает, именованный запрос остаётся.
+  53 проверки политики покрывают управляемые и запрещённые формы.
+  Полный `pytest -q`: **523 passed / 21.25 s**. Ruff check, Ruff format
+  (84 файла), mypy (15 модулей), `uv lock --check --offline` и `git diff --check`
+  прошли.
+- [Live-отчёт](../../../docs/evidence/managed-prepared-trino-484.json):
+  **45/45** через публичный MCP stdio на disposable Trino 484, driver 0.341.0,
+  MCP 2.3.0, Python 3.13.14, HTTPS/Basic. Одноимённые операторы двух ID
+  независимы, четыре вызова к удалённому имени дали `NOT_FOUND` (5) с query
+  ID. Нативный EXECUTE USING и привязка обычных SQL через MCP `parameters`
+  работают; их вложенную комбинацию Trino отклонил с
+  `INVALID_PARAMETER_USAGE` (80). Повторно прошли **114/114** проверок
+  контекста (4.3) и **278/278** stateless read/full проверок (29 случаев).
+  В prepared fixture не менялись таблицы; отдельно принадлежавшие
+  регрессионному сценарию схема и целевой запрос очищены. Оба временных
+  стенда удалены; исходный локальный Trino остался healthy.
+
+Отмечена только **4.4: 18/37 complete, 19 осталось**. Далее 4.5: нативные
+START TRANSACTION/COMMIT/ROLLBACK и заголовки транзакций. Блокеров и действий
+пользователя нет. Main, версия пакета и draft PR не изменены.

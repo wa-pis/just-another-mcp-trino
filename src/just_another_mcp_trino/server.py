@@ -300,8 +300,8 @@ def create_server(settings: Settings, client: TrinoClient | None = None) -> MCPS
 
         Writes, DDL and procedures require full mode and Trino permissions.
         Pass a session_id from open_session to reuse its Trino context. Full
-        mode with a session supports USE and SET/RESET context commands.
-        Named prepared statements and transactions are still unavailable.
+        mode with a session supports context commands and named prepared SQL.
+        Transactions are still unavailable.
         A busy session rejects overlapping calls. Parameters are driver-bound.
         Omit max_rows to use min(100, the server limit).
         """
@@ -381,7 +381,15 @@ def create_server(settings: Settings, client: TrinoClient | None = None) -> MCPS
         families = ["query", "metadata", "explain"]
         if settings.access_mode == "full":
             families.extend(
-                ["dml", "ddl", "call", "administration", "execute_immediate", "session_context"]
+                [
+                    "dml",
+                    "ddl",
+                    "call",
+                    "administration",
+                    "execute_immediate",
+                    "session_context",
+                    "prepared_statements",
+                ]
             )
         return Capabilities(
             access_mode=settings.access_mode,

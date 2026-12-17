@@ -22,9 +22,11 @@ CALL и административных команд в пределах пра
 показывает активный режим и лимиты без подключения. `execute` без ID использует
 одноразовое подключение. [Управляемая сессия](mcp-sessions.md) позволяет задать
 начальный контекст, сохраняя исходный режим доступа. В full при действительном
-ID доступны USE, SET/RESET SESSION, TIME ZONE, PATH, ROLE и SESSION AUTHORIZATION.
-В read-only эти команды по-прежнему отклоняются. См.
-[публичный контракт](mcp-execution.md).
+ID доступны USE, SET/RESET SESSION, TIME ZONE, PATH, ROLE, SESSION AUTHORIZATION
+и именованные подготовленные запросы. В read-only и без ID эти команды
+отклоняются до SQL. Сервер проверяет тело `PREPARE ... FROM`: команды изменения
+`query_max_run_time` и транзакционные команды нельзя сохранить под именем.
+См. [публичный контракт](mcp-execution.md).
 
 `query` и `explain` сохраняют свой guard в обоих режимах. Распознанный SELECT,
 CTE, set operation или VALUES проходит прежнюю проверку, а мутации, DDL, CALL,

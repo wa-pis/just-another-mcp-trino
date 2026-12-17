@@ -71,7 +71,7 @@ SqlPathSession остаётся в исходных wire-проверках.
 | Set/Clear-Session | Применяет | Wire: URL-кодирование, приоритет CLEAR и отсутствие обновления после отказа; SET/RESET подтверждены на Trino 484 |
 | SET TIME ZONE / LOCAL | Через Set/Clear-Session time_zone_id | Wire-проверка обновления и сброса; отдельного Set-Time-Zone header нет |
 | Set-Role | Применяет | Wire: передача и очистка при смене пользователя. Trino 484: NONE/ALL без grants; catalog-specific Memory role не поддерживается |
-| Added/Deallocated-Prepare | Применяет при повторном использовании cursor | Новый cursor может повторно отправить устаревший header из HTTP defaults; known-gap для 4.4 |
+| Added/Deallocated-Prepare | Применяет, имена хранит в закодированном виде | Managed full: обновления после успешной последней страницы, очистка устаревшего HTTP-заголовка после удаления |
 | Set/Reset-Authorization-User, Original-User | Применяет для текущего request | Managed full: переключение и возврат проверены wire через новые cursor'ы. Trino 484: отказ impersonation без изменения пользователя |
 | Set-Original-Roles / Original-Roles | Не обрабатывает | Managed full adapter передаёт строку SelectedRole и очищает при RESET; подтверждено wire, не успешным live impersonation |
 | Path / Set-Path и capability PATH | Не обрабатывает | Managed full adapter включает PATH и передаёт обновление; wire и Trino 484 подтверждают изоляцию и замену path |
@@ -80,10 +80,22 @@ SqlPathSession остаётся в исходных wire-проверках.
 | PARAMETRIC_INTERVAL | Не объявляет сам | Production ResultSession добавляет capability; negotiation-off/on wire proof и точные raw interval(12) |
 | VARIANT / VARIANT_BINARY | Не объявляет сам | Production ResultSession включает только VARIANT_BINARY; точный parquet-variant raw wrapper, nested/null и scoped redirects проверены в 2.4 |
 
-Отдельный wire case выявляет stale prepared header: новый cursor после DEALLOCATE
-может сохранить старое значение в defaults requests.Session. Повторное
-использование cursor обрабатывает очистку корректно; выбор lifecycle и проверка
-этого случая обязательны при интеграции управляемых сессий.
+Драйвер хранит карту подготовленных запросов в DBAPI-соединении. Trino 484
+кодирует имена и значения в `X-Trino-Added-Prepare` и имена в
+`X-Trino-Deallocated-Prepare`; значение может содержать сжатое представление
+`$zstd:…`. В managed full ResultSession собирает добавления и удаления по ID
+запроса и передаёт заголовки драйверу после успешной последней страницы. Имена
+остаются закодированными, значения передаются драйверу без распаковки, удаления
+применяются после добавлений. Ошибка или потерянный ответ не применяют
+отложенные изменения. Карта остаётся у драйвера.
+
+При создании курсора драйвер копирует `X-Trino-Prepared-Statement` в заголовки
+по умолчанию `requests.Session`. После удаления последнего имени следующий
+запрос драйвера не заполняет этот заголовок и мог унаследовать устаревшее
+значение. Поэтому после подтверждённого удаления ResultSession убирает только
+значение по умолчанию; оставшиеся имена драйвер передаёт сам. Та же обработка
+действует для служебных prepared statements драйвера в managed full при
+привязке параметров через его прежний путь PREPARE/EXECUTE/DEALLOCATE.
 
 SET TIME ZONE использует обычное свойство time_zone_id. Coordinator отдаёт
 Set-Session либо Clear-Session; Session.getTimeZoneKey отдаёт этому свойству
@@ -143,6 +155,10 @@ quoted/unnamed fields, NULL, пустые массивы и timestamp(12). На�
 изоляцию и нативный отказ impersonation. Успешная смена authorization user
 и передача Original-Roles проверены только на wire fixture.
 
+[MCP/wire сценарии подготовленных запросов](../tests/test_mcp_prepared.py) и
+[сценарий на Trino 484](../scripts/trino_mcp_prepared_smoke.py) относятся к 4.4;
+область и порядок воспроизведения описаны в [контракте сессий](mcp-sessions.md).
+
 Fixtures tests/support/wire.py строят страницы, headers, QueryError, raw-ответы
 и разрыв соединения с записью запросов. tests/support/mcp.py запускает настоящий
 MCP-клиент, удаляя внешние TRINO_* настройки перед локальным подключением.
@@ -154,6 +170,8 @@ MCP-клиент, удаляя внешние TRINO_* настройки пер�
 - [StatementClientV1 Trino 484](https://github.com/trinodb/trino/blob/484/client/trino-client/src/main/java/io/trino/client/StatementClientV1.java)
 - [Применение обновлений в JDBC 484](https://github.com/trinodb/trino/blob/484/client/trino-jdbc/src/main/java/io/trino/jdbc/TrinoConnection.java)
 - [SET SESSION AUTHORIZATION task 484](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/execution/SetSessionAuthorizationTask.java)
+- [Заголовки prepared statements в Trino 484](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/server/protocol/ExecutingStatementResource.java)
+- [PreparedStatementEncoder Trino 484](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/server/protocol/PreparedStatementEncoder.java)
 - [Client protocol Trino 484](https://github.com/trinodb/trino/blob/484/docs/src/main/sphinx/develop/client-protocol.md)
 - [Interval metadata negotiation 484](https://github.com/trinodb/trino/blob/484/core/trino-main/src/test/java/io/trino/server/protocol/TestProtocolUtil.java)
 - [Interval serialization 484](https://github.com/trinodb/trino/blob/484/core/trino-main/src/test/java/io/trino/server/protocol/TestJsonEncodingUtils.java)
