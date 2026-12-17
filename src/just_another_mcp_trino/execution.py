@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from threading import Event
 from typing import Any
 
 from just_another_mcp_trino.client import StatementResult, TrinoClient
@@ -36,6 +37,7 @@ class StatementExecutor:
         max_rows: int | None = None,
         *,
         owner: object | None = None,
+        stop: Event | None = None,
     ) -> StatementResult:
         if not isinstance(sql, str) or not sql:
             raise ValueError("SQL must contain one statement.")
@@ -50,8 +52,12 @@ class StatementExecutor:
             )
         if self._sessions is None or owner is None:
             raise SessionError("Unknown or unavailable session_id.")
-        with self._sessions.connection(owner, session_id) as connection:
+        with self._sessions.connection(owner, session_id, stop=stop) as connection:
             validated = validate_statement_sql(sql, self._access_mode, managed=True)
             return self._client.execute_statement(
-                validated, max_rows=max_rows, parameters=parameters, connection=connection
+                validated,
+                max_rows=max_rows,
+                parameters=parameters,
+                connection=connection,
+                stop=stop,
             )

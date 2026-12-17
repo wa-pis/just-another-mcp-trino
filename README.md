@@ -76,7 +76,7 @@ Only stdio is supported in this version.
 | `explain(sql)` | Get a query plan without executing the query. |
 | `execute(sql, parameters?, session_id?, max_rows?)` | Run one statement under the startup policy, optionally reusing a managed session. |
 | `open_session(catalog?, schema?, timezone?, session_properties?)` | Set an initial context for later `execute` calls and return a `session_id`. |
-| `close_session(session_id)` | Close a managed session and invalidate its ID. |
+| `close_session(session_id)` | Invalidate a managed session and roll back a known open transaction. |
 | `get_capabilities()` | Inspect access mode, limits and tested versions without contacting Trino. |
 
 Results contain column definitions and row arrays, alongside `truncated`,
@@ -157,11 +157,14 @@ to change the session context. Trino determines which roles and identities
 the connection can use. You can also use `PREPARE`, `DESCRIBE INPUT` and
 `DESCRIBE OUTPUT`, `EXECUTE name USING ...` and `DEALLOCATE PREPARE` with
 the same `session_id`. Use `START TRANSACTION`, `COMMIT` or `ROLLBACK` on
-that session to manage a Trino transaction. Finish an open transaction before
-calling `close_session`; close only releases local resources. If `execute`
-reports `outcome_unknown`, do not retry the statement on another session. See
-the [MCP session contract](docs/mcp-sessions.md) for examples and limits, and
-the [MCP execution contract](docs/mcp-execution.md) for parameters and errors.
+that session to manage a Trino transaction. An idle close, session expiry,
+MCP client disconnect, or broken connection triggers one rollback attempt
+for a known open transaction. If cleanup during `close_session` cannot be
+confirmed, the tool returns `outcome_unknown`; the ID is still invalid.
+Cleanup never commits a transaction. Do not retry a statement on another
+session if `execute` reports `outcome_unknown`. See the
+[MCP session contract](docs/mcp-sessions.md) for examples and limits, and the
+[MCP execution contract](docs/mcp-execution.md) for parameters and errors.
 
 Give the Trino identity only the permissions and catalogs it needs. SQL
 validation cannot sandbox connector behavior or side effects from custom
@@ -190,8 +193,8 @@ with TLS, password authentication, and TPCH data. See the
 
 This branch implements native SQL including DML, DDL and CALL, plus managed
 sessions with context commands, named prepared statements, explicit
-transactions, quotas and expiry. OpenSpec tracks transaction cleanup and
-the remaining protocol work:
+transactions, transaction cleanup, quotas and expiry. OpenSpec tracks the
+remaining protocol work:
 [proposal](openspec/changes/enable-full-trino-compatibility/proposal.md),
 [design](openspec/changes/enable-full-trino-compatibility/design.md), and
 [implementation tasks](openspec/changes/enable-full-trino-compatibility/tasks.md).

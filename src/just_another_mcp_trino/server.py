@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from importlib.metadata import version
+from threading import Event
 from typing import Annotated, Any, Literal
 
 import anyio
@@ -180,8 +181,8 @@ def create_server(settings: Settings, client: TrinoClient | None = None) -> MCPS
                 finally:
                     tasks.cancel_scope.cancel()
         finally:
-            # Standard stdio teardown releases local resources even while the
-            # request group is unwinding. Transaction cleanup is a separate task.
+            # The dispatcher has joined active requests. Finish idle sessions
+            # even if the transport scope is cancelled.
             with anyio.CancelScope(shield=True):
                 await anyio.to_thread.run_sync(sessions.close_owner, owner)
 
@@ -289,7 +290,7 @@ def create_server(settings: Settings, client: TrinoClient | None = None) -> MCPS
             open_world_hint=True,
         )
     )
-    def execute(
+    async def execute(
         sql: str,
         ctx: Context[_Peer, Any],
         parameters: list[Any] | None = None,
@@ -305,19 +306,47 @@ def create_server(settings: Settings, client: TrinoClient | None = None) -> MCPS
         A busy session rejects overlapping calls. Parameters are driver-bound.
         Omit max_rows to use min(100, the server limit).
         """
-        try:
-            result = statements.execute(
-                sql,
-                parameters=parameters,
-                session_id=session_id,
-                max_rows=max_rows,
-                owner=_owner(ctx),
-            )
-        except ExecutionError as error:
-            return execution_failure(error)
-        except ValueError as error:
-            return _tool_failure(str(error))
-        return _success(result)
+        owner = _owner(ctx)
+        stop = Event() if session_id is not None else None
+
+        def run() -> CallToolResult:
+            try:
+                result = statements.execute(
+                    sql,
+                    parameters=parameters,
+                    session_id=session_id,
+                    max_rows=max_rows,
+                    owner=owner,
+                    stop=stop,
+                )
+            except ExecutionError as error:
+                return execution_failure(error)
+            except ValueError as error:
+                return _tool_failure(str(error))
+            return _success(result)
+
+        if stop is None:
+            return await anyio.to_thread.run_sync(run)
+
+        completed = anyio.Event()
+        response: CallToolResult | None = None
+
+        async def worker() -> None:
+            nonlocal response
+            response = await anyio.to_thread.run_sync(run)
+            completed.set()
+
+        async with anyio.create_task_group() as tasks:
+            tasks.start_soon(worker)
+            try:
+                await completed.wait()
+            finally:
+                # On EOF the SDK cancels the handler before its lifespan can
+                # run. Signal the worker now, then let the task group join it.
+                if not completed.is_set():
+                    stop.set()
+        assert response is not None
+        return response
 
     @server.tool(
         annotations=ToolAnnotations(
@@ -357,7 +386,7 @@ def create_server(settings: Settings, client: TrinoClient | None = None) -> MCPS
     ) -> Annotated[CallToolResult, _SessionClosed]:
         """Close this MCP client's idle session and invalidate its handle.
 
-        If an operation is active, wait for that operation to finish before closing.
+        Rolls back a known open transaction. An active lease returns a busy error.
         """
         owner = _owner(ctx)
         if owner is None:

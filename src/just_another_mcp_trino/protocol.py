@@ -6,13 +6,17 @@ authentication, TLS, requests, result pages, and its supported session headers.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from re import fullmatch
-from threading import RLock
+from threading import Event, RLock
+from time import monotonic
 from typing import Any
 from urllib.parse import unquote_plus, urlsplit
 
 from requests import PreparedRequest, Response, Session
+from requests.exceptions import Timeout
 
 from just_another_mcp_trino.execution_metadata import ExecutionMetadataTracker
 from just_another_mcp_trino.result_protocol import ResultEncodingError, validate_result_response
@@ -35,6 +39,7 @@ _DEALLOCATED_PREPARE = "X-Trino-Deallocated-Prepare"
 _TRANSACTION = "X-Trino-Transaction-Id"
 _STARTED_TRANSACTION = "X-Trino-Started-Transaction-Id"
 _CLEAR_TRANSACTION = "X-Trino-Clear-Transaction-Id"
+_CLEANUP_BUDGET_SECONDS = 5.0
 _SESSION_UPDATES = (
     _SET_PATH,
     _SET_ROLE,
@@ -365,6 +370,8 @@ class ResultSession(_CoordinatorSession):
         super().__init__(coordinator_url)
         self._variant_binary = variant_binary
         self._managed = _ManagedState() if managed_state else None
+        self.statement_stop: Event | None = None
+        self._cleanup_deadline: float | None = None
         self.execution_metadata = ExecutionMetadataTracker() if capture_metadata else None
         self.hooks["response"].append(self._validate_response)
 
@@ -380,9 +387,34 @@ class ResultSession(_CoordinatorSession):
         if self._managed is not None:
             self._managed.transaction_uncertain = True
 
+    @contextmanager
+    def cleanup_budget(self) -> Iterator[None]:
+        """Bound each cleanup request by the remaining budget across pages."""
+        self._cleanup_deadline = monotonic() + _CLEANUP_BUDGET_SECONDS
+        try:
+            yield
+        finally:
+            self._cleanup_deadline = None
+
     def send(self, request: PreparedRequest, **kwargs: Any) -> Response:
         managed = self._managed
+        if self._cleanup_deadline is not None:
+            remaining = self._cleanup_deadline - monotonic()
+            if remaining <= 0:
+                raise Timeout("Trino cleanup deadline exceeded.")
+            timeout = kwargs.get("timeout")
+            kwargs["timeout"] = (
+                min(remaining, timeout) if isinstance(timeout, int | float) else remaining
+            )
         if self._is_statement(request.url):
+            if (
+                self.statement_stop is not None
+                and self.statement_stop.is_set()
+                and request.method in {"POST", "GET"}
+            ):
+                # The worker owns the cursor. Stop before its next request so
+                # it can close with the last nextUri the driver has accepted.
+                raise StatementStopped()
             # Driver 0.341.0 may advertise codecs even with encoding=None when
             # optional codecs are absent. Request direct JSON consistently until
             # segment payloads receive the same pre-parse validation (task 5.5).
@@ -529,8 +561,13 @@ class ResultSession(_CoordinatorSession):
         response.headers.update(update.for_driver())
 
     def close(self) -> None:
+        self.statement_stop = None
         if self._managed is not None:
             self._managed = _ManagedState()
             self.headers.pop(_ORIGINAL_USER, None)
             self.headers.pop(_PREPARED, None)
         super().close()
+
+
+class StatementStopped(RuntimeError):
+    """The owner stopped waiting for an active managed statement."""

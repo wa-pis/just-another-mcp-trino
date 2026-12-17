@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager
 from dataclasses import dataclass
 from secrets import token_urlsafe
-from threading import Lock
+from threading import Event, Lock
 from time import monotonic
 from typing import Annotated, TypedDict
 from urllib.parse import quote
@@ -15,7 +16,12 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from just_another_mcp_trino.client import ConnectedTrino, ExecutionError, TrinoClient
+from just_another_mcp_trino.client import (
+    ConnectedTrino,
+    ExecutionError,
+    SessionConnectionError,
+    TrinoClient,
+)
 from just_another_mcp_trino.config import SessionLimits
 
 SessionId = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{43}$", min_length=43, max_length=43)]
@@ -24,6 +30,7 @@ _RESERVED_PROPERTIES = frozenset({"query_max_run_time", "time_zone_id"})
 _UNKNOWN = "Unknown or unavailable session_id."
 _BUSY = "This Trino session is busy; wait for its current operation to finish."
 _CLEANUP_FAILED = "The session was invalidated, but connection cleanup failed."
+_LOG = logging.getLogger(__name__)
 
 
 class _ConnectionOptions(TypedDict, total=False):
@@ -116,6 +123,7 @@ class _Session:
     idle_since: float = 0.0
     busy: bool = False
     retired: bool = False
+    stop: Event | None = None
 
 
 class SessionManager:
@@ -167,8 +175,7 @@ class SessionManager:
                 return session_id
             # The MCP owner left while the resource was opening.
             self._retire(entry)
-        with suppress(SessionError):
-            self._dispose(session_id, resource)
+        self._dispose_background(session_id, resource)
         raise SessionError("The MCP client disconnected while opening its Trino session.")
 
     def _expired(self, entry: _Session, now: float) -> bool:
@@ -188,14 +195,31 @@ class SessionManager:
     def _dispose(self, session_id: str, resource: ConnectedTrino) -> None:
         try:
             resource.close()
+        except ExecutionError as error:
+            raise SessionError(
+                str(error),
+                query_id=error.query_id,
+                error_name=error.error_name,
+                error_code=error.error_code,
+                outcome=error.outcome,
+            ) from None
         except Exception:
             raise SessionError(_CLEANUP_FAILED) from None
         finally:
             with self._lock:
                 del self._sessions[session_id]
 
+    def _dispose_background(self, session_id: str, resource: ConnectedTrino) -> None:
+        try:
+            self._dispose(session_id, resource)
+        except SessionError as error:
+            if error.outcome == "outcome_unknown":
+                _LOG.warning("Closed a Trino session without confirming the transaction outcome.")
+            else:
+                _LOG.warning("Failed to clean up an invalidated Trino session.")
+
     def _claim(
-        self, owner: object, session_id: str, *, closing: bool = False
+        self, owner: object, session_id: str, *, closing: bool = False, stop: Event | None = None
     ) -> tuple[_Session, ConnectedTrino]:
         with self._lock:
             entry = self._sessions.get(session_id)
@@ -216,29 +240,39 @@ class SessionManager:
                     self._retire(entry)
                 else:
                     entry.busy = True
+                    entry.stop = stop
                 return entry, connection
         if expired is not None:
-            with suppress(SessionError):
-                self._dispose(session_id, expired)
+            self._dispose_background(session_id, expired)
         raise SessionError(_UNKNOWN)
 
     @contextmanager
-    def connection(self, owner: object, session_id: str) -> Iterator[ConnectedTrino]:
-        entry, connection = self._claim(owner, session_id)
+    def connection(
+        self, owner: object, session_id: str, *, stop: Event | None = None
+    ) -> Iterator[ConnectedTrino]:
+        entry, connection = self._claim(owner, session_id, stop=stop)
         try:
             yield connection
+        except SessionConnectionError:
+            with self._lock:
+                entry.retired = True
+            raise
         finally:
             with self._lock:
                 entry.busy = False
+                entry.stop = None
                 entry.idle_since = self._clock()
                 retired = (
                     self._retire(entry)
-                    if entry.retired or self._expired(entry, entry.idle_since)
+                    if (
+                        entry.retired
+                        or (stop is not None and stop.is_set())
+                        or self._expired(entry, entry.idle_since)
+                    )
                     else None
                 )
             if retired is not None:
-                with suppress(SessionError):
-                    self._dispose(session_id, retired)
+                self._dispose_background(session_id, retired)
 
     def close(self, owner: object, session_id: str) -> None:
         _, connection = self._claim(owner, session_id, closing=True)
@@ -253,16 +287,17 @@ class SessionManager:
                     continue
                 if expired_only and (entry.connection is None or not self._expired(entry, now)):
                     continue
+                if not expired_only and entry.stop is not None:
+                    entry.stop.set()
                 if (resource := self._retire(entry)) is not None:
                     closing.append((key, resource))
         for key, resource in closing:
-            with suppress(SessionError):
-                self._dispose(key, resource)
+            self._dispose_background(key, resource)
 
     def expire_idle(self, owner: object) -> None:
         """Release idle expired sessions and retire overdue leases on completion."""
         self._retire_owned(owner, expired_only=True)
 
     def close_owner(self, owner: object) -> None:
-        """Close the owner's idle resources; invalidate and defer active cleanup."""
+        """Close idle resources, or ask the worker to stop and release its lease."""
         self._retire_owned(owner, expired_only=False)

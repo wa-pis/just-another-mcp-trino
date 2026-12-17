@@ -268,8 +268,8 @@ def test_unconfirmed_commit_cannot_be_replayed_or_continue_as_autocommit(
             return WireResponse(
                 coordinator.page("other-session", columns=[column("n", "bigint")], data=[[9]])
             )
-        # Session cleanup in a later stage may try ROLLBACK. That must never
-        # replace the uncertain COMMIT result or turn into another COMMIT.
+        # Retiring the broken session attempts ROLLBACK on its known ID.
+        # That must never replace the uncertain result or repeat COMMIT.
         if request.body == "ROLLBACK":
             _check_context(request, "primary", _TX_A)
             return WireResponse(
@@ -301,18 +301,13 @@ def test_unconfirmed_commit_cannot_be_replayed_or_continue_as_autocommit(
             # Continuing without the real transaction would silently change
             # this handle's semantics. The independent handle stays usable.
             blocked = _error(await _execute(client, "SELECT 99", handle))
-            assert blocked["error_code"] is None
+            assert blocked == _error(await _execute(client, "SELECT 99", _UNKNOWN))
             assert _success(await _execute(client, "SELECT 9", other))["rows"] == [[9]]
 
     with WireCoordinator(respond) as coordinator:
         asyncio.run(run())
     posts = [r.body for r in coordinator.requests if r.method == "POST"]
-    assert [sql for sql in posts if sql != "ROLLBACK"] == [
-        "START TRANSACTION",
-        "COMMIT",
-        "SELECT 9",
-    ]
-    assert posts.count("ROLLBACK") <= 1
+    assert posts == ["START TRANSACTION", "COMMIT", "ROLLBACK", "SELECT 9"]
     assert [r.path for r in coordinator.requests if r.method == "GET"] == (
         [commit_path] if fault == "get_disconnect" else []
     )
@@ -337,7 +332,7 @@ def test_unconfirmed_start_does_not_allow_following_sql_outside_a_transaction() 
             assert started["outcome"] == "outcome_unknown"
             assert started["query_id"] == "start-without-id"
             later = _error(await _execute(client, "SELECT 1", handle))
-            assert later["outcome"] == "outcome_unknown"
+            assert later == _error(await _execute(client, "SELECT 1", _UNKNOWN))
 
     with WireCoordinator(respond) as coordinator:
         asyncio.run(run())

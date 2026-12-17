@@ -5,12 +5,19 @@ from __future__ import annotations
 import time
 from contextlib import suppress
 from dataclasses import dataclass
+from threading import Event
 from typing import Any, Literal, cast
 
 import trino.dbapi
 from pydantic import BaseModel, TypeAdapter
 from requests import exceptions as request_errors
-from trino.exceptions import HttpError, TrinoAuthError, TrinoConnectionError, TrinoQueryError
+from trino.exceptions import (
+    HttpError,
+    OperationalError,
+    TrinoAuthError,
+    TrinoConnectionError,
+    TrinoQueryError,
+)
 
 from just_another_mcp_trino.config import Settings
 from just_another_mcp_trino.execution_metadata import (
@@ -19,7 +26,7 @@ from just_another_mcp_trino.execution_metadata import (
     QueryWarning,
 )
 from just_another_mcp_trino.policy import transaction_command
-from just_another_mcp_trino.protocol import ResultSession
+from just_another_mcp_trino.protocol import ResultSession, StatementStopped
 from just_another_mcp_trino.result_protocol import ResultEncodingError
 from just_another_mcp_trino.values import json_value, result_converter
 
@@ -67,6 +74,10 @@ class ExecutionError(Exception):
         self.outcome = outcome
 
 
+class SessionConnectionError(ExecutionError):
+    """The managed lease must be retired on return to its owner."""
+
+
 class Column(BaseModel):
     """Column metadata kept separate from row values to preserve duplicate names."""
 
@@ -109,13 +120,55 @@ class ConnectedTrino:
     http_session: ResultSession
 
     def close(self) -> None:
+        # A manual SQL transaction is managed by ResultSession, not the
+        # driver's Connection.transaction. Never use DBAPI's committing context manager.
+        cleanup_error = self._rollback()
         try:
             self.connection.close()
         except Exception:
             # Release the public HTTP resource even when DBAPI close fails.
             with suppress(Exception):
                 self.http_session.close()
+            if cleanup_error is not None:
+                raise cleanup_error from None
             raise
+        if cleanup_error is not None:
+            raise cleanup_error
+
+    def _rollback(self) -> ExecutionError | None:
+        http = self.http_session
+        prior_uncertain = http.transaction_uncertain
+        query_id = None
+        native_error: TrinoQueryError | None = None
+        if http.transaction_id is not None:
+            cursor = None
+            with http.cleanup_budget():
+                try:
+                    cursor = self.connection.cursor()
+                    cursor.execute("ROLLBACK")
+                    while cursor.fetchone() is not None:
+                        pass
+                    if http.transaction_id is None and not prior_uncertain:
+                        return None
+                    query_id = cursor.query_id
+                except Exception as error:
+                    query_id = getattr(error, "query_id", None) or getattr(cursor, "query_id", None)
+                    if isinstance(error, TrinoQueryError):
+                        native_error = error
+                finally:
+                    if cursor is not None:
+                        with suppress(Exception):
+                            cursor.close()
+        elif not prior_uncertain:
+            return None
+        return ExecutionError(
+            "The session was invalidated, but transaction cleanup could not confirm the "
+            "outcome. Automatic retry is unsafe.",
+            query_id=query_id if isinstance(query_id, str) else None,
+            error_name=native_error.error_name if native_error is not None else None,
+            error_code=native_error.error_code if native_error is not None else None,
+            outcome="outcome_unknown",
+        )
 
 
 class TrinoClient:
@@ -189,6 +242,7 @@ class TrinoClient:
         parameters: list[Any] | None = None,
         *,
         connection: ConnectedTrino | None = None,
+        stop: Event | None = None,
     ) -> StatementResult:
         """Return native statement metadata after a proven terminal response.
 
@@ -200,7 +254,7 @@ class TrinoClient:
         limit = min(100, self.settings.max_rows) if max_rows is None else max_rows
         return cast(
             StatementResult,
-            self._execute(sql, limit, parameters, detailed=True, connection=connection),
+            self._execute(sql, limit, parameters, detailed=True, connection=connection, stop=stop),
         )
 
     def _execute(
@@ -211,6 +265,7 @@ class TrinoClient:
         *,
         detailed: bool,
         connection: ConnectedTrino | None = None,
+        stop: Event | None = None,
     ) -> QueryResult:
         """Fetch only as much as fits and release this call's DBAPI resources."""
         limit = self.settings.max_rows if max_rows is None else max_rows
@@ -242,13 +297,23 @@ class TrinoClient:
         def unknown_transaction(query_id: str | None = None) -> ExecutionError:
             assert managed_http is not None
             managed_http.mark_transaction_uncertain()
-            return ExecutionError(
+            return SessionConnectionError(
                 "Trino transaction outcome_unknown: the coordinator did not confirm the "
                 "transaction state. Automatic retry is unsafe.",
                 query_id=query_id or getattr(cursor, "query_id", None),
                 outcome="outcome_unknown",
             )
 
+        def transport_failure(message: str) -> ExecutionError:
+            if transaction_involved:
+                return unknown_transaction()
+            if temporary is None and connection is not None:
+                return SessionConnectionError(message, query_id=getattr(cursor, "query_id", None))
+            return ExecutionError(message)
+
+        lease_http = connection.http_session if connection is not None else None
+        if lease_http is not None:
+            lease_http.statement_stop = stop
         started = time.monotonic()
         try:
             if connection is None:
@@ -282,6 +347,8 @@ class TrinoClient:
             initial_metadata_size = _result_size(empty_result)
 
             while True:
+                if stop is not None and stop.is_set():
+                    raise StatementStopped()
                 raw_row = cursor.fetchone()
                 if raw_row is None:
                     break
@@ -372,32 +439,35 @@ class TrinoClient:
                 error_code=error.error_code,
             ) from None
         except TrinoAuthError:
-            raise ExecutionError(
+            raise transport_failure(
                 "Trino authentication failed. Check your username and password."
             ) from None
-        except request_errors.SSLError:
+        except StatementStopped:
             if transaction_involved:
                 raise unknown_transaction() from None
-            raise ExecutionError(
+            raise SessionConnectionError(
+                "The managed statement stopped with its session."
+            ) from None
+        except request_errors.SSLError:
+            raise transport_failure(
                 "TLS connection failed. Check the coordinator certificate and TRINO_CA_BUNDLE."
             ) from None
         except request_errors.Timeout:
-            if transaction_involved:
-                raise unknown_transaction() from None
-            raise ExecutionError(
+            raise transport_failure(
                 "Trino HTTP request timed out. Check connectivity or the request timeout setting."
             ) from None
         except (TrinoConnectionError, request_errors.ConnectionError):
-            if transaction_involved:
-                raise unknown_transaction() from None
-            raise ExecutionError(
+            raise transport_failure(
                 "Cannot connect to Trino. Check the coordinator host, port, and network access."
             ) from None
         except (HttpError, request_errors.RequestException):
-            if transaction_involved:
-                raise unknown_transaction() from None
-            raise ExecutionError(
+            raise transport_failure(
                 "Trino HTTP request failed. Check the coordinator address and authentication."
+            ) from None
+        except OperationalError:
+            # DBAPI converts a later HTTP error in fetchone into OperationalError.
+            raise transport_failure(
+                "Trino execution failed while processing the query result."
             ) from None
         except Exception as error:
             if control is not None and isinstance(error, (ValueError, KeyError, TypeError)):
@@ -409,7 +479,13 @@ class TrinoClient:
             if cursor is not None:
                 # The official DBAPI cursor's close() already cancels its query.
                 with suppress(Exception):
-                    cursor.close()
+                    if lease_http is not None:
+                        with lease_http.cleanup_budget():
+                            cursor.close()
+                    else:
+                        cursor.close()
+            if lease_http is not None:
+                lease_http.statement_stop = None
             if temporary is not None:
                 with suppress(Exception):
                     temporary.close()

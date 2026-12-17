@@ -28,7 +28,7 @@
 - [x] 4.3 Поддержать USE/SET/RESET/roles/SQL path и response header updates в full-mode session с решением header gaps из 1.2; проверить сохранение и сброс состояния, изоляцию и явный pre-wire отказ без session_id.
 - [x] 4.4 Поддержать PREPARE/EXECUTE/DEALLOCATE и DESCRIBE INPUT/OUTPUT внутри managed session; live/wire тестами проверить повторное использование, удаление prepared statement и независимость одноимённых statements разных сессий.
 - [x] 4.5 Реализовать START TRANSACTION/COMMIT/ROLLBACK через фактический driver/header lifecycle; wire tests должны проверить transaction identifiers, errors/clear, а live matrix — реальный результат либо точную connector limitation.
-- [ ] 4.6 Обработать close/expiry/disconnect/broken connection: cancel cursors, rollback незавершённой транзакции и invalidation handle; тестами подтвердить отсутствие implicit commit и незаметной подмены новой сессией.
+- [x] 4.6 Обработать close/expiry/disconnect/broken connection: cancel cursors, rollback незавершённой транзакции и invalidation handle; тестами подтвердить отсутствие implicit commit и незаметной подмены новой сессией.
 
 ## 5. Подключения, авторизация и протокол
 
