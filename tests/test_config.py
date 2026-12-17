@@ -358,7 +358,7 @@ def test_selected_auth_adapter_keeps_trino_user_separate_from_principal() -> Non
 @pytest.mark.parametrize(
     ("overrides", "diagnostic"),
     [
-        ({"auth_mode": "oauth2"}, "certificate"),
+        ({"auth_mode": "unsupported"}, "oauth2"),
         ({"auth_mode": "none", "password": "hidden-password"}, "only valid for Basic"),
         ({"auth_user": "set-without-password"}, "only valid for Basic"),
         ({"auth_mode": "basic"}, "requires TRINO_PASSWORD"),
@@ -398,3 +398,33 @@ def test_certificate_validation_does_not_expose_files_or_contents(tmp_path: Path
         assert private_key.name not in str(error.value)
         assert certificate.name not in str(error.value)
         assert "invalid private key content" not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    ("overrides", "diagnostic"),
+    [
+        ({"auth_mode": "oauth2", "http_scheme": "http"}, "oauth2 authentication requires HTTPS"),
+        ({"auth_mode": "oauth2", "password": "oauth-fixture-password"}, "only valid for Basic"),
+        ({"auth_mode": "oauth2", "jwt_token": "oauth.fixture.jwt"}, "requires TRINO_AUTH_MODE=jwt"),
+        ({"auth_mode": "oauth2", "client_cert": "cert.pem"}, "require TRINO_AUTH_MODE=certificate"),
+        ({"oauth2_open_browser": True}, "requires TRINO_AUTH_MODE=oauth2"),
+    ],
+)
+def test_oauth2_requires_https_and_exclusive_settings(
+    overrides: dict[str, object], diagnostic: str
+) -> None:
+    with pytest.raises(ValidationError, match=diagnostic) as error:
+        settings(**overrides)
+    assert "oauth-fixture-password" not in str(error.value)
+    assert "oauth.fixture.jwt" not in str(error.value)
+
+
+def test_oauth2_browser_is_disabled_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TRINO_AUTH_MODE", "oauth2")
+    config = settings()
+    assert config.effective_auth_mode == "oauth2"
+    assert config.oauth2_open_browser is False
+    assert config.connection_kwargs()["verify"] is True
+    assert config.connection_kwargs()["max_attempts"] == 1
+    monkeypatch.setenv("TRINO_OAUTH2_OPEN_BROWSER", "true")
+    assert settings().oauth2_open_browser is True

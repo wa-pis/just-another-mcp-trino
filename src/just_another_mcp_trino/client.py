@@ -25,6 +25,7 @@ from just_another_mcp_trino.execution_metadata import (
     ExecutionMetadataTracker,
     QueryWarning,
 )
+from just_another_mcp_trino.oauth2 import OAuth2Flow, OAuthInteractionRequired
 from just_another_mcp_trino.policy import transaction_command
 from just_another_mcp_trino.protocol import ResultSession, StatementStopped
 from just_another_mcp_trino.result_protocol import ResultEncodingError
@@ -118,6 +119,10 @@ class ConnectedTrino:
 
     connection: Any
     http_session: ResultSession
+    oauth: OAuth2Flow | None = None
+
+    def redact_oauth(self, value: str | None) -> str | None:
+        return self.oauth.redact(value) if value is not None and self.oauth else value
 
     def close(self) -> None:
         # A manual SQL transaction is managed by ResultSession, not the
@@ -132,6 +137,9 @@ class ConnectedTrino:
             if cleanup_error is not None:
                 raise cleanup_error from None
             raise
+        finally:
+            if self.oauth is not None:
+                self.oauth.close()
         if cleanup_error is not None:
             raise cleanup_error
 
@@ -164,8 +172,8 @@ class ConnectedTrino:
         return ExecutionError(
             "The session was invalidated, but transaction cleanup could not confirm the "
             "outcome. Automatic retry is unsafe.",
-            query_id=query_id if isinstance(query_id, str) else None,
-            error_name=native_error.error_name if native_error is not None else None,
+            query_id=self.redact_oauth(query_id) if isinstance(query_id, str) else None,
+            error_name=self.redact_oauth(native_error.error_name) if native_error else None,
             error_code=native_error.error_code if native_error is not None else None,
             outcome="outcome_unknown",
         )
@@ -226,7 +234,10 @@ class TrinoClient:
             with suppress(Exception):
                 http_session.close()
             raise
-        return ConnectedTrino(connection, http_session)
+        auth = kwargs["auth"]
+        return ConnectedTrino(
+            connection, http_session, auth if isinstance(auth, OAuth2Flow) else None
+        )
 
     def execute(
         self,
@@ -296,13 +307,16 @@ class TrinoClient:
         previous_transaction = managed_http.transaction_id if managed_http is not None else None
         transaction_involved = control is not None or previous_transaction is not None
 
+        def safe_id(value: str | None) -> str | None:
+            return connection.redact_oauth(value) if connection is not None else value
+
         def unknown_transaction(query_id: str | None = None) -> ExecutionError:
             assert managed_http is not None
             managed_http.mark_transaction_uncertain()
             return SessionConnectionError(
                 "Trino transaction outcome_unknown: the coordinator did not confirm the "
                 "transaction state. Automatic retry is unsafe.",
-                query_id=query_id or getattr(cursor, "query_id", None),
+                query_id=safe_id(query_id or getattr(cursor, "query_id", None)),
                 outcome="outcome_unknown",
             )
 
@@ -311,7 +325,9 @@ class TrinoClient:
                 return unknown_transaction()
             if temporary is None and connection is not None:
                 return SessionConnectionError(
-                    message, error_name=error_name, query_id=getattr(cursor, "query_id", None)
+                    message,
+                    error_name=error_name,
+                    query_id=safe_id(getattr(cursor, "query_id", None)),
                 )
             return ExecutionError(message, error_name=error_name)
 
@@ -353,8 +369,9 @@ class TrinoClient:
             reason: Literal["row_limit", "byte_limit"] | None = None
 
             # Validate column and query metadata before fetching potentially large data.
-            metadata_session = connection.http_session if detailed else None
-            empty_result = self._result(cursor, columns, rows, reason, started, metadata_session)
+            empty_result = self._result(
+                cursor, columns, rows, reason, started, connection, detailed
+            )
             self._require_metadata_fits(empty_result)
             initial_metadata_size = _result_size(empty_result)
 
@@ -384,7 +401,7 @@ class TrinoClient:
                 row_sizes.append(row_size)
                 rows_size += row_size
 
-            result = self._result(cursor, columns, rows, reason, started, metadata_session)
+            result = self._result(cursor, columns, rows, reason, started, connection, detailed)
             # Stats and duration can grow while fetching. Recheck the entire final object.
             while (
                 _result_size(result.model_copy(update={"rows": []}))
@@ -433,8 +450,8 @@ class TrinoClient:
                     error.detail, trino_type=error.trino_type, query_id=query_id
                 )
             raise ExecutionError(
-                self._safe_message(str(error)),
-                query_id=error.query_id,
+                self._safe_message(str(error), connection),
+                query_id=safe_id(error.query_id),
                 error_name="RESULT_ENCODING_ERROR",
             ) from None
         except TrinoQueryError as error:
@@ -445,11 +462,13 @@ class TrinoClient:
             if previous_transaction is not None:
                 message = message.replace(previous_transaction, "<transaction>")
             raise ExecutionError(
-                self._safe_message(message),
-                query_id=error.query_id,
-                error_name=error.error_name,
+                self._safe_message(message, connection),
+                query_id=safe_id(error.query_id),
+                error_name=safe_id(error.error_name),
                 error_code=error.error_code,
             ) from None
+        except OAuthInteractionRequired as error:
+            raise transport_failure(str(error), error_name="TRINO_OAUTH2_LOGIN_REQUIRED") from None
         except TrinoAuthError:
             raise transport_failure(
                 f"Trino authentication failed using {self.settings.effective_auth_mode}. "
@@ -512,10 +531,14 @@ class TrinoClient:
         rows: list[list[Any]],
         reason: Literal["row_limit", "byte_limit"] | None,
         started: float,
-        metadata_session: ResultSession | None = None,
+        connection: ConnectedTrino,
+        detailed: bool,
     ) -> QueryResult:
+        def redact(value: str) -> str:
+            return self._redact_diagnostic(value, connection)
+
         stats = {
-            key: json_value(value)
+            key: json_value(connection.redact_oauth(value) if isinstance(value, str) else value)
             for key, value in (cursor.stats or {}).items()
             if key in _STAT_KEYS and isinstance(value, (str, bool, int, float))
         }
@@ -525,13 +548,13 @@ class TrinoClient:
             row_count=len(rows),
             truncated=reason is not None,
             truncation_reason=reason,
-            query_id=cursor.query_id,
+            query_id=connection.redact_oauth(cursor.query_id),
             stats=stats,
             duration_ms=round((time.monotonic() - started) * 1000, 3),
         )
-        if metadata_session is None:
+        if not detailed:
             return result
-        tracker = metadata_session.execution_metadata
+        tracker = connection.http_session.execution_metadata
         metadata = (
             tracker.snapshot(cursor.query_id)
             if tracker is not None
@@ -540,15 +563,13 @@ class TrinoClient:
         warnings = []
         for warning in metadata.warnings:
             value = warning.model_dump()
-            value["message"] = self.settings.redact(value["message"])
-            value["warningCode"]["name"] = self.settings.redact(value["warningCode"]["name"])
+            value["message"] = redact(value["message"])
+            value["warningCode"]["name"] = redact(value["warningCode"]["name"])
             warnings.append(QueryWarning.model_validate(value))
         return StatementResult(
             **result.model_dump(),
             update_type=(
-                self.settings.redact(metadata.update_type)
-                if metadata.update_type is not None
-                else None
+                redact(metadata.update_type) if metadata.update_type is not None else None
             ),
             update_count=metadata.update_count,
             warnings=warnings,
@@ -562,5 +583,10 @@ class TrinoClient:
                 "Select fewer columns or increase the result limit."
             )
 
-    def _safe_message(self, message: str) -> str:
-        return self.settings.redact(message)[:2000]
+    def _redact_diagnostic(self, message: str, connection: ConnectedTrino | None) -> str:
+        if connection is not None and connection.oauth is not None:
+            message = connection.oauth.redact(message)
+        return self.settings.redact(message)
+
+    def _safe_message(self, message: str, connection: ConnectedTrino | None = None) -> str:
+        return self._redact_diagnostic(message, connection)[:2000]

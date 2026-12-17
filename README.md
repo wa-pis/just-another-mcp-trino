@@ -25,9 +25,9 @@ opening an interactive SQL prompt. Configuration is validated at startup and
 the connection is opened when a tool runs. Dotenv files are loaded only when
 passed explicitly; environment variables take precedence.
 
-The server supports Basic authentication, JWT, client certificates, and
-connections without authentication. Basic, JWT, and client certificates
-require HTTPS. Use `TRINO_CA_BUNDLE` to trust a private certificate authority.
+The server supports Basic authentication, JWT, client certificates, OAuth2,
+and connections without authentication. Authenticated connections require
+HTTPS. Use `TRINO_CA_BUNDLE` to trust a private certificate authority.
 
 ## Connect an MCP client
 
@@ -108,8 +108,9 @@ cursor for each statement. An overlapping `execute` or `close_session` for a
 busy session fails immediately. Sessions expire after an idle timeout or a
 maximum lifetime; expiry lets an active statement finish. Fetching stops at
 the row or response-size limit and unfinished queries are cancelled. Requests
-use no automatic retries, so an uncertain query submission is not silently
-repeated.
+use no automatic retry after a transport failure. In OAuth2 mode, the driver
+can resend a request once after the coordinator rejects it with a supported
+HTTP 401 login challenge, for example when a cached token expires.
 
 ## Configuration
 
@@ -117,12 +118,13 @@ repeated.
 | --- | --- | --- |
 | `TRINO_HOST` | Required | Bare hostname or IP address, without scheme, port, or path. |
 | `TRINO_USER` | Required | Trino session username, even when authentication is disabled. |
-| `TRINO_AUTH_MODE` | Inferred | `none`, `basic`, `jwt`, or `certificate`. With no explicit mode, the server selects Basic when `TRINO_PASSWORD` is set and `none` otherwise. |
+| `TRINO_AUTH_MODE` | Inferred | `none`, `basic`, `jwt`, `certificate`, or `oauth2`. With no explicit mode, the server selects Basic when `TRINO_PASSWORD` is set and `none` otherwise. |
 | `TRINO_AUTH_USER` | `TRINO_USER` | Optional login for Basic authentication when it differs from the Trino session username. |
 | `TRINO_PASSWORD` | Unset | Required for Basic authentication. |
 | `TRINO_JWT_TOKEN` | Unset | Required for `jwt`; the token to send as a bearer credential. |
 | `TRINO_CLIENT_CERT` | Unset | Path to the client certificate in PEM format; required for `certificate`. |
 | `TRINO_CLIENT_KEY` | Unset | Path to the unencrypted client private key in PEM format; required for `certificate`. |
+| `TRINO_OAUTH2_OPEN_BROWSER` | `false` | Allow the local browser to open when a query receives an OAuth2 login challenge. Applies only to `oauth2`. |
 | `TRINO_HTTP_SCHEME` | `https` | `https` or `http`; authentication and extra credentials require HTTPS. |
 | `TRINO_PORT` | `443` | Coordinator port. Set explicitly when using HTTP. |
 | `TRINO_CATALOG` | Unset | Default catalog for unqualified SQL names. |
@@ -152,6 +154,15 @@ still selects Basic. TLS always verifies the coordinator certificate;
 `TRINO_CA_BUNDLE` configures which CA to trust, separately from the client
 certificate and key. The connection uses the selected mode even if a local
 `.netrc` contains credentials. See [.env.example](.env.example) for mode examples.
+
+For OAuth2, set `TRINO_AUTH_MODE=oauth2` and use a coordinator configured for
+[interactive OAuth2 login](https://trino.io/docs/current/security/oauth2.html#authorization-code-flow).
+If the MCP process runs on a desktop and you want to allow login in its browser,
+set `TRINO_OAUTH2_OPEN_BROWSER=true`. A challenged query can open the browser;
+server startup and tool discovery do not prompt for login. With the default
+setting, a challenge that needs user interaction returns an error with
+guidance. The OAuth2 mode has no client ID or secret settings for the client
+credentials flow.
 
 Optional `.env` settings, with a placeholder for a connector secret:
 

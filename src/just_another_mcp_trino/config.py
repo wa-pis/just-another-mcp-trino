@@ -29,8 +29,10 @@ from trino.auth import (
     JWTAuthentication,
 )
 
+from just_another_mcp_trino.oauth2 import OAuth2Flow
+
 NonEmptyString = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
-AuthMode = Literal["none", "basic", "jwt", "certificate"]
+AuthMode = Literal["none", "basic", "jwt", "certificate", "oauth2"]
 _HEADER_BUDGET = 4096
 _MAX_HEADER_ITEMS = 32
 _PROPERTY_NAME = re.compile(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*")
@@ -112,6 +114,7 @@ class Settings(BaseSettings):
     host: NonEmptyString
     user: NonEmptyString
     auth_mode: AuthMode | None = None
+    oauth2_open_browser: bool = False
     auth_user: NonEmptyString | None = None
     password: SecretStr | None = Field(default=None, min_length=1, repr=False)
     jwt_token: SecretStr | None = Field(default=None, min_length=1, repr=False)
@@ -310,6 +313,8 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_authentication(self) -> Settings:
         mode = self.effective_auth_mode
+        if mode != "oauth2" and self.oauth2_open_browser:
+            raise ValueError("TRINO_OAUTH2_OPEN_BROWSER requires TRINO_AUTH_MODE=oauth2.")
         if mode != "basic" and (self.auth_user is not None or self.password is not None):
             raise ValueError(
                 "TRINO_AUTH_USER and TRINO_PASSWORD are only valid for Basic authentication."
@@ -357,7 +362,7 @@ class Settings(BaseSettings):
                 ) from None
         return self
 
-    def _authentication(self) -> Authentication | None:
+    def _authentication(self, host: str) -> Authentication | None:
         """Create a fresh adapter from the selected, validated settings."""
         match self.effective_auth_mode:
             case "basic":
@@ -370,6 +375,12 @@ class Settings(BaseSettings):
                 assert self.client_cert is not None and self.client_key is not None
                 return CertificateAuthentication(
                     str(self.client_cert.expanduser()), str(self.client_key.expanduser())
+                )
+            case "oauth2":
+                return OAuth2Flow(
+                    f"{self.http_scheme}://{host}:{self.port}",
+                    open_browser=self.oauth2_open_browser,
+                    timeout=self.request_timeout_seconds,
                 )
             case "none":
                 return None
@@ -407,14 +418,15 @@ class Settings(BaseSettings):
         properties = validate_session_properties(
             {**self.session_properties, **(session_properties or {})}
         )
-        return {
-            "host": f"[{self.host}]" if ":" in self.host else self.host,
+        host = f"[{self.host}]" if ":" in self.host else self.host
+        kwargs = {
+            "host": host,
             "port": self.port,
             "user": self.user,
             "catalog": self.catalog,
             "schema": self.schema_,
             "http_scheme": self.http_scheme,
-            "auth": self._authentication(),
+            "auth": self._authentication(host),
             "verify": str(self.ca_bundle) if self.ca_bundle is not None else True,
             "request_timeout": self.request_timeout_seconds,
             "session_properties": {
@@ -436,3 +448,9 @@ class Settings(BaseSettings):
             # spooled/compressed encodings can be enabled (OpenSpec task 5.5).
             "encoding": None,
         }
+
+        if self.effective_auth_mode == "oauth2":
+            # 484 supports EXECUTE IMMEDIATE; avoid the driver's legacy probe,
+            # whose fallback warning could contain a dynamic provider secret.
+            kwargs["legacy_prepared_statements"] = False
+        return kwargs
