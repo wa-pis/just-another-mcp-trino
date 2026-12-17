@@ -199,8 +199,8 @@ def test_variant_capability_is_removed_on_cross_origin_redirect() -> None:
 def test_response_validation_only_runs_for_successful_owned_statement_responses(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    validate = Mock()
-    monkeypatch.setattr("just_another_mcp_trino.protocol.validate_result_response", validate)
+    validate = Mock(return_value=None)
+    monkeypatch.setattr("just_another_mcp_trino.protocol.checked_result_payload", validate)
 
     def respond(request: WireRequest) -> WireResponse:
         return WireResponse({}, status=503 if request.path.endswith("/error") else 200)

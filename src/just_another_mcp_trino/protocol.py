@@ -35,7 +35,6 @@ from just_another_mcp_trino.result_protocol import (
     ResultEncodingError,
     checked_result_payload,
     result_context,
-    validate_result_response,
 )
 from just_another_mcp_trino.spool_transport import ENCODING_HEADER, SpooledResults
 
@@ -386,6 +385,12 @@ class ResultSession(_CoordinatorSession):
         self.statement_deadline: StatementDeadline | None = None
         self.statement_request_sent = False
         self.statement_query_id: str | None = None
+        self.statement_terminal_id: str | None = None
+        self.statement_method: str | None = None
+        self.statement_http_status: int | None = None
+        self.statement_bound_parameters = False
+        self.statement_driver_cleanup = False
+        self._driver_cleanup_next_uri: str | None = None
         self.statement_timeout: type[QueryDeadlineExceeded | RequestDeadlineExceeded] | None = None
         self._request_deadline: RequestDeadline | None = None
         self._cleanup_deadline: float | None = None
@@ -422,6 +427,17 @@ class ResultSession(_CoordinatorSession):
             yield
         finally:
             self._cleanup_deadline = previous
+
+    def reset_statement_progress(self) -> None:
+        self.statement_request_sent = False
+        self.statement_query_id = None
+        self.statement_terminal_id = None
+        self.statement_method = None
+        self.statement_http_status = None
+        self.statement_bound_parameters = False
+        self.statement_driver_cleanup = False
+        self._driver_cleanup_next_uri = None
+        self.statement_timeout = None
 
     def await_independent_cancellation(self) -> None:
         stop = self.statement_stop
@@ -503,13 +519,15 @@ class ResultSession(_CoordinatorSession):
             request.headers.pop(_EXTRA_CREDENTIAL, None)
             if managed is not None:
                 self._strip_trino_headers(request)
-        if (
-            self._cleanup_deadline is None
-            and self._is_statement(request.url)
-            and request.method == "POST"
-        ):
-            self.statement_request_sent = True
-            self.statement_query_id = None
+        if self._cleanup_deadline is None and request.method in {"POST", "GET"}:
+            self.statement_driver_cleanup = self._is_driver_cleanup(request)
+            if not self.statement_driver_cleanup:
+                self.statement_method = request.method
+                self.statement_http_status = None
+                if request.method == "POST" and self._is_statement(request.url):
+                    self.statement_request_sent = True
+                    self.statement_query_id = None
+                    self.statement_terminal_id = None
         try:
             response = super().send(request, **kwargs)
         except Exception:
@@ -530,6 +548,20 @@ class ResultSession(_CoordinatorSession):
             response.close()
             raise TrinoAuthError("The Trino coordinator rejected authentication.")
         return response
+
+    def _is_driver_cleanup(self, request: PreparedRequest) -> bool:
+        # Legacy DBAPI binding always runs DEALLOCATE in finally, even if the
+        # primary EXECUTE lost its response. Track the generated statement's
+        # lifetime separately, so its status/ID cannot replace the original.
+        if not self.statement_bound_parameters or not self._is_statement(request.url):
+            return False
+        if request.method == "GET":
+            return request.url == self._driver_cleanup_next_uri
+        return (
+            request.method == "POST"
+            and isinstance(request.body, bytes)
+            and fullmatch(rb"DEALLOCATE PREPARE st_[0-9a-f]{32}", request.body) is not None
+        )
 
     @staticmethod
     def _strip_trino_headers(request: PreparedRequest) -> None:
@@ -574,27 +606,44 @@ class ResultSession(_CoordinatorSession):
                 for name in _SESSION_UPDATES
                 if name in response.headers
             }
-        if response.status_code != 200 or not self._is_statement(response.url):
+        if not self._is_statement(response.url):
             return response
-        if self._spooled is None:
-            validate_result_response(response)
-            if (
-                self.execution_metadata is None
-                and managed is None
-                and not isinstance(self.statement_stop, StatementCancellation)
-                and ENCODING_HEADER not in response.headers
-            ):
-                return response
-            try:
-                payload = response.json()
-            except ValueError:
-                payload = None
-        else:
-            payload = checked_result_payload(response, allow_segments=True)
-        if isinstance(payload, dict) and self._cleanup_deadline is None:
+        response_request = response.request
+        tracking = (
+            self._cleanup_deadline is None
+            and not self.statement_driver_cleanup
+            and response_request is not None
+            and response_request.method in {"POST", "GET"}
+        )
+        if tracking:
+            # Response hooks run before requests consumes a non-200 body.
+            # Store only the status, even if the body is later lost.
+            self.statement_http_status = response.status_code
+        if response.status_code != 200:
+            return response
+
+        payload = checked_result_payload(response, allow_segments=self._spooled is not None)
+        if isinstance(payload, dict) and self.statement_driver_cleanup:
+            next_uri = payload.get("nextUri")
+            self._driver_cleanup_next_uri = next_uri if isinstance(next_uri, str) else None
+        if isinstance(payload, dict) and tracking:
             query_id = payload.get("id")
-            if isinstance(query_id, str):
+            if isinstance(query_id, str) and query_id:
+                if self.statement_method == "GET" and self.statement_query_id not in {
+                    None,
+                    query_id,
+                }:
+                    raise ResultEncodingError(
+                        "The coordinator returned a different query ID on a result page.",
+                        query_id=self.statement_query_id,
+                    )
                 self.statement_query_id = query_id
+                if payload.get("error") and payload.get("nextUri") is not None:
+                    raise ResultEncodingError(
+                        "A coordinator error was not on a terminal page.", query_id=query_id
+                    )
+                if _terminal_query_page(payload):
+                    self.statement_terminal_id = query_id
                 self._observe_cancellation_target(response, payload, query_id, **kwargs)
         if isinstance(payload, dict) and not payload.get("error"):
             if self._spooled is not None:
@@ -636,21 +685,7 @@ class ResultSession(_CoordinatorSession):
             return
         uri = payload.get("nextUri")
         if uri is None:
-            error = payload.get("error")
-            # An incomplete or malformed HTTP 200 must not erase the only
-            # usable capability for canceling a still-running statement.
-            if (
-                isinstance(payload.get("infoUri"), str)
-                and isinstance(payload.get("stats"), dict)
-                and (
-                    error is None
-                    or (
-                        isinstance(error, dict)
-                        and type(error.get("errorCode")) is int
-                        and isinstance(error.get("message"), str)
-                    )
-                )
-            ):
+            if _terminal_query_page(payload):
                 stop.mark_terminal(query_id)
             return
         if not isinstance(uri, str) or not _safe_cancel_uri(uri, self._coordinator_origin):
@@ -795,6 +830,22 @@ class ResultSession(_CoordinatorSession):
             self.headers.pop(_ORIGINAL_USER, None)
             self.headers.pop(_PREPARED, None)
         super().close()
+
+
+def _terminal_query_page(payload: dict[str, Any]) -> bool:
+    # Result status/counters by themselves do not establish terminal proof.
+    if payload.get("nextUri") is not None:
+        return False
+    error = payload.get("error")
+    if error is not None:
+        return (
+            isinstance(error, dict)
+            and type(error.get("errorCode")) is int
+            and all(
+                isinstance(error.get(key), str) for key in ("errorType", "errorName", "message")
+            )
+        )
+    return isinstance(payload.get("infoUri"), str) and isinstance(payload.get("stats"), dict)
 
 
 def _safe_cancel_uri(uri: str, coordinator_origin: HttpOrigin) -> bool:

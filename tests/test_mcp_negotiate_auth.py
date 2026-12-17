@@ -304,8 +304,8 @@ def test_negotiate_transport_only_replays_a_challenged_request(
                 elif scenario == "redirect":
                     _diagnostic(result, "TRINO_AUTHENTICATION_ERROR")
                 elif scenario == "disconnect":
-                    details = _diagnostic(result, None)
-                    assert "Cannot connect to Trino" in details["message"]
+                    details = _diagnostic(result, "TRINO_RESPONSE_LOST")
+                    assert "coordinator response was lost" in details["message"]
                 else:
                     assert result.is_error
                 assert _NEGOTIATE not in result.model_dump_json()
