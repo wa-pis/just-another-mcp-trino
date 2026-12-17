@@ -13,6 +13,7 @@ from typing import Annotated, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from just_another_mcp_trino.cancellation import StatementCancellation
 from just_another_mcp_trino.client import (
     ConnectedTrino,
     ExecutionError,
@@ -104,7 +105,7 @@ class _Session:
     idle_since: float = 0.0
     busy: bool = False
     retired: bool = False
-    stop: Event | None = None
+    stop: Event | StatementCancellation | None = None
 
 
 class SessionManager:
@@ -232,7 +233,12 @@ class SessionManager:
                 _LOG.warning("Failed to clean up an invalidated Trino session.")
 
     def _claim(
-        self, owner: object, session_id: str, *, closing: bool = False, stop: Event | None = None
+        self,
+        owner: object,
+        session_id: str,
+        *,
+        closing: bool = False,
+        stop: Event | StatementCancellation | None = None,
     ) -> tuple[_Session, ConnectedTrino]:
         with self._lock:
             entry = self._sessions.get(session_id)
@@ -261,7 +267,7 @@ class SessionManager:
 
     @contextmanager
     def connection(
-        self, owner: object, session_id: str, *, stop: Event | None = None
+        self, owner: object, session_id: str, *, stop: Event | StatementCancellation | None = None
     ) -> Iterator[ConnectedTrino]:
         entry, connection = self._claim(owner, session_id, stop=stop)
         try:

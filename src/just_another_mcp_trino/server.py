@@ -6,7 +6,6 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from functools import partial
 from importlib.metadata import version
-from threading import Event
 from typing import Annotated, Any, Literal, TypeVar
 
 import anyio
@@ -17,6 +16,7 @@ from mcp.types import CallToolResult, InputRequiredResult, TextContent, Tool, To
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from just_another_mcp_trino import __version__
+from just_another_mcp_trino.cancellation import StatementCancellation
 from just_another_mcp_trino.client import ExecutionError, QueryResult, StatementResult, TrinoClient
 from just_another_mcp_trino.config import Settings
 from just_another_mcp_trino.deadline import (
@@ -31,6 +31,8 @@ from just_another_mcp_trino.sql import quote_identifier, validate_read_query
 
 RowLimit = Annotated[int | None, Field(strict=True, ge=1, le=10000)]
 _SESSION_SWEEP_INTERVAL_SECONDS = 1.0
+_CANCEL_POLL_INTERVAL_SECONDS = 0.01
+_CANCEL_WORKER_LIMIT = 4
 
 _R = TypeVar("_R")
 
@@ -43,6 +45,49 @@ async def _run_worker(deadline: StatementDeadline | RequestDeadline, work: Calla
     if isinstance(deadline, StatementDeadline):
         raise QueryDeadlineExceeded("Trino query deadline exceeded while waiting for a worker.")
     raise RequestDeadlineExceeded("Trino session operation timed out while waiting for a worker.")
+
+
+async def _run_cancellable(
+    deadline: StatementDeadline,
+    work: Callable[[], _R],
+    stop: StatementCancellation,
+    cancel_workers: anyio.CapacityLimiter,
+) -> _R:
+    completed = anyio.Event()
+    result: list[_R] = []
+    error: Exception | None = None
+
+    async def worker() -> None:
+        nonlocal error
+        try:
+            result.append(await _run_worker(deadline, work))
+        except Exception as failure:
+            error = failure
+        finally:
+            stop.finish()
+            completed.set()
+
+    async with anyio.create_task_group() as tasks:
+        tasks.start_soon(worker)
+        try:
+            await completed.wait()
+        finally:
+            if not completed.is_set():
+                # MCP cancellation and stream EOF both cancel this handler.
+                # Stop queued dispatch, but join a worker that owns a cursor.
+                stop.set()
+                tasks.cancel_scope.cancel()
+                with anyio.CancelScope(shield=True):
+                    while not stop.settled:
+                        if stop.ready:
+                            # Independent of the limiter for SQL, which may be
+                            # full of workers blocked in a coordinator call.
+                            await anyio.to_thread.run_sync(stop.deliver, limiter=cancel_workers)
+                        else:
+                            await anyio.sleep(_CANCEL_POLL_INTERVAL_SECONDS)
+    if error is not None:
+        raise error
+    return result[0]
 
 
 class _Peer:
@@ -183,6 +228,7 @@ def create_server(settings: Settings, client: TrinoClient | None = None) -> MCPS
     session_limits = settings.session_limits()
     sessions = SessionManager(trino, limits=session_limits)
     statements = StatementExecutor(settings, client=trino, sessions=sessions)
+    cancel_workers = anyio.CapacityLimiter(_CANCEL_WORKER_LIMIT)
 
     async def expire_sessions(owner: _Peer) -> None:
         while True:
@@ -239,12 +285,20 @@ def create_server(settings: Settings, client: TrinoClient | None = None) -> MCPS
         open_world_hint=True,
     )
 
-    def run_read(
+    async def run_read(
         sql: str, max_rows: int | None = None, parameters: list[Any] | None = None
     ) -> QueryResult:
+        deadline = StatementDeadline.after(settings.query_timeout_seconds)
+        stop = StatementCancellation()
+
+        def run() -> QueryResult:
+            return trino.execute(
+                sql, max_rows=max_rows, parameters=parameters, stop=stop, deadline=deadline
+            )
+
         try:
-            return trino.execute(sql, max_rows=max_rows, parameters=parameters)
-        except (ExecutionError, ValueError) as error:
+            return await _run_cancellable(deadline, run, stop, cancel_workers)
+        except (ExecutionError, QueryDeadlineExceeded, ValueError) as error:
             raise ToolError(settings.redact(str(error))) from None
 
     def identifier(value: str) -> str:
@@ -260,44 +314,44 @@ def create_server(settings: Settings, client: TrinoClient | None = None) -> MCPS
             raise ToolError(str(error)) from None
 
     @server.tool(annotations=annotations)
-    def list_catalogs() -> QueryResult:
+    async def list_catalogs() -> QueryResult:
         """List catalogs visible to the configured Trino user. Results may be truncated."""
-        return run_read("SHOW CATALOGS")
+        return await run_read("SHOW CATALOGS")
 
     @server.tool(annotations=annotations)
-    def list_schemas(catalog: str) -> QueryResult:
+    async def list_schemas(catalog: str) -> QueryResult:
         """List schemas in one catalog. Pass a catalog name from list_catalogs."""
-        return run_read(f"SHOW SCHEMAS FROM {identifier(catalog)}")
+        return await run_read(f"SHOW SCHEMAS FROM {identifier(catalog)}")
 
     @server.tool(annotations=annotations)
-    def list_tables(catalog: str, schema: str) -> QueryResult:
+    async def list_tables(catalog: str, schema: str) -> QueryResult:
         """List table names and types, including views, in a catalog and schema."""
-        return run_read(
+        return await run_read(
             f"SELECT table_name, table_type FROM {identifier(catalog)}.information_schema.tables "
             "WHERE table_schema = ? ORDER BY table_name",
             parameters=[schema],
         )
 
     @server.tool(annotations=annotations)
-    def describe_table(catalog: str, schema: str, table: str) -> QueryResult:
+    async def describe_table(catalog: str, schema: str, table: str) -> QueryResult:
         """Show a table's column names, Trino types, extra attributes and comments."""
         name = ".".join(identifier(part) for part in (catalog, schema, table))
-        return run_read(f"SHOW COLUMNS FROM {name}")
+        return await run_read(f"SHOW COLUMNS FROM {name}")
 
     @server.tool(annotations=annotations)
-    def query(sql: str, max_rows: RowLimit = None) -> QueryResult:
+    async def query(sql: str, max_rows: RowLimit = None) -> QueryResult:
         """Run one SELECT, WITH, set operation or VALUES query; no writes or multiple statements.
 
         max_rows defaults to 100 (or TRINO_MAX_ROWS if lower) and cannot exceed
         TRINO_MAX_ROWS. Check truncated before treating results as complete.
         """
         limit = min(100, settings.max_rows) if max_rows is None else max_rows
-        return run_read(read_sql(sql), max_rows=limit)
+        return await run_read(read_sql(sql), max_rows=limit)
 
     @server.tool(annotations=annotations)
-    def explain(sql: str) -> QueryResult:
+    async def explain(sql: str) -> QueryResult:
         """Return the distributed plan of a supported read query using EXPLAIN, without ANALYZE."""
-        return run_read(f"EXPLAIN (TYPE DISTRIBUTED) {read_sql(sql)}")
+        return await run_read(f"EXPLAIN (TYPE DISTRIBUTED) {read_sql(sql)}")
 
     @server.tool(
         annotations=ToolAnnotations(
@@ -325,7 +379,7 @@ def create_server(settings: Settings, client: TrinoClient | None = None) -> MCPS
         """
         owner = _owner(ctx)
         deadline = StatementDeadline.after(settings.query_timeout_seconds)
-        stop = Event() if session_id is not None else None
+        stop = StatementCancellation()
 
         def run() -> CallToolResult:
             try:
@@ -346,34 +400,10 @@ def create_server(settings: Settings, client: TrinoClient | None = None) -> MCPS
                 return _tool_failure(settings.redact(str(error)))
             return _success(result)
 
-        async def dispatch() -> CallToolResult:
-            try:
-                return await _run_worker(deadline, run)
-            except QueryDeadlineExceeded as error:
-                return _tool_failure(str(error), error_name="TRINO_QUERY_TIMEOUT")
-
-        if stop is None:
-            return await dispatch()
-
-        completed = anyio.Event()
-        response: CallToolResult | None = None
-
-        async def worker() -> None:
-            nonlocal response
-            response = await dispatch()
-            completed.set()
-
-        async with anyio.create_task_group() as tasks:
-            tasks.start_soon(worker)
-            try:
-                await completed.wait()
-            finally:
-                # On EOF the SDK cancels the handler before its lifespan can
-                # run. Signal the worker now, then let the task group join it.
-                if not completed.is_set():
-                    stop.set()
-        assert response is not None
-        return response
+        try:
+            return await _run_cancellable(deadline, run, stop, cancel_workers)
+        except QueryDeadlineExceeded as error:
+            return _tool_failure(str(error), error_name="TRINO_QUERY_TIMEOUT")
 
     @server.tool(
         annotations=ToolAnnotations(

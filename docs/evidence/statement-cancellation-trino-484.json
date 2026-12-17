@@ -1,0 +1,80 @@
+{
+  "trino_version": "484",
+  "trino_driver": "0.341.0",
+  "transport": "JSON-RPC MCP stdio; Trino verified HTTPS Basic",
+  "query_timeout_seconds": 12,
+  "request_timeout_seconds": 8,
+  "sql_writes": 0,
+  "cases": [
+    {
+      "mode": "managed_execute",
+      "client_signal": "notifications/cancelled",
+      "coordinator_before_signal": "RUNNING",
+      "coordinator_final_state": "FAILED",
+      "coordinator_error": "USER_CANCELED",
+      "submitted": 1,
+      "sibling_session": "same peer",
+      "sibling_control_before_and_after": "passed",
+      "seconds_until_signal": 0.805,
+      "seconds_until_cancel_observed": 0.209,
+      "confirmed_before_earliest_timeout": true,
+      "seconds_until_eof_cancel_and_clean_exit": null
+    },
+    {
+      "mode": "stateless_execute",
+      "client_signal": "notifications/cancelled",
+      "coordinator_before_signal": "RUNNING",
+      "coordinator_final_state": "FAILED",
+      "coordinator_error": "USER_CANCELED",
+      "submitted": 1,
+      "sibling_session": "same peer",
+      "sibling_control_before_and_after": "passed",
+      "seconds_until_signal": 1.041,
+      "seconds_until_cancel_observed": 0.247,
+      "confirmed_before_earliest_timeout": true,
+      "seconds_until_eof_cancel_and_clean_exit": null
+    },
+    {
+      "mode": "readonly_query",
+      "client_signal": "notifications/cancelled",
+      "coordinator_before_signal": "RUNNING",
+      "coordinator_final_state": "FAILED",
+      "coordinator_error": "USER_CANCELED",
+      "submitted": 1,
+      "sibling_session": "same peer",
+      "sibling_control_before_and_after": "passed",
+      "seconds_until_signal": 0.508,
+      "seconds_until_cancel_observed": 0.132,
+      "confirmed_before_earliest_timeout": true,
+      "seconds_until_eof_cancel_and_clean_exit": null
+    },
+    {
+      "mode": "managed_execute",
+      "client_signal": "stdin EOF",
+      "coordinator_before_signal": "RUNNING",
+      "coordinator_final_state": "FAILED",
+      "coordinator_error": "USER_CANCELED",
+      "submitted": 1,
+      "sibling_session": "independent peer",
+      "sibling_control_before_and_after": "passed",
+      "seconds_until_signal": 0.441,
+      "seconds_until_cancel_observed": 0.125,
+      "confirmed_before_earliest_timeout": true,
+      "seconds_until_eof_cancel_and_clean_exit": 0.151
+    },
+    {
+      "mode": "stateless_execute",
+      "client_signal": "stdin EOF",
+      "coordinator_before_signal": "RUNNING",
+      "coordinator_final_state": "FAILED",
+      "coordinator_error": "USER_CANCELED",
+      "submitted": 1,
+      "sibling_session": "independent peer",
+      "sibling_control_before_and_after": "passed",
+      "seconds_until_signal": 0.528,
+      "seconds_until_cancel_observed": 0.147,
+      "confirmed_before_earliest_timeout": true,
+      "seconds_until_eof_cancel_and_clean_exit": 0.153
+    }
+  ]
+}

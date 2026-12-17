@@ -1253,3 +1253,46 @@ request/query deadlines, включая очередь, планирование
 Отмечена только **6.1: 26/37 complete, 11 осталось**. Далее 6.2: связывание
 MCP cancellation и disconnect с реальной отменой исполняющегося SQL.
 Блокеров и действий пользователя нет.
+
+## 2026-12-18 — 6.2: отмена MCP-вызова и disconnect
+
+- Настоящее `notifications/cancelled` или EOF останавливает опрос и
+  связывает MCP-вызов с последним известным `nextUri` координатора. Один
+  DELETE может быть отправлен отдельным HTTP transport, пока SQL worker ждёт
+  GET. Общая очередь SQL workers не задерживает этот transport. Другой
+  origin и redirect не получают DELETE; неполный ответ не стирает прежний
+  валидный адрес.
+- Курсор закрывает его worker, отменённый managed handle инвалидируется.
+  Если открыта транзакция, cleanup даёт уже запущенному DELETE ограниченное
+  время завершиться перед попыткой rollback. Отказ DELETE выдаёт безопасную
+  диагностику в stderr. Отмена не гарантирует rollback или безопасный повтор.
+  Нативный Kerberos/GSSAPI cleanup не переиспользует токен из другого запроса.
+  Схемы и ограничения read tools, read-only default и явный full opt-in
+  сохранены.
+
+Проверки:
+
+- 9 [сценариев MCP stdio](../../../tests/test_mcp_statement_cancellation.py):
+  уведомление, EOF и обычный read tool; DELETE во время открытого GET,
+  независимый read, освобождение session slot, неправильный и повторный ID;
+  HTTP 500/307, чужой origin, неизвестный nextUri и неполный terminal 200.
+  На отклонённых DELETE в stderr нет SQL, URL, тела либо причины MCP.
+  Целевой прогон вместе с [контрактами read tools](../../../tests/test_server.py):
+  **26 passed / 6.22 s**.
+- [Отчёт живой проверки](../../../docs/evidence/statement-cancellation-trino-484.json)
+  и [harness](../../../scripts/trino_mcp_cancellation_smoke.py), одноразовый
+  Trino 484, драйвер 0.341.0, HTTPS Basic. Пять ограниченных read-only
+  запросов: managed/stateless execute и legacy query через уведомление,
+  managed/stateless execute через EOF. Каждый отправлен один раз и переведён
+  из RUNNING в FAILED/USER_CANCELED за **0,125–0,247 с** после сигнала,
+  раньше таймаутов HTTP/SQL 8/12 с. Другая managed сессия ответила до и
+  после; оба процесса с EOF завершились штатно. Записей не выполнялось,
+  временный стенд удалён, исходный Trino остался healthy. Внешние провайдеры
+  OAuth2, Kerberos и GSSAPI не использовались для живой проверки отмены.
+- Финальный `pytest -q`: **678 passed / 99.28 s**. Ruff check, Ruff format
+  (109 файлов), mypy (23 модуля), `uv lock --check --offline`,
+  strict OpenSpec validation и `git diff --check` прошли.
+
+Отмечена только **6.2: 27/37 complete, 10 осталось**. Далее 6.3:
+классификация ошибок выполнения, `outcome_unknown` и wire-проверки
+деталей coordinator. Блокеров и действий пользователя нет.

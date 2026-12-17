@@ -67,6 +67,31 @@
 недоступным. Если нужно зафиксировать изменения, сначала вызовите `COMMIT`.
 Подробнее см. [закрытие и очистку сессии](mcp-sessions.md#закрытие-и-очистка).
 
+## Отмена вызова и отключение клиента
+
+MCP-уведомление [`notifications/cancelled`](https://modelcontextprotocol.io/specification/2025-11-25/basic/utilities/cancellation)
+с ID выполняющегося запроса или закрытие stdin останавливает дальнейший опрос
+и запускает [`DELETE` к `nextUri`](https://trino.io/docs/current/develop/client-protocol.html#http-methods)
+на координаторе, если адрес уже известен. Это работает для `execute` с
+сессией и без неё, а также для прежних инструментов чтения. При Basic Auth
+отмена может уйти, пока рабочий поток ждёт страницу. Kerberos и GSSAPI
+выполняют отмену через курсор с нативной аутентификацией после завершения
+текущего HTTP-обмена.
+
+Сервер освобождает курсор и инвалидирует прерванную управляемую сессию.
+Остальные сессии продолжают работать. Для отменённого MCP-вызова отдельный
+ответ не отправляется. Если координатор отказал в подтверждении DELETE,
+диагностика идёт в stderr. Подтверждение отмены не устанавливает, были ли
+зафиксированы изменения SQL, поэтому автоматический повтор небезопасен.
+
+[Отчёт живой проверки](evidence/statement-cancellation-trino-484.json)
+показывает пять отмен RUNNING read-only запросов на одноразовом Trino 484
+через HTTPS Basic. Для каждого координатор подтвердил `USER_CANCELED` до
+таймаута, а независимая сессия ответила до и после. Чтобы повторить,
+используйте команды `up --docker-host unix:///path/to/local.sock`,
+`verify` и `down` скрипта
+[trino_mcp_cancellation_smoke.py](../scripts/trino_mcp_cancellation_smoke.py).
+
 ## Живая проверка stateless execute на checkpoint `73e8d3e`
 
 [Живой сценарий](../scripts/trino_mcp_execute_smoke.py) проверял stateless execute

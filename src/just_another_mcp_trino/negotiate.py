@@ -21,7 +21,7 @@ from trino.exceptions import TrinoAuthError
 
 from just_another_mcp_trino.deadline import QueryDeadlineExceeded, RequestDeadlineExceeded
 from just_another_mcp_trino.http_origin import http_origin as _origin
-from just_another_mcp_trino.protocol import StatementStopped
+from just_another_mcp_trino.protocol import ResultSession, StatementStopped
 
 NegotiateMode = Literal["kerberos", "gssapi"]
 _CHALLENGE = re.compile(r"(?:^|,)\s*Negotiate(?:\s|,|$)", re.IGNORECASE)
@@ -186,9 +186,8 @@ class NegotiateAuth(Authentication):
         return path == "/v1/statement" or path.startswith("/v1/statement/")
 
     def check_stopped(self) -> None:
-        stop = getattr(self._session, "statement_stop", None)
-        if stop is not None and stop.is_set():
-            raise StatementStopped()
+        if isinstance(self._session, ResultSession):
+            self._session.check_stopped()
 
     @staticmethod
     def is_challenge(response: Response) -> bool:

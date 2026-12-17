@@ -19,6 +19,7 @@ from trino.exceptions import (
     TrinoQueryError,
 )
 
+from just_another_mcp_trino.cancellation import StatementCancellation
 from just_another_mcp_trino.config import Settings
 from just_another_mcp_trino.deadline import (
     QueryDeadlineExceeded,
@@ -264,9 +265,14 @@ class TrinoClient:
         sql: str,
         max_rows: int | None = None,
         parameters: list[Any] | None = None,
+        *,
+        stop: StatementCancellation | None = None,
+        deadline: StatementDeadline | None = None,
     ) -> QueryResult:
         """Fetch the legacy read-tool result with its established JSON contract."""
-        return self._execute(sql, max_rows, parameters, detailed=False)
+        return self._execute(
+            sql, max_rows, parameters, detailed=False, stop=stop, deadline=deadline
+        )
 
     def execute_statement(
         self,
@@ -275,7 +281,7 @@ class TrinoClient:
         parameters: list[Any] | None = None,
         *,
         connection: ConnectedTrino | None = None,
-        stop: Event | None = None,
+        stop: Event | StatementCancellation | None = None,
         deadline: StatementDeadline | None = None,
     ) -> StatementResult:
         """Return native statement metadata after a proven terminal response.
@@ -307,7 +313,7 @@ class TrinoClient:
         *,
         detailed: bool,
         connection: ConnectedTrino | None = None,
-        stop: Event | None = None,
+        stop: Event | StatementCancellation | None = None,
         deadline: StatementDeadline | None = None,
     ) -> QueryResult:
         """Fetch only as much as fits and release this call's DBAPI resources."""
@@ -411,6 +417,8 @@ class TrinoClient:
         started = time.monotonic()
         try:
             check_deadline()
+            if stop is not None and stop.is_set():
+                raise StatementStopped()
             if connection is None:
                 connection = temporary = self._connect(
                     self.settings.connection_kwargs(), detailed=detailed
@@ -556,9 +564,11 @@ class TrinoClient:
         except StatementStopped:
             if transaction_involved:
                 raise unknown_transaction() from None
-            raise SessionConnectionError(
-                "The managed statement stopped with its session."
-            ) from None
+            if connection is not None and temporary is None:
+                raise SessionConnectionError(
+                    "The managed statement stopped with its session."
+                ) from None
+            raise ExecutionError("The Trino statement was interrupted.") from None
         except request_errors.SSLError:
             raise tls_failure() from None
         except request_errors.Timeout:
@@ -597,6 +607,8 @@ class TrinoClient:
                     else:
                         cursor.close()
             if active_http is not None:
+                if managed_http is not None and managed_http.transaction_id is not None:
+                    active_http.await_independent_cancellation()
                 active_http.statement_stop = None
                 active_http.statement_deadline = None
                 active_http.statement_query_id = None

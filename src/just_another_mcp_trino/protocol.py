@@ -6,19 +6,21 @@ authentication, TLS, requests, result pages, and its supported session headers.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+import logging
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from re import fullmatch
 from threading import Event, RLock
 from time import monotonic
 from typing import Any
-from urllib.parse import unquote_plus, urlsplit
+from urllib.parse import unquote, unquote_plus, urlsplit
 
-from requests import PreparedRequest, Response, Session
+from requests import PreparedRequest, Request, Response, Session
 from requests.auth import AuthBase
 from trino.exceptions import TrinoAuthError
 
+from just_another_mcp_trino.cancellation import CancellationTarget, StatementCancellation
 from just_another_mcp_trino.deadline import (
     QueryDeadlineExceeded,
     RequestDeadline,
@@ -27,6 +29,7 @@ from just_another_mcp_trino.deadline import (
 )
 from just_another_mcp_trino.deadline_http import DeadlineHTTPAdapter
 from just_another_mcp_trino.execution_metadata import ExecutionMetadataTracker
+from just_another_mcp_trino.http_origin import HttpOrigin
 from just_another_mcp_trino.http_origin import http_origin as _origin
 from just_another_mcp_trino.result_protocol import (
     ResultEncodingError,
@@ -56,6 +59,8 @@ _TRANSACTION = "X-Trino-Transaction-Id"
 _STARTED_TRANSACTION = "X-Trino-Started-Transaction-Id"
 _CLEAR_TRANSACTION = "X-Trino-Clear-Transaction-Id"
 _CLEANUP_BUDGET_SECONDS = 5.0
+_LOG = logging.getLogger(__name__)
+_CANCEL_HEADERS = ("Authorization", "X-Trino-User", _ORIGINAL_USER)
 _SESSION_UPDATES = (
     _SET_PATH,
     _SET_ROLE,
@@ -377,7 +382,7 @@ class ResultSession(_CoordinatorSession):
         self.auth = _NoImplicitAuth()
         self._variant_binary = variant_binary
         self._managed = _ManagedState() if managed_state else None
-        self.statement_stop: Event | None = None
+        self.statement_stop: Event | StatementCancellation | None = None
         self.statement_deadline: StatementDeadline | None = None
         self.statement_request_sent = False
         self.statement_query_id: str | None = None
@@ -418,6 +423,11 @@ class ResultSession(_CoordinatorSession):
         finally:
             self._cleanup_deadline = previous
 
+    def await_independent_cancellation(self) -> None:
+        stop = self.statement_stop
+        if isinstance(stop, StatementCancellation) and stop.is_set():
+            stop.wait_for_delivery(_CLEANUP_BUDGET_SECONDS)
+
     def send(self, request: PreparedRequest, **kwargs: Any) -> Response:
         previous = self._request_deadline
         if previous is None and (
@@ -447,8 +457,19 @@ class ResultSession(_CoordinatorSession):
 
     def _send_scoped(self, request: PreparedRequest, **kwargs: Any) -> Response:
         managed = self._managed
+        stop = self.statement_stop
+        cursor_delete = request.method == "DELETE" and isinstance(stop, StatementCancellation)
+        if cursor_delete:
+            assert isinstance(stop, StatementCancellation)
+            if not stop.claim_cursor_delete(request.url or ""):
+                # A stale/untrusted continuation or an independent DELETE owns
+                # cancellation. Do not send a duplicate or synthesize success.
+                raise StatementStopped()
+            kwargs["allow_redirects"] = False
         if self._request_deadline is not None:
             self._request_deadline.check()
+        if request.method in {"POST", "GET"}:
+            self.check_stopped()
         coordinator_request = _origin(request.url) == self._coordinator_origin
         if not coordinator_request:
             # Fresh nextUri requests and redirects both inherit Session auth
@@ -459,14 +480,6 @@ class ResultSession(_CoordinatorSession):
             # An explicit CA bundle takes precedence over ambient CA overrides.
             kwargs["verify"] = self.verify
         if self._is_statement(request.url):
-            if (
-                self.statement_stop is not None
-                and self.statement_stop.is_set()
-                and request.method in {"POST", "GET"}
-            ):
-                # The worker owns the cursor. Stop before its next request so
-                # it can close with the last nextUri the driver has accepted.
-                raise StatementStopped()
             if self._spooled is None:
                 # The driver may advertise codecs even with encoding=None.
                 request.headers.pop(ENCODING_HEADER, None)
@@ -497,7 +510,14 @@ class ResultSession(_CoordinatorSession):
         ):
             self.statement_request_sent = True
             self.statement_query_id = None
-        response = super().send(request, **kwargs)
+        try:
+            response = super().send(request, **kwargs)
+        except Exception:
+            if cursor_delete and stop is not None and stop.is_set():
+                _log_unconfirmed_cancellation()
+            raise
+        if cursor_delete and stop is not None and stop.is_set() and response.status_code != 204:
+            _log_unconfirmed_cancellation(response.status_code)
         if self._request_deadline is not None:
             try:
                 self._request_deadline.check()
@@ -561,6 +581,7 @@ class ResultSession(_CoordinatorSession):
             if (
                 self.execution_metadata is None
                 and managed is None
+                and not isinstance(self.statement_stop, StatementCancellation)
                 and ENCODING_HEADER not in response.headers
             ):
                 return response
@@ -574,6 +595,7 @@ class ResultSession(_CoordinatorSession):
             query_id = payload.get("id")
             if isinstance(query_id, str):
                 self.statement_query_id = query_id
+                self._observe_cancellation_target(response, payload, query_id, **kwargs)
         if isinstance(payload, dict) and not payload.get("error"):
             if self._spooled is not None:
                 timeout = kwargs.get("timeout")
@@ -598,9 +620,101 @@ class ResultSession(_CoordinatorSession):
             self._record_managed_response(response, payload, changes, managed)
         return response
 
-    def _check_spooling_stopped(self) -> None:
-        if self.statement_stop is not None and self.statement_stop.is_set():
+    def _observe_cancellation_target(
+        self, response: Response, payload: dict[str, Any], query_id: str, **kwargs: Any
+    ) -> None:
+        stop = self.statement_stop
+        request = response.request
+        if (
+            not isinstance(stop, StatementCancellation)
+            or not query_id
+            or request is None
+            or request.method not in {"POST", "GET"}
+        ):
+            return
+        if request.method == "GET" and stop.query_id not in {None, query_id}:
+            return
+        uri = payload.get("nextUri")
+        if uri is None:
+            error = payload.get("error")
+            # An incomplete or malformed HTTP 200 must not erase the only
+            # usable capability for canceling a still-running statement.
+            if (
+                isinstance(payload.get("infoUri"), str)
+                and isinstance(payload.get("stats"), dict)
+                and (
+                    error is None
+                    or (
+                        isinstance(error, dict)
+                        and type(error.get("errorCode")) is int
+                        and isinstance(error.get("message"), str)
+                    )
+                )
+            ):
+                stop.mark_terminal(query_id)
+            return
+        if not isinstance(uri, str) or not _safe_cancel_uri(uri, self._coordinator_origin):
+            if stop.is_set():
+                _log_unconfirmed_cancellation()
+            return
+        stop.publish(
+            CancellationTarget(uri, query_id, self._independent_delete(uri, request, kwargs))
+        )
+
+    @staticmethod
+    def _independent_delete(
+        uri: str, request: PreparedRequest, options: dict[str, Any]
+    ) -> Callable[[], None] | None:
+        auth = request.headers.get("Authorization", "")
+        if auth and (
+            not isinstance(auth, str) or auth.partition(" ")[0].lower() not in {"basic", "bearer"}
+        ):
+            # Never replay a Kerberos/GSSAPI token on a different HTTP
+            # request. The cursor's native auth handles its bounded cleanup.
+            return None
+        headers = {
+            name: request.headers[name] for name in _CANCEL_HEADERS if name in request.headers
+        }
+        verify = options.get("verify", True)
+        cert = options.get("cert")
+        proxies = dict(options.get("proxies") or {})
+        timeout = options.get("timeout")
+        seconds = _CLEANUP_BUDGET_SECONDS
+        if isinstance(timeout, int | float):
+            seconds = min(seconds, timeout)
+
+        def delete() -> None:
+            try:
+                cancellation = Request("DELETE", uri, headers=headers).prepare()
+                deadline = RequestDeadline.after(seconds)
+                adapter = DeadlineHTTPAdapter(lambda: deadline)
+                try:
+                    # An isolated adapter never follows redirects, runs
+                    # statement hooks or consumes an untrusted response body.
+                    with adapter.send(
+                        cancellation, verify=verify, cert=cert, proxies=proxies, stream=True
+                    ) as response:
+                        if response.status_code != 204:
+                            _log_unconfirmed_cancellation(response.status_code)
+                finally:
+                    adapter.close()
+            except Exception:
+                # A capability URL, auth value or body can appear in the raw
+                # exception. Log only the safe outcome of the attempt.
+                _log_unconfirmed_cancellation()
+
+        return delete
+
+    def check_stopped(self) -> None:
+        if (
+            self._cleanup_deadline is None
+            and self.statement_stop is not None
+            and self.statement_stop.is_set()
+        ):
             raise StatementStopped()
+
+    def _check_spooling_stopped(self) -> None:
+        self.check_stopped()
 
     def _record_managed_response(
         self,
@@ -683,5 +797,26 @@ class ResultSession(_CoordinatorSession):
         super().close()
 
 
+def _safe_cancel_uri(uri: str, coordinator_origin: HttpOrigin) -> bool:
+    if _origin(uri) != coordinator_origin or any(char.isspace() or ord(char) < 32 for char in uri):
+        return False
+    parts = urlsplit(uri)
+    path = unquote(parts.path)
+    return (
+        not parts.fragment
+        and not any(char in path for char in ("\\", "\x00"))
+        and parts.path.startswith("/v1/statement/")
+        and bool(parts.path.removeprefix("/v1/statement/"))
+        and not {".", ".."}.intersection(path.split("/"))
+    )
+
+
+def _log_unconfirmed_cancellation(status: int | None = None) -> None:
+    if status is None:
+        _LOG.warning("Trino did not confirm statement cancellation.")
+    else:
+        _LOG.warning("Trino did not confirm statement cancellation (HTTP %d).", status)
+
+
 class StatementStopped(RuntimeError):
-    """The owner stopped waiting for an active managed statement."""
+    """Stop using a cursor after its owner canceled or its continuation became unusable."""

@@ -5,6 +5,7 @@ from __future__ import annotations
 from threading import Event
 from typing import Any
 
+from just_another_mcp_trino.cancellation import StatementCancellation
 from just_another_mcp_trino.client import StatementResult, TrinoClient
 from just_another_mcp_trino.config import Settings
 from just_another_mcp_trino.deadline import StatementDeadline
@@ -38,7 +39,7 @@ class StatementExecutor:
         max_rows: int | None = None,
         *,
         owner: object | None = None,
-        stop: Event | None = None,
+        stop: Event | StatementCancellation | None = None,
         deadline: StatementDeadline | None = None,
     ) -> StatementResult:
         if not isinstance(sql, str) or not sql:
@@ -52,7 +53,7 @@ class StatementExecutor:
         if session_id is None:
             validated = validate_statement_sql(sql, self._access_mode)
             return self._client.execute_statement(
-                validated, max_rows=max_rows, parameters=parameters, deadline=deadline
+                validated, max_rows=max_rows, parameters=parameters, stop=stop, deadline=deadline
             )
         if self._sessions is None or owner is None:
             raise SessionError("Unknown or unavailable session_id.")
