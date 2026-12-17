@@ -20,6 +20,12 @@ from trino.exceptions import (
 )
 
 from just_another_mcp_trino.config import Settings
+from just_another_mcp_trino.deadline import (
+    QueryDeadlineExceeded,
+    RequestDeadline,
+    RequestDeadlineExceeded,
+    StatementDeadline,
+)
 from just_another_mcp_trino.execution_metadata import (
     ExecutionMetadata,
     ExecutionMetadataTracker,
@@ -129,10 +135,10 @@ class ConnectedTrino:
     def redact_auth(self, value: str | None) -> str | None:
         return self.token_auth.redact(value) if value is not None and self.token_auth else value
 
-    def close(self) -> None:
+    def close(self, *, deadline: RequestDeadline | None = None) -> None:
         # A manual SQL transaction is managed by ResultSession, not the
         # driver's Connection.transaction. Never use DBAPI's committing context manager.
-        cleanup_error = self._rollback()
+        cleanup_error = self._rollback(deadline=deadline)
         try:
             self.connection.close()
         except Exception:
@@ -148,14 +154,14 @@ class ConnectedTrino:
         if cleanup_error is not None:
             raise cleanup_error
 
-    def _rollback(self) -> ExecutionError | None:
+    def _rollback(self, *, deadline: RequestDeadline | None) -> ExecutionError | None:
         http = self.http_session
         prior_uncertain = http.transaction_uncertain
         query_id = None
         native_error: TrinoQueryError | None = None
         if http.transaction_id is not None:
             cursor = None
-            with http.cleanup_budget():
+            with http.cleanup_budget(expires_at=deadline.expires_at if deadline else None):
                 try:
                     cursor = self.connection.cursor()
                     cursor.execute("ROLLBACK")
@@ -270,6 +276,7 @@ class TrinoClient:
         *,
         connection: ConnectedTrino | None = None,
         stop: Event | None = None,
+        deadline: StatementDeadline | None = None,
     ) -> StatementResult:
         """Return native statement metadata after a proven terminal response.
 
@@ -281,7 +288,15 @@ class TrinoClient:
         limit = min(100, self.settings.max_rows) if max_rows is None else max_rows
         return cast(
             StatementResult,
-            self._execute(sql, limit, parameters, detailed=True, connection=connection, stop=stop),
+            self._execute(
+                sql,
+                limit,
+                parameters,
+                detailed=True,
+                connection=connection,
+                stop=stop,
+                deadline=deadline or StatementDeadline.after(self.settings.query_timeout_seconds),
+            ),
         )
 
     def _execute(
@@ -293,6 +308,7 @@ class TrinoClient:
         detailed: bool,
         connection: ConnectedTrino | None = None,
         stop: Event | None = None,
+        deadline: StatementDeadline | None = None,
     ) -> QueryResult:
         """Fetch only as much as fits and release this call's DBAPI resources."""
         limit = self.settings.max_rows if max_rows is None else max_rows
@@ -353,11 +369,48 @@ class TrinoClient:
                 message += " Check the configured client certificate and key."
             return transport_failure(message, error_name="TRINO_TLS_ERROR")
 
-        lease_http = connection.http_session if connection is not None else None
-        if lease_http is not None:
-            lease_http.statement_stop = stop
+        active_http = connection.http_session if connection is not None else None
+        if active_http is not None:
+            active_http.statement_request_sent = False
+            active_http.statement_query_id = None
+            active_http.statement_timeout = None
+
+        def check_deadline() -> None:
+            if active_http is not None and active_http.statement_timeout is not None:
+                raise active_http.statement_timeout("A request for this statement timed out.")
+            if deadline is not None:
+                deadline.check()
+
+        def timeout_failure(*, query: bool) -> ExecutionError:
+            raw_id = getattr(cursor, "query_id", None)
+            metadata = None
+            pending = False
+            if active_http is not None:
+                raw_id = raw_id or active_http.statement_query_id
+                metadata = active_http.execution_metadata
+                pending = active_http.statement_request_sent and (
+                    metadata is None or metadata.snapshot(raw_id).completion != "completed"
+                )
+            query_id = safe_id(raw_id)
+            ambiguous = pending and detailed and self.settings.access_mode == "full"
+            message = "Trino query deadline exceeded." if query else "Trino HTTP request timed out."
+            if ambiguous:
+                message += " The statement may have run; its outcome was not confirmed."
+            if pending and transaction_involved and managed_http is not None:
+                managed_http.mark_transaction_uncertain()
+            error_class = (
+                SessionConnectionError if pending and temporary is None else ExecutionError
+            )
+            return error_class(
+                message,
+                query_id=query_id,
+                error_name="TRINO_QUERY_TIMEOUT" if query else "TRINO_REQUEST_TIMEOUT",
+                outcome="outcome_unknown" if ambiguous else None,
+            )
+
         started = time.monotonic()
         try:
+            check_deadline()
             if connection is None:
                 connection = temporary = self._connect(
                     self.settings.connection_kwargs(), detailed=detailed
@@ -366,12 +419,17 @@ class TrinoClient:
                 # The manager exclusively leases this connection for the call.
                 # Keep protocol metadata for this statement and its internal driver probes.
                 connection.http_session.execution_metadata = ExecutionMetadataTracker()
+            active_http = connection.http_session
+            active_http.statement_stop = stop
+            active_http.statement_deadline = deadline
+            check_deadline()
             cursor = connection.connection.cursor()
             if parameters is None:
                 cursor.execute(sql)
             else:
                 cursor.execute(sql, parameters)
 
+            check_deadline()
             columns = [
                 Column(name=str(description[0]), type=str(description[1]))
                 for description in (cursor.description or [])
@@ -390,6 +448,7 @@ class TrinoClient:
             initial_metadata_size = _result_size(empty_result)
 
             while True:
+                check_deadline()
                 if stop is not None and stop.is_set():
                     raise StatementStopped()
                 raw_row = cursor.fetchone()
@@ -431,6 +490,7 @@ class TrinoClient:
                 result.truncated = True
                 result.truncation_reason = "byte_limit"
             self._require_metadata_fits(result)
+            check_deadline()
             if isinstance(result, StatementResult) and result.completion != "completed":
                 if control is not None:
                     raise unknown_transaction(result.query_id)
@@ -455,6 +515,8 @@ class TrinoClient:
             return result
         except ExecutionError:
             raise
+        except (QueryDeadlineExceeded, RequestDeadlineExceeded) as error:
+            raise timeout_failure(query=isinstance(error, QueryDeadlineExceeded)) from None
         except ResultEncodingError as error:
             if control is not None:
                 raise unknown_transaction(error.query_id) from None
@@ -529,13 +591,16 @@ class TrinoClient:
             if cursor is not None:
                 # The official DBAPI cursor's close() already cancels its query.
                 with suppress(Exception):
-                    if lease_http is not None:
-                        with lease_http.cleanup_budget():
+                    if active_http is not None:
+                        with active_http.cleanup_budget():
                             cursor.close()
                     else:
                         cursor.close()
-            if lease_http is not None:
-                lease_http.statement_stop = None
+            if active_http is not None:
+                active_http.statement_stop = None
+                active_http.statement_deadline = None
+                active_http.statement_query_id = None
+                active_http.statement_timeout = None
             if temporary is not None:
                 with suppress(Exception):
                     temporary.close()

@@ -19,6 +19,7 @@ from requests.exceptions import RequestException
 from trino.auth import Authentication
 from trino.exceptions import TrinoAuthError
 
+from just_another_mcp_trino.deadline import QueryDeadlineExceeded, RequestDeadlineExceeded
 from just_another_mcp_trino.http_origin import http_origin as _origin
 from just_another_mcp_trino.protocol import StatementStopped
 
@@ -214,7 +215,12 @@ class NegotiateAuth(Authentication):
                 if result is not None:
                     result.connection = adapter
                 return result
-            except (RequestException, StatementStopped):
+            except (
+                RequestException,
+                StatementStopped,
+                QueryDeadlineExceeded,
+                RequestDeadlineExceeded,
+            ):
                 response.close()
                 raise
             except Exception:

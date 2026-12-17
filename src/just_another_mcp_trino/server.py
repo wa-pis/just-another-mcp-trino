@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from functools import partial
 from importlib.metadata import version
 from threading import Event
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, TypeVar
 
 import anyio
 from mcp.server import MCPServer
@@ -18,12 +19,30 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from just_another_mcp_trino import __version__
 from just_another_mcp_trino.client import ExecutionError, QueryResult, StatementResult, TrinoClient
 from just_another_mcp_trino.config import Settings
+from just_another_mcp_trino.deadline import (
+    QueryDeadlineExceeded,
+    RequestDeadline,
+    RequestDeadlineExceeded,
+    StatementDeadline,
+)
 from just_another_mcp_trino.execution import StatementExecutor
 from just_another_mcp_trino.sessions import SessionContext, SessionId, SessionManager
 from just_another_mcp_trino.sql import quote_identifier, validate_read_query
 
 RowLimit = Annotated[int | None, Field(strict=True, ge=1, le=10000)]
 _SESSION_SWEEP_INTERVAL_SECONDS = 1.0
+
+_R = TypeVar("_R")
+
+
+async def _run_worker(deadline: StatementDeadline | RequestDeadline, work: Callable[[], _R]) -> _R:
+    # The capacity limiter waits outside AnyIO's worker shield. Expire this wait
+    # without creating a worker, but let a started worker own its cursor/cleanup.
+    with anyio.move_on_after(deadline.remaining()):
+        return await anyio.to_thread.run_sync(work)
+    if isinstance(deadline, StatementDeadline):
+        raise QueryDeadlineExceeded("Trino query deadline exceeded while waiting for a worker.")
+    raise RequestDeadlineExceeded("Trino session operation timed out while waiting for a worker.")
 
 
 class _Peer:
@@ -305,6 +324,7 @@ def create_server(settings: Settings, client: TrinoClient | None = None) -> MCPS
         Omit max_rows to use min(100, the server limit).
         """
         owner = _owner(ctx)
+        deadline = StatementDeadline.after(settings.query_timeout_seconds)
         stop = Event() if session_id is not None else None
 
         def run() -> CallToolResult:
@@ -316,22 +336,31 @@ def create_server(settings: Settings, client: TrinoClient | None = None) -> MCPS
                     max_rows=max_rows,
                     owner=owner,
                     stop=stop,
+                    deadline=deadline,
                 )
+            except QueryDeadlineExceeded as error:
+                return _tool_failure(str(error), error_name="TRINO_QUERY_TIMEOUT")
             except ExecutionError as error:
                 return execution_failure(error)
             except ValueError as error:
                 return _tool_failure(settings.redact(str(error)))
             return _success(result)
 
+        async def dispatch() -> CallToolResult:
+            try:
+                return await _run_worker(deadline, run)
+            except QueryDeadlineExceeded as error:
+                return _tool_failure(str(error), error_name="TRINO_QUERY_TIMEOUT")
+
         if stop is None:
-            return await anyio.to_thread.run_sync(run)
+            return await dispatch()
 
         completed = anyio.Event()
         response: CallToolResult | None = None
 
         async def worker() -> None:
             nonlocal response
-            response = await anyio.to_thread.run_sync(run)
+            response = await dispatch()
             completed.set()
 
         async with anyio.create_task_group() as tasks:
@@ -354,7 +383,7 @@ def create_server(settings: Settings, client: TrinoClient | None = None) -> MCPS
             open_world_hint=False,
         )
     )
-    def open_session(
+    async def open_session(
         options: SessionContext, ctx: Context[_Peer, Any]
     ) -> Annotated[CallToolResult, _SessionOpened]:
         """Open an isolated Trino session for this MCP client.
@@ -365,8 +394,13 @@ def create_server(settings: Settings, client: TrinoClient | None = None) -> MCPS
         owner = _owner(ctx)
         if owner is None:
             return _tool_failure("An active MCP client is required for managed sessions.")
+        deadline = RequestDeadline.after(settings.request_timeout_seconds)
         try:
-            session_id = sessions.open(owner, options)
+            session_id = await _run_worker(
+                deadline, partial(sessions.open, owner, options, deadline=deadline)
+            )
+        except RequestDeadlineExceeded as error:
+            return _tool_failure(str(error), error_name="TRINO_REQUEST_TIMEOUT")
         except ExecutionError as error:
             return execution_failure(error)
         return _success(_SessionOpened(session_id=session_id))
@@ -379,7 +413,7 @@ def create_server(settings: Settings, client: TrinoClient | None = None) -> MCPS
             open_world_hint=False,
         )
     )
-    def close_session(
+    async def close_session(
         session_id: str, ctx: Context[_Peer, Any]
     ) -> Annotated[CallToolResult, _SessionClosed]:
         """Close this MCP client's idle session and invalidate its handle.
@@ -389,8 +423,13 @@ def create_server(settings: Settings, client: TrinoClient | None = None) -> MCPS
         owner = _owner(ctx)
         if owner is None:
             return _tool_failure("An active MCP client is required for managed sessions.")
+        deadline = RequestDeadline.after(settings.request_timeout_seconds)
         try:
-            sessions.close(owner, session_id)
+            await _run_worker(
+                deadline, partial(sessions.close, owner, session_id, deadline=deadline)
+            )
+        except RequestDeadlineExceeded as error:
+            return _tool_failure(str(error), error_name="TRINO_REQUEST_TIMEOUT")
         except ExecutionError as error:
             return execution_failure(error)
         return _success(_SessionClosed(closed=True))

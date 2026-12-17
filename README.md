@@ -147,8 +147,8 @@ HTTP 401 login challenge, for example when a cached token expires.
 | `TRINO_EXTRA_CREDENTIALS` | `{}` | JSON object of connector credential names and secret string values; transmitted over HTTPS. |
 | `TRINO_ACCESS_MODE` | `read-only` | Set `full` explicitly to allow native SQL writes, DDL and procedures through `execute`. |
 | `TRINO_MAX_SQL_LENGTH` | `100000` | Character limit for `execute` input, from 1 to 100000. |
-| `TRINO_REQUEST_TIMEOUT_SECONDS` | `30` | Timeout for each HTTP request. |
-| `TRINO_QUERY_TIMEOUT_SECONDS` | `60` | Trino `query_max_run_time`, including queueing and planning. |
+| `TRINO_REQUEST_TIMEOUT_SECONDS` | `30` | Budget for each HTTP request and its response. For `execute`, the remaining query budget can shorten it. |
+| `TRINO_QUERY_TIMEOUT_SECONDS` | `60` | Overall `execute` budget, including local worker wait and result retrieval. Also sets Trino `query_max_run_time`, which includes coordinator queueing and planning. |
 | `TRINO_MAX_ROWS` | `1000` | Maximum rows per tool result; `query` and `execute` default to the smaller of 100 and this limit. |
 | `TRINO_MAX_RESULT_BYTES` | `100000` | UTF-8 byte budget for the structured result JSON. |
 | `TRINO_MAX_SESSIONS` | `32` | Managed sessions per MCP server, from 1 to 1024. |
@@ -207,6 +207,14 @@ per-segment headers, without coordinator credentials. The server rejects
 segments above 32 MiB on the wire or after decoding, or a page above 64 MiB
 decoded. An invalid segment returns an error; SQL is never resubmitted to
 switch formats.
+
+`execute` returns `TRINO_REQUEST_TIMEOUT` when an HTTP step times out and
+`TRINO_QUERY_TIMEOUT` when the whole call exhausts its budget. If Trino
+returns a terminal error first, the server preserves its native code and
+query ID. A local timeout after possible submission can retire the managed
+session and trigger a bounded cancellation attempt; it never resubmits SQL
+or claims the statement was rolled back. In full mode the result can carry
+`outcome_unknown` if execution wasn't confirmed.
 
 Optional `.env` settings, with a placeholder for a connector secret:
 

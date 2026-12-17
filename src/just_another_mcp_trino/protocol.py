@@ -17,9 +17,15 @@ from urllib.parse import unquote_plus, urlsplit
 
 from requests import PreparedRequest, Response, Session
 from requests.auth import AuthBase
-from requests.exceptions import Timeout
 from trino.exceptions import TrinoAuthError
 
+from just_another_mcp_trino.deadline import (
+    QueryDeadlineExceeded,
+    RequestDeadline,
+    RequestDeadlineExceeded,
+    StatementDeadline,
+)
+from just_another_mcp_trino.deadline_http import DeadlineHTTPAdapter
 from just_another_mcp_trino.execution_metadata import ExecutionMetadataTracker
 from just_another_mcp_trino.http_origin import http_origin as _origin
 from just_another_mcp_trino.result_protocol import (
@@ -372,9 +378,20 @@ class ResultSession(_CoordinatorSession):
         self._variant_binary = variant_binary
         self._managed = _ManagedState() if managed_state else None
         self.statement_stop: Event | None = None
+        self.statement_deadline: StatementDeadline | None = None
+        self.statement_request_sent = False
+        self.statement_query_id: str | None = None
+        self.statement_timeout: type[QueryDeadlineExceeded | RequestDeadlineExceeded] | None = None
+        self._request_deadline: RequestDeadline | None = None
         self._cleanup_deadline: float | None = None
+        for scheme in ("http://", "https://"):
+            self.mount(scheme, DeadlineHTTPAdapter(lambda: self._request_deadline))
         self.execution_metadata = ExecutionMetadataTracker() if capture_metadata else None
         self.hooks["response"].append(self._validate_response)
+
+    @property
+    def request_deadline(self) -> RequestDeadline | None:
+        return self._request_deadline
 
     @property
     def transaction_id(self) -> str | None:
@@ -389,24 +406,49 @@ class ResultSession(_CoordinatorSession):
             self._managed.transaction_uncertain = True
 
     @contextmanager
-    def cleanup_budget(self) -> Iterator[None]:
-        """Bound each cleanup request by the remaining budget across pages."""
-        self._cleanup_deadline = monotonic() + _CLEANUP_BUDGET_SECONDS
+    def cleanup_budget(self, *, expires_at: float | None = None) -> Iterator[None]:
+        """Give cancellation and rollback a separate, bounded opportunity to finish."""
+        previous = self._cleanup_deadline
+        budget = monotonic() + _CLEANUP_BUDGET_SECONDS
+        if expires_at is not None:
+            budget = min(budget, expires_at)
+        self._cleanup_deadline = min(previous, budget) if previous is not None else budget
         try:
             yield
         finally:
-            self._cleanup_deadline = None
+            self._cleanup_deadline = previous
 
     def send(self, request: PreparedRequest, **kwargs: Any) -> Response:
-        managed = self._managed
-        if self._cleanup_deadline is not None:
-            remaining = self._cleanup_deadline - monotonic()
-            if remaining <= 0:
-                raise Timeout("Trino cleanup deadline exceeded.")
+        previous = self._request_deadline
+        if previous is None and (
+            self.statement_deadline is not None or self._cleanup_deadline is not None
+        ):
             timeout = kwargs.get("timeout")
-            kwargs["timeout"] = (
-                min(remaining, timeout) if isinstance(timeout, int | float) else remaining
-            )
+            seconds = float(timeout) if isinstance(timeout, int | float) else 30.0
+            if self._cleanup_deadline is not None:
+                seconds = min(seconds, max(0.0, self._cleanup_deadline - monotonic()))
+                self._request_deadline = RequestDeadline.after(seconds)
+            else:
+                self._request_deadline = RequestDeadline.after(
+                    seconds, statement=self.statement_deadline
+                )
+        try:
+            if self._cleanup_deadline is None and self.statement_timeout is not None:
+                raise self.statement_timeout("A request for this statement timed out.")
+            return self._send_scoped(request, **kwargs)
+        except (QueryDeadlineExceeded, RequestDeadlineExceeded) as error:
+            if self._cleanup_deadline is None and self.statement_deadline is not None:
+                # The driver may catch failures from its prepared-statement
+                # feature probe. A timed-out execution must not submit more SQL.
+                self.statement_timeout = type(error)
+            raise
+        finally:
+            self._request_deadline = previous
+
+    def _send_scoped(self, request: PreparedRequest, **kwargs: Any) -> Response:
+        managed = self._managed
+        if self._request_deadline is not None:
+            self._request_deadline.check()
         coordinator_request = _origin(request.url) == self._coordinator_origin
         if not coordinator_request:
             # Fresh nextUri requests and redirects both inherit Session auth
@@ -448,7 +490,20 @@ class ResultSession(_CoordinatorSession):
             request.headers.pop(_EXTRA_CREDENTIAL, None)
             if managed is not None:
                 self._strip_trino_headers(request)
+        if (
+            self._cleanup_deadline is None
+            and self._is_statement(request.url)
+            and request.method == "POST"
+        ):
+            self.statement_request_sent = True
+            self.statement_query_id = None
         response = super().send(request, **kwargs)
+        if self._request_deadline is not None:
+            try:
+                self._request_deadline.check()
+            except (QueryDeadlineExceeded, RequestDeadlineExceeded):
+                response.close()
+                raise
         # Inspect the final response after requests and authentication hooks
         # have run. The driver's generic HttpError otherwise loses the status.
         if response.status_code == 401 and self._is_statement(response.url):
@@ -515,6 +570,10 @@ class ResultSession(_CoordinatorSession):
                 payload = None
         else:
             payload = checked_result_payload(response, allow_segments=True)
+        if isinstance(payload, dict) and self._cleanup_deadline is None:
+            query_id = payload.get("id")
+            if isinstance(query_id, str):
+                self.statement_query_id = query_id
         if isinstance(payload, dict) and not payload.get("error"):
             if self._spooled is not None:
                 timeout = kwargs.get("timeout")
@@ -523,6 +582,7 @@ class ResultSession(_CoordinatorSession):
                     payload,
                     verify=self.verify,
                     timeout=timeout if isinstance(timeout, int | float) else 30.0,
+                    request_deadline=self._request_deadline,
                     check_stopped=self._check_spooling_stopped,
                 )
             elif ENCODING_HEADER in response.headers:
@@ -613,6 +673,7 @@ class ResultSession(_CoordinatorSession):
 
     def close(self) -> None:
         self.statement_stop = None
+        self.statement_deadline = None
         if self._spooled is not None:
             self._spooled.close()
         if self._managed is not None:

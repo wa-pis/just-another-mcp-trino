@@ -17,8 +17,9 @@ from requests.auth import AuthBase
 from trino.auth import Authentication, CompositeRedirectHandler, OAuth2Authentication
 from trino.exceptions import TrinoAuthError
 
+from just_another_mcp_trino.deadline import QueryDeadlineExceeded, RequestDeadlineExceeded
 from just_another_mcp_trino.http_origin import http_origin as _origin
-from just_another_mcp_trino.protocol import StatementStopped
+from just_another_mcp_trino.protocol import ResultSession, StatementStopped
 
 _BEARER = re.compile(r"(?:^|,)\s*Bearer\s", re.IGNORECASE)
 _TOKEN_SERVER = re.compile(
@@ -151,6 +152,8 @@ class OAuth2Flow(Authentication):
         if stop is not None and stop.is_set():
             raise StatementStopped()
         remaining = deadline - monotonic()
+        if isinstance(self._session, ResultSession) and self._session.request_deadline is not None:
+            remaining = min(remaining, self._session.request_deadline.remaining())
         if remaining <= 0:
             raise TrinoAuthError("The Trino OAuth2 exchange timed out.")
         return remaining
@@ -184,11 +187,21 @@ class OAuth2Flow(Authentication):
                     return hook(response, **kwargs)
                 finally:
                     response.connection = adapter
-            except (OAuthInteractionRequired, StatementStopped):
+            except (
+                OAuthInteractionRequired,
+                StatementStopped,
+                QueryDeadlineExceeded,
+                RequestDeadlineExceeded,
+            ):
                 response.close()
                 raise
             except Exception:
                 response.close()
+                if (
+                    isinstance(self._session, ResultSession)
+                    and self._session.request_deadline is not None
+                ):
+                    self._session.request_deadline.check()
                 raise TrinoAuthError("The Trino OAuth2 exchange failed.") from None
             finally:
                 self._deadline = None

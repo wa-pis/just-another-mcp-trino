@@ -40,7 +40,7 @@
 
 ## 6. Завершение, отмена и ошибки
 
-- [ ] 6.1 Применить request/query deadlines к новым операциям с учётом queue/planning; bounded tests должны подтверждать timeout, освобождение ресурсов и отсутствие зависшего ожидания сессии.
+- [x] 6.1 Применить request/query deadlines к новым операциям с учётом queue/planning; bounded tests должны подтверждать timeout, освобождение ресурсов и отсутствие зависшего ожидания сессии.
 - [ ] 6.2 Связать MCP cancellation с исполняющим Trino cursor/query; проверить живой ограниченный долгий запрос, disconnect клиента и сохранение отзывчивости другой сессии, а не только отмену await wrapper.
 - [ ] 6.3 Ввести последовательную классификацию execution errors и outcome_unknown; wire tests должны сохранять доступные code/query ID, MCP isError и различать потерю ответа, отказ coordinator и неподтверждённое завершение.
 - [ ] 6.4 Проверить потерю ответа после записи и COMMIT, отказ DELETE cancellation и поздний terminal error; assertions должны доказывать единственный submission и отсутствие ложной гарантии rollback/отсутствия изменений.

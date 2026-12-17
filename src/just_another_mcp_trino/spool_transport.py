@@ -11,9 +11,11 @@ from typing import Any
 from urllib.parse import urljoin, urlsplit
 
 from requests import Request, Response, Session
-from requests.exceptions import RequestException
+from requests.exceptions import RequestException, Timeout
 from urllib3.exceptions import HTTPError
+from urllib3.exceptions import TimeoutError as Urllib3TimeoutError
 
+from just_another_mcp_trino.deadline import RequestDeadline
 from just_another_mcp_trino.http_origin import HttpOrigin, http_origin
 from just_another_mcp_trino.result_protocol import ResultEncodingError, result_context
 from just_another_mcp_trino.spooled import (
@@ -107,6 +109,7 @@ class SpooledResults:
         *,
         verify: str | bool,
         timeout: float,
+        request_deadline: RequestDeadline | None,
         check_stopped: Callable[[], None],
     ) -> Response:
         data = payload.get("data")
@@ -130,9 +133,13 @@ class SpooledResults:
         rows: list[list[Any]] = []
         acknowledgements: list[tuple[str, dict[str, str]]] = []
         remaining_bytes = _MAX_PAGE_BYTES
-        deadline = monotonic() + timeout
+        deadline = (
+            request_deadline.expires_at if request_deadline is not None else monotonic() + timeout
+        )
         for segment in segments:
             check_stopped()
+            if request_deadline is not None:
+                request_deadline.check()
             if not isinstance(segment, dict):
                 raise error("Invalid result segment.")
             metadata = segment.get("metadata")
@@ -165,7 +172,14 @@ class SpooledResults:
                 if wire_size is None:
                     raise error("Missing downloaded segment size.")
                 content = self._download(
-                    url, headers, wire_size, verify, deadline, check_stopped, error
+                    url,
+                    headers,
+                    wire_size,
+                    verify,
+                    deadline,
+                    check_stopped,
+                    error,
+                    request_deadline=request_deadline,
                 )
                 rows.extend(
                     decode_segment(
@@ -238,11 +252,15 @@ class SpooledResults:
         deadline: float,
         check_stopped: Callable[[], None],
         error: Callable[[str], ResultEncodingError],
+        *,
+        request_deadline: RequestDeadline | None = None,
     ) -> Response:
         for attempt in range(_MAX_REDIRECTS + 1):
             check_stopped()
             remaining = deadline - monotonic()
             if remaining <= 0:
+                if request_deadline is not None:
+                    raise request_deadline.timeout_error()
                 raise error("Result segment request timed out.")
             self._transport.cookies.clear()
             try:
@@ -255,6 +273,10 @@ class SpooledResults:
                 response = self._transport.get_adapter(url).send(
                     request, stream=True, verify=verify, cert=None, timeout=remaining, proxies={}
                 )
+            except (Timeout, Urllib3TimeoutError):
+                if request_deadline is not None:
+                    raise request_deadline.timeout_error() from None
+                raise error("Result segment request timed out.") from None
             except (RequestException, OSError, ValueError):
                 raise error(
                     "Result segment request failed; check connectivity and TLS trust."
@@ -288,9 +310,18 @@ class SpooledResults:
         deadline: float,
         check_stopped: Callable[[], None],
         error: Callable[[str], ResultEncodingError],
+        *,
+        request_deadline: RequestDeadline | None = None,
     ) -> bytes:
         with self._get(
-            url, "download", headers, verify, deadline, check_stopped, error
+            url,
+            "download",
+            headers,
+            verify,
+            deadline,
+            check_stopped,
+            error,
+            request_deadline=request_deadline,
         ) as response:
             if response.headers.get("Content-Encoding", "identity").lower() != "identity":
                 raise error("Unexpected HTTP compression for a result segment.")
@@ -300,6 +331,8 @@ class SpooledResults:
                 while True:
                     check_stopped()
                     if monotonic() >= deadline:
+                        if request_deadline is not None:
+                            raise request_deadline.timeout_error()
                         raise error("Result segment download timed out.")
                     # Unlike read(size), read1 returns after up to one buffered read.
                     chunk = response.raw.read1(65536, decode_content=False)
@@ -308,6 +341,10 @@ class SpooledResults:
                     if len(chunk) > limit - len(data):
                         raise error("Downloaded result segment exceeds its declared size.")
                     data += chunk
+            except (Timeout, Urllib3TimeoutError):
+                if request_deadline is not None:
+                    raise request_deadline.timeout_error() from None
+                raise error("Result segment download timed out.") from None
             except (HTTPError, RequestException, OSError):
                 raise error("Result segment download failed.") from None
             return bytes(data)

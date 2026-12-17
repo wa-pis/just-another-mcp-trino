@@ -7,6 +7,7 @@ from typing import Any
 
 from just_another_mcp_trino.client import StatementResult, TrinoClient
 from just_another_mcp_trino.config import Settings
+from just_another_mcp_trino.deadline import StatementDeadline
 from just_another_mcp_trino.policy import validate_statement_sql
 from just_another_mcp_trino.sessions import SessionError, SessionManager
 
@@ -38,6 +39,7 @@ class StatementExecutor:
         *,
         owner: object | None = None,
         stop: Event | None = None,
+        deadline: StatementDeadline | None = None,
     ) -> StatementResult:
         if not isinstance(sql, str) or not sql:
             raise ValueError("SQL must contain one statement.")
@@ -45,10 +47,12 @@ class StatementExecutor:
             raise ValueError(f"SQL exceeds the {self._settings.max_sql_length:,}-character limit.")
         if parameters is not None and not isinstance(parameters, list):
             raise ValueError("parameters must be a list of driver-bound values or null.")
+        if deadline is not None:
+            deadline.check()
         if session_id is None:
             validated = validate_statement_sql(sql, self._access_mode)
             return self._client.execute_statement(
-                validated, max_rows=max_rows, parameters=parameters
+                validated, max_rows=max_rows, parameters=parameters, deadline=deadline
             )
         if self._sessions is None or owner is None:
             raise SessionError("Unknown or unavailable session_id.")
@@ -60,4 +64,5 @@ class StatementExecutor:
                 parameters=parameters,
                 connection=connection,
                 stop=stop,
+                deadline=deadline,
             )

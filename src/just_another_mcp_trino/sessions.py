@@ -25,6 +25,11 @@ from just_another_mcp_trino.config import (
     validate_session_properties,
     validate_timezone,
 )
+from just_another_mcp_trino.deadline import (
+    QueryDeadlineExceeded,
+    RequestDeadline,
+    RequestDeadlineExceeded,
+)
 
 SessionId = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{43}$", min_length=43, max_length=43)]
 _UNKNOWN = "Unknown or unavailable session_id."
@@ -120,11 +125,19 @@ class SessionManager:
         # this lock, and no caller waits on a busy lease.
         self._lock = Lock()
 
-    def open(self, owner: object, context: SessionContext | None = None) -> str:
+    def open(
+        self,
+        owner: object,
+        context: SessionContext | None = None,
+        *,
+        deadline: RequestDeadline | None = None,
+    ) -> str:
         if owner is None:
             raise SessionError("An active MCP client is required for managed sessions.")
         options = context.connection_options() if context is not None else {}
-        self.expire_idle(owner)
+        self.expire_idle(owner, deadline=deadline)
+        if deadline is not None:
+            deadline.check()
         with self._lock:
             if len(self._sessions) >= self._limits.max_sessions:
                 raise SessionError("The server's managed session limit is reached.")
@@ -143,6 +156,15 @@ class SessionManager:
             with self._lock:
                 del self._sessions[session_id]
             raise
+
+        if deadline is not None:
+            try:
+                deadline.check()
+            except (QueryDeadlineExceeded, RequestDeadlineExceeded):
+                with self._lock:
+                    entry.retired = True
+                self._dispose_background(session_id, resource, deadline=deadline)
+                raise
 
         with self._lock:
             entry.connection = resource
@@ -168,9 +190,18 @@ class SessionManager:
         connection, entry.connection = entry.connection, None
         return connection
 
-    def _dispose(self, session_id: str, resource: ConnectedTrino) -> None:
+    def _dispose(
+        self,
+        session_id: str,
+        resource: ConnectedTrino,
+        *,
+        deadline: RequestDeadline | None = None,
+    ) -> None:
         try:
-            resource.close()
+            if deadline is None:
+                resource.close()
+            else:
+                resource.close(deadline=deadline)
         except ExecutionError as error:
             raise SessionError(
                 str(error),
@@ -185,9 +216,15 @@ class SessionManager:
             with self._lock:
                 del self._sessions[session_id]
 
-    def _dispose_background(self, session_id: str, resource: ConnectedTrino) -> None:
+    def _dispose_background(
+        self,
+        session_id: str,
+        resource: ConnectedTrino,
+        *,
+        deadline: RequestDeadline | None = None,
+    ) -> None:
         try:
-            self._dispose(session_id, resource)
+            self._dispose(session_id, resource, deadline=deadline)
         except SessionError as error:
             if error.outcome == "outcome_unknown":
                 _LOG.warning("Closed a Trino session without confirming the transaction outcome.")
@@ -250,11 +287,17 @@ class SessionManager:
             if retired is not None:
                 self._dispose_background(session_id, retired)
 
-    def close(self, owner: object, session_id: str) -> None:
+    def close(
+        self, owner: object, session_id: str, *, deadline: RequestDeadline | None = None
+    ) -> None:
+        if deadline is not None:
+            deadline.check()
         _, connection = self._claim(owner, session_id, closing=True)
-        self._dispose(session_id, connection)
+        self._dispose(session_id, connection, deadline=deadline)
 
-    def _retire_owned(self, owner: object, *, expired_only: bool) -> None:
+    def _retire_owned(
+        self, owner: object, *, expired_only: bool, deadline: RequestDeadline | None = None
+    ) -> None:
         with self._lock:
             now = self._clock()
             closing = []
@@ -268,11 +311,11 @@ class SessionManager:
                 if (resource := self._retire(entry)) is not None:
                     closing.append((key, resource))
         for key, resource in closing:
-            self._dispose_background(key, resource)
+            self._dispose_background(key, resource, deadline=deadline)
 
-    def expire_idle(self, owner: object) -> None:
+    def expire_idle(self, owner: object, *, deadline: RequestDeadline | None = None) -> None:
         """Release idle expired sessions and retire overdue leases on completion."""
-        self._retire_owned(owner, expired_only=True)
+        self._retire_owned(owner, expired_only=True, deadline=deadline)
 
     def close_owner(self, owner: object) -> None:
         """Close idle resources, or ask the worker to stop and release its lease."""
