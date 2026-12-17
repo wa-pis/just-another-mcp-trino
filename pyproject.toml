@@ -18,6 +18,10 @@ dependencies = [
     "trino>=0.341,<0.342",
 ]
 
+[project.optional-dependencies]
+kerberos = ["trino[kerberos]>=0.341,<0.342"]
+gssapi = ["trino[gssapi]>=0.341,<0.342"]
+
 [project.scripts]
 just-another-mcp-trino = "just_another_mcp_trino.cli:main"
 

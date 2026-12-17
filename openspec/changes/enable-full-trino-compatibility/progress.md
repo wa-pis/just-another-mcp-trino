@@ -1113,3 +1113,46 @@ auth adapter для none/Basic/JWT/certificate. Блокеров и действ
 Отмечена только **5.3: 23/37 complete, 14 осталось**. Далее 5.4: Kerberos и
 GSSAPI как необязательные зависимости. Блокеров и действий пользователя
 нет. Main, версия пакета и draft PR не изменены.
+
+## 2026-12-18 — 5.4: optional Kerberos и GSSAPI
+
+- Выбранный `TRINO_AUTH_MODE` передаёт principal, service, hostname override,
+  mutual mode, preemptive mode, delegation и CA bundle соответствующему
+  адаптеру официального драйвера. SQL user остаётся отдельной настройкой.
+  Точка подключения требует HTTPS с проверкой сертификата. Сервис по
+  умолчанию — `HTTP`; для прямого Trino 484 mutual mode — `optional`,
+  поскольку координатор не возвращает завершающий Negotiate token.
+  Preemptive и delegation выключены. Read-only default и opt-in full сохранены.
+- `tools/list` и `get_capabilities` не загружают optional backends. Перед
+  созданием соединения проверяются выбранный Python/native backend,
+  явно заданный `KRB5_CONFIG` и нативные credentials. Без них сервер
+  возвращает `TRINO_AUTH_DEPENDENCY_ERROR` или `TRINO_AUTHENTICATION_ERROR`
+  до SQL и не переключает метод входа. Нативный hook может продолжить обмен
+  после 401 Negotiate только для того же HTTPS statement; 403, redirect
+  и потеря ответа после отправки токена не приводят к повторной отправке SQL.
+
+Проверки:
+
+- 9 новых [проверок настроек](../../../tests/test_config.py) и 20
+  [MCP/stdio TLS сценариев](../../../tests/test_mcp_negotiate_auth.py) для
+  обоих режимов. Проверены адаптеры и изоляция SQL user; отсутствующие Python
+  и native dependencies, неверный KRB5_CONFIG, отсутствие и истечение
+  билета; ошибки нативного hook без SQL; 401 challenge, 403, redirect и
+  потеря ответа на аутентифицированный запрос. Контрактные тесты используют
+  фиктивные credentials и локальный TLS fixture, stderr и MCP не раскрывают
+  диагностические данные. Сетевой сбой сохраняет свою категорию.
+- Три чистых окружения CPython 3.13.14 arm64 macOS, установка
+  `uv sync --locked --no-dev --no-editable`: база (43 пакета) без обоих
+  нативных стеков; extra `kerberos` (48 пакетов) импортирует
+  requests_kerberos/spnego/gssapi/krb5; extra `gssapi` (47 пакетов)
+  импортирует requests_gssapi/gssapi/krb5. Это проверка установки и загрузки
+  модулей. Живой вход через Kerberos/GSSAPI realm остаётся
+  `unverified` в [матрице](../../../docs/compatibility-matrix.md);
+  реальные билеты, инфраструктура и внешняя БД не использовались.
+- Полный `pytest -q`: **639 passed / 51.85 s**. Ruff check, Ruff format
+  (96 файлов), mypy (17 модулей), `uv lock --check --offline`,
+  strict OpenSpec validation и `git diff --check` прошли.
+
+Отмечена только **5.4: 24/37 complete, 13 осталось**. Далее 5.5:
+проверка direct/spooled encodings, response headers и negotiated errors
+без повторной отправки SQL. Блокеров и действий пользователя нет.

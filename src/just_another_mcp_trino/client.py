@@ -25,6 +25,11 @@ from just_another_mcp_trino.execution_metadata import (
     ExecutionMetadataTracker,
     QueryWarning,
 )
+from just_another_mcp_trino.negotiate import (
+    NegotiateAuth,
+    NegotiateCredentialsError,
+    NegotiateDependencyError,
+)
 from just_another_mcp_trino.oauth2 import OAuth2Flow, OAuthInteractionRequired
 from just_another_mcp_trino.policy import transaction_command
 from just_another_mcp_trino.protocol import ResultSession, StatementStopped
@@ -119,10 +124,10 @@ class ConnectedTrino:
 
     connection: Any
     http_session: ResultSession
-    oauth: OAuth2Flow | None = None
+    token_auth: OAuth2Flow | NegotiateAuth | None = None
 
-    def redact_oauth(self, value: str | None) -> str | None:
-        return self.oauth.redact(value) if value is not None and self.oauth else value
+    def redact_auth(self, value: str | None) -> str | None:
+        return self.token_auth.redact(value) if value is not None and self.token_auth else value
 
     def close(self) -> None:
         # A manual SQL transaction is managed by ResultSession, not the
@@ -138,8 +143,8 @@ class ConnectedTrino:
                 raise cleanup_error from None
             raise
         finally:
-            if self.oauth is not None:
-                self.oauth.close()
+            if self.token_auth is not None:
+                self.token_auth.close()
         if cleanup_error is not None:
             raise cleanup_error
 
@@ -172,8 +177,8 @@ class ConnectedTrino:
         return ExecutionError(
             "The session was invalidated, but transaction cleanup could not confirm the "
             "outcome. Automatic retry is unsafe.",
-            query_id=self.redact_oauth(query_id) if isinstance(query_id, str) else None,
-            error_name=self.redact_oauth(native_error.error_name) if native_error else None,
+            query_id=self.redact_auth(query_id) if isinstance(query_id, str) else None,
+            error_name=self.redact_auth(native_error.error_name) if native_error else None,
             error_code=native_error.error_code if native_error is not None else None,
             outcome="outcome_unknown",
         )
@@ -218,6 +223,14 @@ class TrinoClient:
     ) -> ConnectedTrino:
         if kwargs["schema"] is not None and kwargs["catalog"] is None:
             raise ExecutionError("An initial schema requires a catalog argument or TRINO_CATALOG.")
+        auth = kwargs["auth"]
+        if isinstance(auth, NegotiateAuth):
+            try:
+                auth.preflight()
+            except NegotiateDependencyError as error:
+                raise ExecutionError(str(error), error_name="TRINO_AUTH_DEPENDENCY_ERROR") from None
+            except NegotiateCredentialsError as error:
+                raise ExecutionError(str(error), error_name="TRINO_AUTHENTICATION_ERROR") from None
         http_session = ResultSession(
             f"{kwargs['http_scheme']}://{kwargs['host']}:{kwargs['port']}",
             variant_binary=True,
@@ -234,10 +247,8 @@ class TrinoClient:
             with suppress(Exception):
                 http_session.close()
             raise
-        auth = kwargs["auth"]
-        return ConnectedTrino(
-            connection, http_session, auth if isinstance(auth, OAuth2Flow) else None
-        )
+        token_auth = auth if isinstance(auth, (OAuth2Flow, NegotiateAuth)) else None
+        return ConnectedTrino(connection, http_session, token_auth)
 
     def execute(
         self,
@@ -308,7 +319,7 @@ class TrinoClient:
         transaction_involved = control is not None or previous_transaction is not None
 
         def safe_id(value: str | None) -> str | None:
-            return connection.redact_oauth(value) if connection is not None else value
+            return connection.redact_auth(value) if connection is not None else value
 
         def unknown_transaction(query_id: str | None = None) -> ExecutionError:
             assert managed_http is not None
@@ -469,6 +480,8 @@ class TrinoClient:
             ) from None
         except OAuthInteractionRequired as error:
             raise transport_failure(str(error), error_name="TRINO_OAUTH2_LOGIN_REQUIRED") from None
+        except NegotiateCredentialsError as error:
+            raise transport_failure(str(error), error_name="TRINO_AUTHENTICATION_ERROR") from None
         except TrinoAuthError:
             raise transport_failure(
                 f"Trino authentication failed using {self.settings.effective_auth_mode}. "
@@ -538,7 +551,7 @@ class TrinoClient:
             return self._redact_diagnostic(value, connection)
 
         stats = {
-            key: json_value(connection.redact_oauth(value) if isinstance(value, str) else value)
+            key: json_value(connection.redact_auth(value) if isinstance(value, str) else value)
             for key, value in (cursor.stats or {}).items()
             if key in _STAT_KEYS and isinstance(value, (str, bool, int, float))
         }
@@ -548,7 +561,7 @@ class TrinoClient:
             row_count=len(rows),
             truncated=reason is not None,
             truncation_reason=reason,
-            query_id=connection.redact_oauth(cursor.query_id),
+            query_id=connection.redact_auth(cursor.query_id),
             stats=stats,
             duration_ms=round((time.monotonic() - started) * 1000, 3),
         )
@@ -584,8 +597,8 @@ class TrinoClient:
             )
 
     def _redact_diagnostic(self, message: str, connection: ConnectedTrino | None) -> str:
-        if connection is not None and connection.oauth is not None:
-            message = connection.oauth.redact(message)
+        if connection is not None and connection.token_auth is not None:
+            message = connection.token_auth.redact(message)
         return self.settings.redact(message)
 
     def _safe_message(self, message: str, connection: ConnectedTrino | None = None) -> str:

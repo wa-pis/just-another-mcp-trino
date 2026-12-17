@@ -4,10 +4,16 @@ from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
-from trino.auth import BasicAuthentication, JWTAuthentication
+from trino.auth import (
+    BasicAuthentication,
+    GSSAPIAuthentication,
+    JWTAuthentication,
+    KerberosAuthentication,
+)
 from trino.dbapi import connect
 
 from just_another_mcp_trino.config import SessionLimits, Settings
+from just_another_mcp_trino.negotiate import NegotiateAuth
 
 
 @pytest.fixture(autouse=True)
@@ -428,3 +434,86 @@ def test_oauth2_browser_is_disabled_by_default(monkeypatch: pytest.MonkeyPatch) 
     assert config.connection_kwargs()["max_attempts"] == 1
     monkeypatch.setenv("TRINO_OAUTH2_OPEN_BROWSER", "true")
     assert settings().oauth2_open_browser is True
+
+
+@pytest.mark.parametrize(
+    ("mode", "driver", "default_host"),
+    [
+        ("kerberos", KerberosAuthentication, None),
+        ("gssapi", GSSAPIAuthentication, "trino.internal"),
+    ],
+)
+def test_negotiate_configuration_selects_official_driver_with_distinct_sql_identity(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    mode: str,
+    driver: type[KerberosAuthentication] | type[GSSAPIAuthentication],
+    default_host: str | None,
+) -> None:
+    monkeypatch.setenv("TRINO_HOST", "trino.internal")
+    monkeypatch.setenv("TRINO_USER", "fixture-sql-user")
+    monkeypatch.setenv("TRINO_AUTH_MODE", mode)
+
+    auth = Settings().connection_kwargs()["auth"]
+    assert isinstance(auth, NegotiateAuth)
+    assert auth.mode == mode
+    assert auth.delegate == driver(
+        service_name="HTTP",
+        hostname_override=default_host,
+        mutual_authentication=driver.MUTUAL_OPTIONAL,
+    )
+
+    ca = tmp_path / "ca.pem"
+    ca.touch()
+    principal = "fixture-native-principal@TEST.INVALID"
+    monkeypatch.setenv("TRINO_KERBEROS_PRINCIPAL", principal)
+    monkeypatch.setenv("TRINO_KERBEROS_SERVICE_NAME", "trino")
+    monkeypatch.setenv("TRINO_KERBEROS_HOSTNAME_OVERRIDE", "coordinator.test.invalid")
+    monkeypatch.setenv("TRINO_KERBEROS_MUTUAL_AUTHENTICATION", "required")
+    monkeypatch.setenv("TRINO_KERBEROS_FORCE_PREEMPTIVE", "true")
+    monkeypatch.setenv("TRINO_KERBEROS_DELEGATE", "true")
+    monkeypatch.setenv("TRINO_CA_BUNDLE", str(ca))
+
+    config = Settings()
+    kwargs = config.connection_kwargs()
+    assert kwargs["user"] == "fixture-sql-user"
+    assert kwargs["verify"] == str(ca)
+    auth = kwargs["auth"]
+    assert isinstance(auth, NegotiateAuth)
+    assert auth.delegate == driver(
+        principal=principal,
+        service_name="trino",
+        hostname_override="coordinator.test.invalid",
+        mutual_authentication=driver.MUTUAL_REQUIRED,
+        force_preemptive=True,
+        delegate=True,
+        ca_bundle=str(ca),
+    )
+    assert principal not in repr(config)
+    assert config.redact("auth rejected fixture-native-principal%40TEST.INVALID") == (
+        "auth rejected [redacted]"
+    )
+
+
+@pytest.mark.parametrize(
+    ("overrides", "problem"),
+    [
+        (
+            {"auth_mode": "kerberos", "http_scheme": "http"},
+            "kerberos authentication requires HTTPS",
+        ),
+        ({"auth_mode": "gssapi", "http_scheme": "http"}, "gssapi authentication requires HTTPS"),
+        ({"auth_mode": "jwt", "kerberos_delegate": True}, "TRINO_KERBEROS_* settings require"),
+        ({"auth_mode": "gssapi", "kerberos_service_name": "HTTP@host"}, "Kerberos service name"),
+        ({"auth_mode": "kerberos", "kerberos_hostname_override": "https://host"}, "hostname"),
+        ({"auth_mode": "gssapi", "kerberos_mutual_authentication": "weak"}, "required"),
+        ({"auth_mode": "gssapi", "password": "unselected-mode-secret"}, "only valid for Basic"),
+    ],
+)
+def test_negotiate_rejects_mixed_auth_and_invalid_options(
+    overrides: dict[str, object], problem: str
+) -> None:
+    with pytest.raises(ValidationError) as error:
+        settings(**overrides)
+    assert problem in str(error.value)
+    assert "unselected-mode-secret" not in str(error.value)

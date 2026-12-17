@@ -26,8 +26,9 @@ the connection is opened when a tool runs. Dotenv files are loaded only when
 passed explicitly; environment variables take precedence.
 
 The server supports Basic authentication, JWT, client certificates, OAuth2,
-and connections without authentication. Authenticated connections require
-HTTPS. Use `TRINO_CA_BUNDLE` to trust a private certificate authority.
+Kerberos, GSSAPI, and connections without authentication. Authenticated
+connections require HTTPS. Use `TRINO_CA_BUNDLE` to trust a private certificate
+authority.
 
 ## Connect an MCP client
 
@@ -118,13 +119,19 @@ HTTP 401 login challenge, for example when a cached token expires.
 | --- | --- | --- |
 | `TRINO_HOST` | Required | Bare hostname or IP address, without scheme, port, or path. |
 | `TRINO_USER` | Required | Trino session username, even when authentication is disabled. |
-| `TRINO_AUTH_MODE` | Inferred | `none`, `basic`, `jwt`, `certificate`, or `oauth2`. With no explicit mode, the server selects Basic when `TRINO_PASSWORD` is set and `none` otherwise. |
+| `TRINO_AUTH_MODE` | Inferred | `none`, `basic`, `jwt`, `certificate`, `oauth2`, `kerberos`, or `gssapi`. With no explicit mode, the server selects Basic when `TRINO_PASSWORD` is set and `none` otherwise. |
 | `TRINO_AUTH_USER` | `TRINO_USER` | Optional login for Basic authentication when it differs from the Trino session username. |
 | `TRINO_PASSWORD` | Unset | Required for Basic authentication. |
 | `TRINO_JWT_TOKEN` | Unset | Required for `jwt`; the token to send as a bearer credential. |
 | `TRINO_CLIENT_CERT` | Unset | Path to the client certificate in PEM format; required for `certificate`. |
 | `TRINO_CLIENT_KEY` | Unset | Path to the unencrypted client private key in PEM format; required for `certificate`. |
 | `TRINO_OAUTH2_OPEN_BROWSER` | `false` | Allow the local browser to open when a query receives an OAuth2 login challenge. Applies only to `oauth2`. |
+| `TRINO_KERBEROS_PRINCIPAL` | Unset | Optional client principal in the native ticket cache. |
+| `TRINO_KERBEROS_SERVICE_NAME` | `HTTP` | Service name from the coordinator's Kerberos principal. |
+| `TRINO_KERBEROS_HOSTNAME_OVERRIDE` | Unset | Host component of the service principal when it differs from `TRINO_HOST`. GSSAPI uses this value or `TRINO_HOST`. |
+| `TRINO_KERBEROS_MUTUAL_AUTHENTICATION` | `optional` | `required`, `optional`, or `disabled`. TLS verification stays enabled in all three modes. |
+| `TRINO_KERBEROS_FORCE_PREEMPTIVE` | `false` | Send a Negotiate token on the initial request without waiting for a challenge. |
+| `TRINO_KERBEROS_DELEGATE` | `false` | Allow the coordinator to receive delegated Kerberos credentials. |
 | `TRINO_HTTP_SCHEME` | `https` | `https` or `http`; authentication and extra credentials require HTTPS. |
 | `TRINO_PORT` | `443` | Coordinator port. Set explicitly when using HTTP. |
 | `TRINO_CATALOG` | Unset | Default catalog for unqualified SQL names. |
@@ -147,8 +154,9 @@ HTTP 401 login challenge, for example when a cached token expires.
 | `TRINO_SESSION_IDLE_TTL_SECONDS` | `300` | Idle timeout for a managed session, from 1 to 86400 seconds. |
 | `TRINO_SESSION_MAX_LIFETIME_SECONDS` | `3600` | Maximum managed session age, from 1 to 604800 seconds. |
 
-Set only the credentials for the selected mode. Startup rejects missing
-credentials, missing certificate files, and credentials from multiple modes.
+Set only the credentials for the selected mode. Startup validates the selected
+mode and certificate files. Kerberos and GSSAPI check their dependencies and
+ticket on the first Trino connection, so tool discovery still works without them.
 An existing `.env` with just `TRINO_USER` and `TRINO_PASSWORD` for authentication
 still selects Basic. TLS always verifies the coordinator certificate;
 `TRINO_CA_BUNDLE` configures which CA to trust, separately from the client
@@ -163,6 +171,24 @@ server startup and tool discovery do not prompt for login. With the default
 setting, a challenge that needs user interaction returns an error with
 guidance. The OAuth2 mode has no client ID or secret settings for the client
 credentials flow.
+
+For Kerberos or GSSAPI, set `TRINO_AUTH_MODE=kerberos` or `gssapi` and use the
+matching optional dependency. For example, from the checkout:
+
+```sh
+uv run --extra kerberos just-another-mcp-trino --env-file .env
+```
+
+Use `--extra gssapi` for GSSAPI. Add the same `--extra` option after `run` in
+your MCP client's `uv` arguments. These modes need the native Kerberos/GSSAPI
+libraries and a valid ticket in the cache visible to the MCP process. Use
+[`kinit`](https://web.mit.edu/kerberos/krb5-latest/doc/user/user_commands/kinit.html)
+to obtain a ticket and `klist` to inspect it. If you use custom `KRB5_CONFIG`
+or `KRB5CCNAME` settings, pass them in the MCP process environment. The
+`TRINO_KERBEROS_*` settings above apply to both modes. Keep mutual
+authentication at `optional` when connecting directly to Trino 484: its
+coordinator doesn't return a final Negotiate token. The client verifies
+a mutual token if present and always verifies the TLS certificate.
 
 Optional `.env` settings, with a placeholder for a connector secret:
 

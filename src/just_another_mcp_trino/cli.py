@@ -21,6 +21,14 @@ class _RedactingFormatter(logging.Formatter):
         self._settings = settings
 
     def format(self, record: logging.LogRecord) -> str:
+        library = record.name.split(".", 1)[0]
+        if self._settings.effective_auth_mode in {"kerberos", "gssapi"} and library in {
+            "requests_kerberos",
+            "requests_gssapi",
+            "gssapi",
+            "spnego",
+        }:
+            return f"{record.levelname} Kerberos/GSSAPI backend reported a diagnostic."
         # The driver may include coordinator errors as arguments to a warning.
         return self._settings.redact(super().format(record))
 

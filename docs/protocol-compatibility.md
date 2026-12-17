@@ -105,6 +105,26 @@ HTTPS origin координатора; redirect на этих HTTP-вызова�
 и secret для client credentials flow. Живая проверка с внешним провайдером
 OAuth2 пока не проводилась.
 
+Режимы `kerberos` и `gssapi` используют `KerberosAuthentication` и
+`GSSAPIAuthentication` официального драйвера с одноимёнными extras пакета.
+Они требуют HTTPS и координатор с
+[настроенным Kerberos](https://trino.io/docs/current/security/kerberos.html).
+Отдельные зависимости и действующий билет проверяются при первом подключении
+к Trino, до отправки SQL. `tools/list` работает независимо от этих проверок.
+
+Билет получают заранее через `kinit`. Нативная библиотека читает конфигурацию
+`KRB5_CONFIG` и кеш `KRB5CCNAME` из окружения процесса. При необходимости
+`TRINO_KERBEROS_PRINCIPAL` выбирает клиентский principal, а имя сервиса и хост
+задают principal координатора. Сервис по умолчанию — `HTTP`, а GSSAPI
+берёт хост из `TRINO_KERBEROS_HOSTNAME_OVERRIDE` или `TRINO_HOST`.
+По умолчанию взаимная аутентификация проверяет токен, если он есть.
+[Координатор Trino 484](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/server/security/KerberosAuthenticator.java#L152-L165)
+не возвращает завершающий Negotiate token; проверка TLS остаётся обязательной.
+Отправка токена до challenge и делегирование выключены. Настройки не принимают содержимое keytab;
+при отсутствии нужных зависимостей или билета сервер объясняет причину и
+не пробует другой метод входа. Живой вход в реальный Kerberos realm пока
+не проверен.
+
 ## Инвентаризация headers и capabilities
 
 Настройки запуска передаются в параметры официального драйвера. Он отправляет

@@ -26,13 +26,16 @@ from trino.auth import (
     Authentication,
     BasicAuthentication,
     CertificateAuthentication,
+    GSSAPIAuthentication,
     JWTAuthentication,
+    KerberosAuthentication,
 )
 
+from just_another_mcp_trino.negotiate import NegotiateAuth
 from just_another_mcp_trino.oauth2 import OAuth2Flow
 
 NonEmptyString = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
-AuthMode = Literal["none", "basic", "jwt", "certificate", "oauth2"]
+AuthMode = Literal["none", "basic", "jwt", "certificate", "oauth2", "kerberos", "gssapi"]
 _HEADER_BUDGET = 4096
 _MAX_HEADER_ITEMS = 32
 _PROPERTY_NAME = re.compile(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*")
@@ -115,6 +118,12 @@ class Settings(BaseSettings):
     user: NonEmptyString
     auth_mode: AuthMode | None = None
     oauth2_open_browser: bool = False
+    kerberos_principal: NonEmptyString | None = Field(default=None, repr=False)
+    kerberos_service_name: NonEmptyString | None = None
+    kerberos_hostname_override: NonEmptyString | None = None
+    kerberos_mutual_authentication: Literal["required", "optional", "disabled"] | None = None
+    kerberos_force_preemptive: bool = False
+    kerberos_delegate: bool = False
     auth_user: NonEmptyString | None = None
     password: SecretStr | None = Field(default=None, min_length=1, repr=False)
     jwt_token: SecretStr | None = Field(default=None, min_length=1, repr=False)
@@ -196,6 +205,25 @@ class Settings(BaseSettings):
                     "credentials, port, or path"
                 ) from None
         return value
+
+    @field_validator("kerberos_principal")
+    @classmethod
+    def validate_kerberos_principal(cls, value: str | None) -> str | None:
+        if value is not None and (len(value) > 1024 or _has_controls(value)):
+            raise ValueError("Invalid Kerberos principal.")
+        return value
+
+    @field_validator("kerberos_service_name")
+    @classmethod
+    def validate_service_name(cls, value: str | None) -> str | None:
+        if value is not None and not re.fullmatch(r"[A-Za-z0-9._-]{1,256}", value):
+            raise ValueError("Use a Kerberos service name without a hostname or realm.")
+        return value
+
+    @field_validator("kerberos_hostname_override")
+    @classmethod
+    def validate_hostname_override(cls, value: str | None) -> str | None:
+        return cls.validate_host(value) if value is not None else None
 
     @field_validator("user", "auth_user", "catalog", "schema_", "source")
     @classmethod
@@ -315,6 +343,17 @@ class Settings(BaseSettings):
         mode = self.effective_auth_mode
         if mode != "oauth2" and self.oauth2_open_browser:
             raise ValueError("TRINO_OAUTH2_OPEN_BROWSER requires TRINO_AUTH_MODE=oauth2.")
+        if mode not in {"kerberos", "gssapi"} and (
+            self.kerberos_principal is not None
+            or self.kerberos_service_name is not None
+            or self.kerberos_hostname_override is not None
+            or self.kerberos_mutual_authentication is not None
+            or self.kerberos_force_preemptive
+            or self.kerberos_delegate
+        ):
+            raise ValueError(
+                "TRINO_KERBEROS_* settings require TRINO_AUTH_MODE=kerberos or gssapi."
+            )
         if mode != "basic" and (self.auth_user is not None or self.password is not None):
             raise ValueError(
                 "TRINO_AUTH_USER and TRINO_PASSWORD are only valid for Basic authentication."
@@ -364,7 +403,8 @@ class Settings(BaseSettings):
 
     def _authentication(self, host: str) -> Authentication | None:
         """Create a fresh adapter from the selected, validated settings."""
-        match self.effective_auth_mode:
+        mode = self.effective_auth_mode
+        match mode:
             case "basic":
                 assert self.password is not None
                 return BasicAuthentication(self.basic_username, self.password.get_secret_value())
@@ -382,6 +422,34 @@ class Settings(BaseSettings):
                     open_browser=self.oauth2_open_browser,
                     timeout=self.request_timeout_seconds,
                 )
+            case "kerberos" | "gssapi":
+                driver = KerberosAuthentication if mode == "kerberos" else GSSAPIAuthentication
+                # Trino 484 authenticates the ticket but does not emit a final Negotiate token.
+                mutual = {
+                    "required": driver.MUTUAL_REQUIRED,
+                    "optional": driver.MUTUAL_OPTIONAL,
+                    "disabled": driver.MUTUAL_DISABLED,
+                }[self.kerberos_mutual_authentication or "optional"]
+                service = self.kerberos_service_name or "HTTP"
+                hostname = self.kerberos_hostname_override or self.host
+                return NegotiateAuth(
+                    mode,
+                    driver(
+                        service_name=service,
+                        mutual_authentication=mutual,
+                        force_preemptive=self.kerberos_force_preemptive,
+                        hostname_override=(
+                            hostname if mode == "gssapi" else self.kerberos_hostname_override
+                        ),
+                        principal=self.kerberos_principal,
+                        delegate=self.kerberos_delegate,
+                        ca_bundle=str(self.ca_bundle) if self.ca_bundle is not None else None,
+                    ),
+                    f"{self.http_scheme}://{host}:{self.port}",
+                    principal=self.kerberos_principal,
+                    service=service,
+                    hostname=hostname,
+                )
             case "none":
                 return None
 
@@ -396,6 +464,8 @@ class Settings(BaseSettings):
             with suppress(UnicodeError):
                 pair = f"{self.basic_username}:{self.password.get_secret_value()}"
                 variants.add(b64encode(pair.encode("latin-1")).decode("ascii"))
+        if self.kerberos_principal is not None:
+            secrets.append(SecretStr(self.kerberos_principal))
         for path in (self.client_cert, self.client_key):
             if path is not None:
                 with suppress(RuntimeError):
@@ -449,8 +519,8 @@ class Settings(BaseSettings):
             "encoding": None,
         }
 
-        if self.effective_auth_mode == "oauth2":
+        if self.effective_auth_mode in {"oauth2", "kerberos", "gssapi"}:
             # 484 supports EXECUTE IMMEDIATE; avoid the driver's legacy probe,
-            # whose fallback warning could contain a dynamic provider secret.
+            # whose fallback warning could contain authentication diagnostics.
             kwargs["legacy_prepared_statements"] = False
         return kwargs
