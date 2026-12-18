@@ -51,7 +51,7 @@
 
 - [x] 7.1 Запустить полный read-only/full live corpus на disposable Trino и заполнить фактическую матрицу; каждый обязательный known-gap/failed должен быть устранён, недоступные внешние интеграции и protocol limitations — явно перечислены.
 - [x] 7.2 Повторить сопоставимую проверку с Akko на эквивалентных поддерживаемых сценариях; сохранить обезличенный отчёт, различить ошибки/форматы/контекст и не делать вывод о скорости по нескольким SELECT 1.
-- [ ] 7.3 Прогнать pytest, ruff check, ruff format --check и mypy, добавить воспроизводимую CI matrix Python 3.11–3.14; убедиться, что базовые tests не требуют внешних credentials и optional auth extras.
+- [x] 7.3 Прогнать pytest, ruff check, ruff format --check и mypy, добавить воспроизводимую CI matrix Python 3.11–3.14; убедиться, что базовые tests не требуют внешних credentials и optional auth extras.
 - [ ] 7.4 Обновить README, конфигурационные примеры, описание JSON codecs, full mode, session/transaction semantics, migration и compatibility matrix; проверить примеры запуска и отсутствие действующих secrets/runtime files в git.
 - [ ] 7.5 Обновить версию после стабилизации контракта, собрать wheel/sdist и проверить чистые установки на matrix Python; smoke tests должны запускать stdio MCP и representative read/full calls из установленного пакета.
 - [ ] 7.6 Выполнить strict OpenSpec validation и финальную сверку specs/tasks/evidence, запушить проверенную ветку codex/full-trino-compatibility, открыть или обновить draft PR; убедиться в чистом checkpoint и приостановить автоматизацию после завершения всех задач.

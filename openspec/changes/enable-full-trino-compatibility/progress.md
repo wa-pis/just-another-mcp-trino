@@ -1518,3 +1518,33 @@ MCP cancellation и disconnect с реальной отменой исполня
 
 Отмечена только **7.2: 33/37 complete, 4 осталось**. Далее 7.3:
 воспроизводимая CI-матрица Python 3.11–3.14. Блокеров нет.
+
+## 2026-12-18 — 7.3: матрица Python 3.11–3.14
+
+[Workflow](../../../.github/workflows/ci.yml) запускается при push и pull request
+на Ubuntu 24.04 x86_64. Версии CPython и uv зафиксированы, оба actions привязаны к
+коммитам, uv проверяется по SHA-256. Каждый job запускает `uv sync --locked --group dev`,
+проверяет версию Python и отсутствие `requests_kerberos`, `requests_gssapi`,
+`gssapi` и `krb5`. Ruff, mypy и полный pytest выполняются в каждом job.
+Для pytest оставлены только PATH, временный HOME, CI и loopback NO_PROXY: у
+тестов нет пользовательских Trino settings, прокси и внешних credentials.
+
+Локальные окружения macOS arm64 (исходники `453dac7`) и
+[GitHub Actions](https://github.com/wa-pis/just-another-mcp-trino/actions/runs/50233820428) на Ubuntu 24.04 x86_64 (`bbbc2e1`, 4/4 jobs)
+использовали `uv 0.11.23` без auth extras. Во всех прошли `python -m pytest -q`,
+`ruff check .`, `ruff format --check .` и `mypy`:
+
+| CPython | pytest macOS arm64 | pytest Ubuntu x86_64 |
+| --- | --- | --- |
+| 3.11.15 | 727 passed / 101.29 s | 727 passed / 194.86 s |
+| 3.12.13 | 727 passed / 101.33 s | 727 passed / 178.84 s |
+| 3.13.14 | 727 passed / 101.10 s | 727 passed / 148.53 s |
+| 3.14.6 | 727 passed / 107.71 s | 727 passed / 168.64 s |
+
+`actionlint 1.7.12`, `uv lock --check --offline`, strict OpenSpec и
+`git diff --check` прошли. Pytest использует локальные loopback HTTP/HTTPS
+fixtures, временные сертификаты и заглушки провайдеров. Эти проверки не
+присваивают live-статус внешней OAuth2, Kerberos/GSSAPI или другой интеграции.
+
+Отмечена только **7.3: 34/37 complete, 3 осталось**. Далее 7.4:
+README, конфигурационные примеры и migration. Блокеров нет.
