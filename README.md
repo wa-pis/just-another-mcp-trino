@@ -129,6 +129,52 @@ COMMIT
 а эффект транзакционных COMMIT и ROLLBACK проверен на Hive. См.
 [правила сессий, квоты и примеры](docs/mcp-sessions.md).
 
+### Запись в транзакции через Codex
+
+Используйте `trino-full` и [одноразовый Trino с Hive](docs/live-corpus.md).
+Для этого стенда запись в многооператорной транзакции включена настройкой
+`hive.single-statement-writes=false`. Замените `docs_tx_example` на имя своей
+новой тестовой схемы и выполните два отдельных вызова `execute` без `session_id`:
+
+```sql
+CREATE SCHEMA hive.docs_tx_example
+CREATE TABLE hive.docs_tx_example.events (id bigint)
+```
+
+Вызовите `open_session` с `{"catalog": "hive", "schema": "docs_tx_example"}`.
+Передавайте полученный `session_id` в каждый отдельный вызов `execute`:
+
+```sql
+START TRANSACTION
+INSERT INTO hive.docs_tx_example.events VALUES (1)
+COMMIT
+```
+
+Закройте сессию через `close_session`. Для проверки отката откройте новую
+сессию с теми же аргументами и выполните три вызова `execute` с её ID:
+
+```sql
+START TRANSACTION
+INSERT INTO hive.docs_tx_example.events VALUES (2)
+ROLLBACK
+```
+
+В каждом сценарии проверьте видимость строки до и после завершающей команды.
+Для этого вызовите `query` без `session_id`:
+
+```json
+{"sql": "SELECT id FROM hive.docs_tx_example.events ORDER BY id"}
+```
+
+До `COMMIT` чтение возвращает `[]`, а после — `[[1]]`. До и после `ROLLBACK`
+результат остаётся `[[1]]`: строка `2` не сохранилась. Закройте вторую сессию
+и удалите созданные объекты отдельными вызовами `execute` без `session_id`:
+
+```sql
+DROP TABLE hive.docs_tx_example.events
+DROP SCHEMA hive.docs_tx_example
+```
+
 ## Совместимость и разработка
 
 - [Миграция с 0.1.1](docs/migration.md): прежние read-tools, новые поля

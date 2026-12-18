@@ -1,0 +1,116 @@
+{
+  "id": "CODEX-PYPI-HIVE-live",
+  "status": "verified-live",
+  "package": {
+    "name": "just-another-mcp-trino",
+    "version": "0.2.0",
+    "source": "PyPI",
+    "release_commit": "f74d1e76aa81e661aad142ceac57098d277be365",
+    "install_command": "uv --no-config tool install --python 3.13 --default-index https://pypi.org/simple/ 'just-another-mcp-trino==0.2.0'"
+  },
+  "environment": {
+    "client": "Codex App Server",
+    "client_version": "0.179.0-alpha.5.1",
+    "mcp_transport": "stdio",
+    "tool_call_method": "mcpServer/tool/call",
+    "python": "3.13.14",
+    "os": "macOS arm64",
+    "trino_driver": "0.341.0",
+    "trino": "484",
+    "access_mode": "full",
+    "connector": "Hive",
+    "fixture": "disposable local HTTPS with Basic auth, Hive file metastore on tmpfs",
+    "hive_single_statement_writes": false
+  },
+  "method": {
+    "tools": [
+      "open_session",
+      "execute",
+      "close_session"
+    ],
+    "managed_session_per_case": true,
+    "sql_template": "START TRANSACTION; INSERT INTO hive.<owned_schema>.events VALUES (<id>); COMMIT or ROLLBACK",
+    "separate_execute_call_per_statement": true,
+    "observer": "independent Trino connection, SELECT id FROM hive.<owned_schema>.events ORDER BY id"
+  },
+  "cases": [
+    {
+      "id": "commit",
+      "inserted_id": 1,
+      "expected": {
+        "update_count": 1,
+        "independent_rows_before": [],
+        "independent_rows_after": [
+          [
+            1
+          ]
+        ]
+      },
+      "actual": {
+        "update_count": 1,
+        "independent_rows_before": [],
+        "independent_rows_after": [
+          [
+            1
+          ]
+        ],
+        "completion": "completed",
+        "coordinator_state": "FINISHED",
+        "open_transactions_after": 0,
+        "session_closed": true
+      }
+    },
+    {
+      "id": "rollback",
+      "inserted_id": 2,
+      "expected": {
+        "update_count": 1,
+        "independent_rows_before": [
+          [
+            1
+          ]
+        ],
+        "independent_rows_after": [
+          [
+            1
+          ]
+        ]
+      },
+      "actual": {
+        "update_count": 1,
+        "independent_rows_before": [
+          [
+            1
+          ]
+        ],
+        "independent_rows_after": [
+          [
+            1
+          ]
+        ],
+        "completion": "completed",
+        "coordinator_state": "FINISHED",
+        "open_transactions_after": 0,
+        "session_closed": true
+      }
+    }
+  ],
+  "coordinator_audit": {
+    "finished_commits": 1,
+    "finished_rollbacks": 1,
+    "final_rows": [
+      [
+        1
+      ]
+    ]
+  },
+  "cleanup": {
+    "owned_schema_removed": true,
+    "fixture_container_removed": true,
+    "fixture_runtime_removed": true,
+    "global_codex_config_unchanged": true,
+    "existing_trino_local_mode": "read-only",
+    "temporary_full_mcp_config_persisted": false
+  },
+  "scope": "Explicit COMMIT and ROLLBACK in separate managed sessions on this Hive fixture; no inference about other connectors, clients, or implicit rollback at session close."
+}
