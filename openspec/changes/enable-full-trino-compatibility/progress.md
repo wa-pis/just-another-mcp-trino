@@ -1585,3 +1585,34 @@ README, конфигурационные примеры и migration. Блоке
 
 Отмечена только **7.4: 35/37 complete, 2 осталось**. Далее 7.5:
 версия, wheel/sdist и проверки чистой установки. Блокеров нет.
+
+## 2026-12-18 — 7.5: дистрибутивы 0.2.0
+
+- Исходники `10a6c54`, `uv 0.11.23`, `uv build --no-sources`: собраны
+  `just_another_mcp_trino-0.2.0-py3-none-any.whl` и
+  `just_another_mcp_trino-0.2.0.tar.gz`. Сверены имя, версия, Python >=3.11,
+  entry point, extras и 23 исходных модуля; в архивах нет tests, runtime
+  или пользовательской конфигурации. Пакеты не опубликованы.
+- [Скрипт](../../../scripts/check_package_artifacts.sh) устанавливает каждый
+  артефакт в отдельное окружение вне checkout с базовыми зависимостями и
+  хешами из `uv.lock`, без dev-зависимостей и auth extras. `uv pip check`
+  и [MCP smoke](../../../scripts/trino_installed_package_smoke.py) проверяют
+  точку входа, неeditable install, `timestamp(12)`, отказ записи до SQL в
+  read-only, native CREATE/INSERT в `full`, `update_count` и редактирование
+  ошибки по wire. Все 8 установок на macOS arm64 и все 8 на Ubuntu 24.04 x86_64
+  прошли: CPython 3.11.15, 3.12.13, 3.13.14, 3.14.6. На Ubuntu также прошли
+  pytest, Ruff и mypy во всех четырёх [заданиях CI](https://github.com/wa-pis/just-another-mcp-trino/actions/runs/50247853805).
+- Дополнительно оба финальных артефакта на macOS arm64, CPython 3.13.14,
+  отдельно прошли по **32 проверки, 11 вызовов MCP и одному `tools/list`**
+  через установленный CLI на disposable Trino 484, HTTPS Basic с проверкой
+  CA. Проверены точный `timestamp(12)`, отказ DDL по умолчанию и через legacy
+  query в full; в своём Memory namespace прошли CREATE, INSERT с
+  `update_count=1`, SELECT со значением 42 и DROP. Namespace, контейнер и
+  его runtime удалены; исходный контейнер и Docker context не изменились.
+- Локально **727 passed / 92.57 s**; Ruff check и format (123 файла), mypy
+  (23 модуля), offline lock check, actionlint 1.7.12, `sh -n`, strict OpenSpec
+  и `git diff --check` прошли. Границы live/contract — в
+  [матрице](../../../docs/compatibility-matrix.md#python-и-поставка).
+
+**36/37 задач выполнено.** Осталась итоговая сверка 7.6: draft PR и пауза
+автоматизации. Блокеров нет.

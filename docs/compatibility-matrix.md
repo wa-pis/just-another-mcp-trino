@@ -1,7 +1,8 @@
 # Матрица совместимости с Trino 484
 
-Снимок на 2026-12-18 для базы **0.1.1, `dace483`** и плана OpenSpec
-`enable-full-trino-compatibility`, `b760250`. Матрица дополнена проверками
+Снимок на 2026-12-18 для **0.2.0**, подготовленной по OpenSpec
+`enable-full-trino-compatibility` (`b760250`). Историческая база 0.1.1 (`dace483`)
+сохранена для сравнения. Матрица дополнена проверками
 scalar/recursive/MAP/opaque результатов задач 2.1–2.4, metadata/completion в 2.5,
 публичным stateless MCP execution в 3.1–3.5, начальным контрактом сессий в 4.1,
 квотами и сроком жизни в 4.2, изменениями контекста в 4.3, подготовленными
@@ -28,18 +29,19 @@ CON-oauth-contract — к OAuth2 в 5.3, CON-negotiate-contract — к Kerberos/
 в 5.4, CON-spool-contract и CON-spool-live — к протоколам результатов в 5.5.
 DEADLINE-contract/live относятся к 6.1, CANCEL-contract/live — к 6.2,
 ERROR-contract — к 6.3, WRITE-FAULT-contract/live — к 6.4, LIMIT-contract — к 6.5,
-LOAD-contract — к 6.6; CORPUS-live — к 7.1; AKKO-live — к 7.2; PY-contract — к 7.3; DOC-live — к 7.4.
+LOAD-contract — к 6.6; CORPUS-live — к 7.1; AKKO-live — к 7.2; PY-contract — к 7.3;
+DOC-live — к 7.4; PKG-contract и PKG-live — к 7.5.
 Строка матрицы не заменяет проверку задачи.
 
 ## Версии и границы доказательств
 
 | Компонент | Проверенная база / цель | Граница утверждения |
 | --- | --- | --- |
-| Сервер | База 0.1.1, `dace483`; рабочие изменения 2.1–2.5, 3.1–3.5, 4.1–4.6, 5.1–5.5 и 6.1–6.6 | Шесть прежних read tools плюс execute/get_capabilities и open_session/close_session. Direct JSON; одноразовое подключение по умолчанию, повторное использование по `session_id`. На живом стенде проверены stateless full mode, начальный контекст read-only, обновления контекста, подготовленные операторы, явные транзакции и ROLLBACK при освобождении managed full сессий. Квоты и конкуренция проверяются отдельно контрактными тестами. Метаданные пакета пока 0.1.1; новые probes относятся к source feature branch. |
+| Сервер | Пакет 0.2.0 (`10a6c54`); историческая база 0.1.1 (`dace483`) | Шесть прежних read tools плюс execute/get_capabilities и open_session/close_session. Direct JSON; одноразовое подключение по умолчанию, повторное использование по `session_id`. На живом стенде проверены stateless full mode, начальный контекст read-only, обновления контекста, подготовленные операторы, явные транзакции и ROLLBACK при освобождении managed full сессий. Квоты и конкуренция проверяются отдельно контрактными тестами. Основной live corpus проверял исходники ветки; PKG-live отдельно проверяет установленный пакет 0.2.0. |
 | Trino | 484 | B-live: локальный TPCH `tiny`, HTTPS/Basic через MCP. F-live: отдельная disposable Memory/TPCH/system fixture через прямой driver. Это не сертификат других версий, connector или производственной нагрузки. |
 | Официальный Python driver | Установлен `trino==0.341.0`, диапазон проекта `>=0.341,<0.342` | [Релиз 0.341.0](https://pypi.org/project/trino/0.341.0/) объявляет Python >=3.11. Поддержка функции драйвером не означает, что MCP-сервер уже предоставляет её. |
 | MCP | Установлен SDK 2.3.0, stdio | Серверный HTTP hosting MCP не входит в этот change. HTTP-протокол Trino рассматривается отдельно. |
-| Python рабочего окружения | CPython 3.11.15, 3.12.13, 3.13.14, 3.14.6 | PY-contract: базовый pytest, статические проверки и stdio wire tests из checkout. Версии и среды — в разделе [Python и поставка](#python-и-поставка). Проверки wheel/sdist из чистых установок — отдельный этап. |
+| Python рабочего окружения | CPython 3.11.15, 3.12.13, 3.13.14, 3.14.6 | PY-contract: базовый pytest, статические проверки и stdio wire tests из checkout. Версии и среды — в разделе [Python и поставка](#python-и-поставка). PKG-contract: отдельные чистые установки wheel и sdist на тех же версиях. |
 
 Официальные страницы `/current/`, приведённые ниже, при проверке 2026-12-16
 помечены **Trino 484**. Для устойчивой привязки доступны исходники документации
@@ -65,6 +67,18 @@ LOAD-contract — к 6.6; CORPUS-live — к 7.1; AKKO-live — к 7.2; PY-contr
 
 ## Существующие доказательства
 
+- **PKG-contract** — [проверка дистрибутивов](../scripts/check_package_artifacts.sh)
+  и [MCP stdio smoke](../scripts/trino_installed_package_smoke.py), версия 0.2.0.
+  Wheel и sdist устанавливаются в разные чистые окружения вне checkout.
+  Проверяются версия, точка входа, зависимости без optional auth extras,
+  точный `timestamp(12)`, отказ записи до отправки SQL в read-only и native
+  CREATE/INSERT в `full` через локальный HTTP wire fixture. Матрица ниже.
+- **PKG-live** — оба установленных артефакта на CPython 3.13.14 (macOS arm64)
+  отдельно прошли по 32 проверки, 11 вызовов MCP и одному `tools/list` на
+  disposable Trino 484 с HTTPS Basic. Проверены точный `timestamp(12)`, отказ
+  записи в read-only и через legacy query даже в full, а также нативные
+  CREATE/INSERT/SELECT/DROP в отдельном namespace Memory. INSERT подтвердил
+  `update_count=1`, чтение вернуло 42. Эта проверка не заменяет live corpus.
 - **DOC-live** — [README](../README.md), [настройка](configuration.md),
   [миграция](migration.md), [JSON-кодеки](result-codecs.md). В 7.4 разобраны
   конфигурации Codex/Claude Desktop, их команды выполнены через MCP stdio
@@ -702,24 +716,26 @@ Spatial и дополнительные cases сверяются также с �
 | VER-06 Connections/protocol proof | B-live и SES-state-live подтверждают MCP Basic в своих режимах; F-live driver TLS+Basic и 401 negative cases. CON-auth-live: 40/40 для none и Basic, включая старую конфигурацию и отказы; JWT и mTLS подтверждены только на wire, не на Trino. CON-oauth-contract: локальный TLS с фиктивными challenge и токенами; живого OAuth2 provider нет. CON-negotiate-contract: native extras загружаются, local TLS challenge с заглушкой; KDC и живой Kerberos/GSSAPI login не проверялись. CON-config-contract/live: начальные настройки и защита extra credentials проверены по wire; 72/72 на Trino 484 подтверждают несекретные свойства без проверки внешнего входа. Успешная смена SQL authorization user в wire не подтверждает вход через внешнего provider. CON-spool-live подтверждает direct и все три формата через COORDINATOR_PROXY; границы внешних способов получения сегментов указаны в CON-08. | Запуск локальных auth profiles, optional adapter tests, direct/spooled equivalence; отдельные статусы внешнего login. | 5.1–5.5 |
 | VER-07 Timeout/cancel/write ambiguity | `verified-contract` и `verified-live` DEADLINE/CANCEL: два лимита, единственная отправка, отложенные и выполняющиеся запросы отменяются по таймауту, MCP notification или EOF. `verified-contract` ERROR-contract: категории ошибок до и после возможной отправки SQL; WRITE-FAULT-contract: отказ DELETE и поздняя нативная ошибка. `verified-live` WRITE-FAULT-live: один INSERT и один COMMIT действительно завершились; MCP не подтвердил неизвестный ему исход. `verified-contract` LOAD-contract: насыщенный stdio EOF подтверждает отмену каждой активной операции и очистку транзакций. | Controlled coordinator failures, accepted write with lost response, lost rollback/cancel; bounded cleanup, единственный submission, truthful outcome_unknown. | 6.1–6.4, 6.6 |
 | VER-08 Limits/concurrency | LIMIT-contract проверяет точные лимиты строк и байтов и целостность результата; SES-contract подтверждает изоляцию двух MCP-подключений. SES-limits-contract охватывает квоты сессий, истечение срока и параллельные операции на разных подключениях к Trino. `verified-contract` LOAD-contract: предел активных/ожидающих операций, перегрузка, дедлайн очереди, изоляция managed/stateless/legacy и штатный EOF. | Boundary bytes/metadata/rows плюс bounded parallel workload, quotas, same-ID serialization, shutdown; ни одной утечки состояния. | 4.2, 6.5–6.6 |
-| VER-09 MCP/Python/packaging | `verified-contract` X-contract и `verified-live` X-live совместимых read tools и нового execute через stdio. PY-contract: матрица Python 3.11–3.14 для checkout, без auth extras. Чистая установка wheel/sdist остаётся в 7.5. | Existing read-tools и new execute по MCP; Python table ниже, wheel+sdist clean install и representative read/full call из установленного пакета. | 7.3, 7.5 |
+| VER-09 MCP/Python/packaging | `verified-contract` X-contract и `verified-live` X-live совместимых read tools и нового execute через stdio. PY-contract: матрица Python 3.11–3.14 для checkout. `verified-contract` PKG-contract: чистые установки wheel и sdist 0.2.0 на всех четырёх версиях, без auth extras. `verified-live` PKG-live: оба установленных пакета на CPython 3.13.14 и Trino 484 HTTPS Basic. | Existing read-tools и new execute по MCP; Python table ниже, wheel+sdist clean install и representative read/full call из установленного пакета. | 7.3, 7.5 |
 | VER-10 Сравнение и завершение | `verified-live` B-live — исторический baseline; AKKO-live — отдельный повтор на `408fac7` с Akko 0.10.2: 19 общих read-вызовов на сервер; 105 и 106 проверок соответственно. Совпадающие значения, различия форматов и сигнализация ошибок описаны в [сравнении](comparison.md#current-checkout-comparison). | Одинаковые данные, права и запросы; различия формата и сигнализации ошибок отражены отдельно. Отчёт различает вызовы MCP и проверки; производительность не сравнивается. Итоговая сверка задач и доказательств — 7.6. | 7.1–7.2, 7.6 |
 
 ## Python и поставка
 
-| CPython | Контракт из checkout: macOS arm64 и Ubuntu 24.04 x86_64 | Следующее обязательное доказательство |
+| CPython | Checkout: macOS arm64 и Ubuntu 24.04 x86_64 | Чистые установки wheel и sdist 0.2.0 |
 | --- | --- | --- |
-| 3.11.15 | `verified-contract`: 727 тестов на каждой ОС, Ruff и mypy прошли. | Установить wheel/sdist и вызвать MCP из установленного пакета. |
-| 3.12.13 | `verified-contract`: 727 тестов на каждой ОС, Ruff и mypy прошли. | Та же проверка. |
-| 3.13.14 | `verified-contract`: 727 тестов на каждой ОС, Ruff и mypy прошли. | Та же проверка. |
-| 3.14.6 | `verified-contract`: 727 тестов на каждой ОС, Ruff и mypy прошли. | Та же проверка. |
+| 3.11.15 | `verified-contract`: 727 тестов на каждой ОС, Ruff и mypy прошли. | `verified-contract`: оба артефакта на обеих ОС, MCP stdio read/full. |
+| 3.12.13 | `verified-contract`: 727 тестов на каждой ОС, Ruff и mypy прошли. | `verified-contract`: оба артефакта на обеих ОС, MCP stdio read/full. |
+| 3.13.14 | `verified-contract`: 727 тестов на каждой ОС, Ruff и mypy прошли. | `verified-contract`: оба артефакта на обеих ОС; `verified-live`: оба на macOS, Trino 484 HTTPS Basic. |
+| 3.14.6 | `verified-contract`: 727 тестов на каждой ОС, Ruff и mypy прошли. | `verified-contract`: оба артефакта на обеих ОС, MCP stdio read/full. |
 
-[GitHub Actions](../.github/workflows/ci.yml) повторяет матрицу на Ubuntu 24.04 x86_64: [все четыре задания прошли](https://github.com/wa-pis/just-another-mcp-trino/actions/runs/50233820428).
-Установка использует `uv 0.11.23` и `uv.lock`, без auth extras; тесты
-запускаются с пустым окружением, временным HOME и локальными fixtures.
-В [журнале 7.3](../openspec/changes/enable-full-trino-compatibility/progress.md#2026-12-18--73-матрица-python-311314)
-указаны команды и конкретные прогоны. Матрица checkout не подтверждает
-установку артефактов, free-threaded Python, Windows или внешнюю авторизацию.
+[Workflow](../.github/workflows/ci.yml) повторяет checkout и package smoke на
+Ubuntu 24.04 x86_64; [прогон 0.2.0](https://github.com/wa-pis/just-another-mcp-trino/actions/runs/50247853805).
+Установка использует `uv 0.11.23` и базовые зависимости с хешами из `uv.lock`,
+без auth extras и dev-зависимостей в чистых окружениях артефактов. MCP stdio
+запускается отдельным процессом с временным HOME и локальным fixture.
+Подробности checkout — в [журнале 7.3](../openspec/changes/enable-full-trino-compatibility/progress.md#2026-12-18--73-матрица-python-311314),
+поставки — в [журнале 7.5](../openspec/changes/enable-full-trino-compatibility/progress.md#2026-12-18--75-дистрибутивы-020).
+Проверки не охватывают free-threaded Python, Windows или внешний вход.
 
 Базовая установка не должна требовать Kerberos/GSSAPI native prerequisites.
 Optional auth extras проверяются отдельно; отсутствие внешнего realm/provider
