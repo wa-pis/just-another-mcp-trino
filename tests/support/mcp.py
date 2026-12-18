@@ -6,9 +6,10 @@ import os
 import sys
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
+from typing import TextIO
 
 from mcp import Client
-from mcp.client.stdio import StdioServerParameters
+from mcp.client.stdio import StdioServerParameters, stdio_client
 
 from support.wire import WireCoordinator
 
@@ -19,6 +20,7 @@ async def mcp_client(
     *,
     environment: Mapping[str, str] | None = None,
     timeout_seconds: float = 10,
+    errlog: TextIO | None = None,
 ) -> AsyncIterator[Client]:
     env = {key: value for key, value in os.environ.items() if not key.startswith("TRINO_")}
     env.update(environment or {})
@@ -33,5 +35,6 @@ async def mcp_client(
     server = StdioServerParameters(
         command=sys.executable, args=["-m", "just_another_mcp_trino"], env=env
     )
-    async with Client(server, read_timeout_seconds=timeout_seconds, cache=None) as client:
+    transport = server if errlog is None else stdio_client(server, errlog=errlog)
+    async with Client(transport, read_timeout_seconds=timeout_seconds, cache=None) as client:
         yield client

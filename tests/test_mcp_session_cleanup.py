@@ -232,6 +232,58 @@ def test_broken_managed_connection_cancels_then_retires_and_attempts_known_rollb
     ]
 
 
+def test_unconfirmed_cancel_at_result_limit_retires_the_transaction_before_commit() -> None:
+    sql = "SELECT n FROM fixture"
+    query_id = "transaction-limited-result"
+    page = f"/v1/statement/{query_id}/1"
+    next_page = f"/v1/statement/{query_id}/2"
+
+    def respond(request: WireRequest) -> WireResponse:
+        if request.method == "GET":
+            assert request.path == page
+            _context(request)
+            return WireResponse(coordinator.page(query_id, next_path=next_page))
+        if request.method == "DELETE":
+            assert request.path == next_page
+            return WireResponse(status=503)
+        if request.body == "START TRANSACTION":
+            return _start_response(coordinator, request)
+        if request.body == "ROLLBACK":
+            _post(request, "ROLLBACK", _TX)
+            return WireResponse(status=503)
+        _post(request, sql, _TX)
+        return WireResponse(
+            coordinator.page(
+                query_id, columns=[column("n", "bigint")], data=[[1], [2]], next_path=page
+            )
+        )
+
+    async def run() -> None:
+        async with mcp_client(coordinator, environment=_FULL) as client:
+            handle = await _start(client)
+            result = await client.call_tool(
+                "execute", {"sql": sql, "session_id": handle, "max_rows": 1}
+            )
+            details = _error(result)
+            assert details["query_id"] == query_id
+            assert details["error_name"] == "TRINO_RESULT_INCOMPLETE"
+            assert details["outcome"] == "outcome_unknown"
+            assert "rolled back" not in details["message"].casefold()
+            assert _error(await _execute(client, "COMMIT", handle)) == _error(
+                await _execute(client, "COMMIT", _UNKNOWN)
+            )
+
+    with WireCoordinator(respond) as coordinator:
+        asyncio.run(run())
+    assert [(r.method, r.path, r.body) for r in coordinator.requests] == [
+        ("POST", "/v1/statement", "START TRANSACTION"),
+        ("POST", "/v1/statement", sql),
+        ("GET", page, ""),
+        ("DELETE", next_page, ""),
+        ("POST", "/v1/statement", "ROLLBACK"),
+    ]
+
+
 def test_explicit_close_does_not_rollback_an_active_lease() -> None:
     active = Event()
     release = Event()

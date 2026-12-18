@@ -386,6 +386,7 @@ class ResultSession(_CoordinatorSession):
         self.statement_request_sent = False
         self.statement_query_id: str | None = None
         self.statement_terminal_id: str | None = None
+        self.statement_has_continuation = False
         self.statement_method: str | None = None
         self.statement_http_status: int | None = None
         self.statement_bound_parameters = False
@@ -432,6 +433,7 @@ class ResultSession(_CoordinatorSession):
         self.statement_request_sent = False
         self.statement_query_id = None
         self.statement_terminal_id = None
+        self.statement_has_continuation = False
         self.statement_method = None
         self.statement_http_status = None
         self.statement_bound_parameters = False
@@ -528,13 +530,14 @@ class ResultSession(_CoordinatorSession):
                     self.statement_request_sent = True
                     self.statement_query_id = None
                     self.statement_terminal_id = None
+                    self.statement_has_continuation = False
         try:
             response = super().send(request, **kwargs)
         except Exception:
-            if cursor_delete and stop is not None and stop.is_set():
+            if cursor_delete:
                 _log_unconfirmed_cancellation()
             raise
-        if cursor_delete and stop is not None and stop.is_set() and response.status_code != 204:
+        if cursor_delete and response.status_code != 204:
             _log_unconfirmed_cancellation(response.status_code)
         if self._request_deadline is not None:
             try:
@@ -644,6 +647,9 @@ class ResultSession(_CoordinatorSession):
                     )
                 if _terminal_query_page(payload):
                     self.statement_terminal_id = query_id
+                    self.statement_has_continuation = False
+                elif isinstance(payload.get("nextUri"), str):
+                    self.statement_has_continuation = True
                 self._observe_cancellation_target(response, payload, query_id, **kwargs)
         if isinstance(payload, dict) and not payload.get("error"):
             if self._spooled is not None:

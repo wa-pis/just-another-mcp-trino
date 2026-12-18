@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 from threading import Event
 from typing import Any
 
@@ -20,6 +21,7 @@ _WRITE = f"INSERT INTO memory.default.fixture VALUES ('{_PRIVATE}')"
 _READ = "SELECT 12"
 _RECOVERY = "SELECT 34"
 _PRIVATE_URI = "fixture-private-page-token"
+_PRIVATE_DELETE = "fixture-private-delete-response"
 _QUERY_ID = "fixture-deadline-query"
 _PAGE = f"/v1/statement/executing/{_QUERY_ID}/1?token={_PRIVATE_URI}"
 _MISSING_HANDLE = "A" * 43
@@ -140,7 +142,12 @@ def test_stdio_initial_timeout_does_not_invent_query_id_cancel_or_retry(
     ]
 
 
-def test_stdio_managed_page_timeout_cancels_once_without_blocking_independent_calls() -> None:
+@pytest.mark.parametrize(
+    "delete_status", [204, 500, None], ids=["delete-confirmed", "delete-rejected", "delete-lost"]
+)
+def test_stdio_managed_page_timeout_cancels_once_without_blocking_independent_calls(
+    delete_status: int | None, tmp_path: Path
+) -> None:
     entered = Event()
     release = Event()
 
@@ -162,7 +169,12 @@ def test_stdio_managed_page_timeout_cancels_once_without_blocking_independent_ca
             return WireResponse(disconnect=True)
         assert request.method == "DELETE"
         release.set()
-        return WireResponse(status=204)
+        if delete_status is None:
+            return WireResponse(disconnect=True)
+        return WireResponse(
+            status=delete_status,
+            raw_body=_PRIVATE_DELETE.encode() if delete_status != 204 else None,
+        )
 
     async def run() -> None:
         async with mcp_client(
@@ -174,6 +186,7 @@ def test_stdio_managed_page_timeout_cancels_once_without_blocking_independent_ca
                 "TRINO_MAX_SESSIONS": "2",
                 "TRINO_MAX_SESSIONS_PER_CLIENT": "2",
             },
+            errlog=errlog,
         ) as client:
             primary = await _open(client)
             other = await _open(client)
@@ -194,7 +207,7 @@ def test_stdio_managed_page_timeout_cancels_once_without_blocking_independent_ca
                     _QUERY_TIMEOUT,
                     query_id=_QUERY_ID,
                     outcome="outcome_unknown",
-                    private=(primary,),
+                    private=(primary, _PRIVATE_DELETE),
                 )
             finally:
                 release.set()
@@ -211,7 +224,8 @@ def test_stdio_managed_page_timeout_cancels_once_without_blocking_independent_ca
                 await client.call_tool("close_session", {"session_id": replacement})
             ) == {"closed": True}
 
-    with WireCoordinator(respond) as coordinator:
+    stderr_path = tmp_path / "deadline-cancellation.stderr"
+    with WireCoordinator(respond) as coordinator, stderr_path.open("w", encoding="utf-8") as errlog:
         asyncio.run(run())
     assert [(request.method, request.body) for request in coordinator.requests] == [
         ("POST", _WRITE),
@@ -220,6 +234,17 @@ def test_stdio_managed_page_timeout_cancels_once_without_blocking_independent_ca
         ("DELETE", ""),
         ("POST", _RECOVERY),
     ]
+    stderr = stderr_path.read_text(encoding="utf-8")
+    assert all(value not in stderr for value in (_PRIVATE, _PRIVATE_URI, _PRIVATE_DELETE))
+    assert "rolled back" not in stderr.casefold()
+    assert "canceled successfully" not in stderr.casefold()
+    warning = "Trino did not confirm statement cancellation"
+    if delete_status == 204:
+        assert warning not in stderr
+    else:
+        assert stderr.count(warning) == 1
+        if delete_status is not None:
+            assert f"{warning} (HTTP {delete_status})" in stderr
 
 
 def test_stdio_page_request_timeout_preserves_query_id_without_write_uncertainty() -> None:

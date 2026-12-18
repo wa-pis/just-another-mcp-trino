@@ -592,7 +592,11 @@ class TrinoClient:
             self._require_metadata_fits(result)
             check_deadline()
             if isinstance(result, StatementResult) and result.completion != "completed":
-                if control is not None:
+                if control is not None or (
+                    previous_transaction is not None and active_http.statement_has_continuation
+                ):
+                    # Cursor cleanup cannot prove that the active transaction
+                    # is safe to reuse, particularly if DELETE is declined.
                     raise unknown_transaction(result.query_id)
                 raise ExecutionError(
                     self._safe_message(
