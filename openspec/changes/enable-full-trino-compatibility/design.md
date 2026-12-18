@@ -136,7 +136,7 @@ MCP isError=true и структурированные безопасные diag
 сценарии подтвердить на живом Trino. CALL проверить процедурой disposable fixture
 либо контролируемой встроенной процедурой над созданным тестовым запросом.
 Транзакционные ограничения Memory записывать как ограничения connector; lifecycle
-BEGIN/COMMIT/ROLLBACK обязательно проверить на wire fixtures и, где доступно,
+START TRANSACTION/COMMIT/ROLLBACK обязательно проверить на wire fixtures и, где доступно,
 на поддерживающем connector. Внешние auth services не требуются для unit/contract
 tests; отсутствие live infrastructure честно отмечается в матрице.
 

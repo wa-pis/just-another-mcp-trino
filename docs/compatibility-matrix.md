@@ -564,8 +564,8 @@ coordinator цифры. Нельзя добавлять capability без док
 
 Документация [драйвера 0.341.0](https://pypi.org/project/trino/0.341.0/) описывает
 JWT/OAuth2/certificate, Kerberos/GSSAPI extras и spooled encodings `json`,
-`json+lz4`, `json+zstd`. Сервер 0.1.1 пока настраивает только none/Basic,
-проверяемый TLS и CA bundle. Ветка расширяет аутентификацию в 5.2, а в 5.3
+`json+lz4`, `json+zstd`. База 0.1.1 поддерживала только none/Basic,
+проверяемый TLS и CA bundle. Версия 0.2.0 расширяет аутентификацию в 5.2, а в 5.3
 добавляет OAuth2 с интерактивным входом через coordinator; 5.4 добавляет
 optional Kerberos/GSSAPI, 5.5 добавляет явный выбор spooled encoding. Внешний OAuth
 provider или realm для контрактных тестов не требуется; успешный внешний
@@ -717,7 +717,7 @@ Spatial и дополнительные cases сверяются также с �
 | VER-07 Timeout/cancel/write ambiguity | `verified-contract` и `verified-live` DEADLINE/CANCEL: два лимита, единственная отправка, отложенные и выполняющиеся запросы отменяются по таймауту, MCP notification или EOF. `verified-contract` ERROR-contract: категории ошибок до и после возможной отправки SQL; WRITE-FAULT-contract: отказ DELETE и поздняя нативная ошибка. `verified-live` WRITE-FAULT-live: один INSERT и один COMMIT действительно завершились; MCP не подтвердил неизвестный ему исход. `verified-contract` LOAD-contract: насыщенный stdio EOF подтверждает отмену каждой активной операции и очистку транзакций. | Controlled coordinator failures, accepted write with lost response, lost rollback/cancel; bounded cleanup, единственный submission, truthful outcome_unknown. | 6.1–6.4, 6.6 |
 | VER-08 Limits/concurrency | LIMIT-contract проверяет точные лимиты строк и байтов и целостность результата; SES-contract подтверждает изоляцию двух MCP-подключений. SES-limits-contract охватывает квоты сессий, истечение срока и параллельные операции на разных подключениях к Trino. `verified-contract` LOAD-contract: предел активных/ожидающих операций, перегрузка, дедлайн очереди, изоляция managed/stateless/legacy и штатный EOF. | Boundary bytes/metadata/rows плюс bounded parallel workload, quotas, same-ID serialization, shutdown; ни одной утечки состояния. | 4.2, 6.5–6.6 |
 | VER-09 MCP/Python/packaging | `verified-contract` X-contract и `verified-live` X-live совместимых read tools и нового execute через stdio. PY-contract: матрица Python 3.11–3.14 для checkout. `verified-contract` PKG-contract: чистые установки wheel и sdist 0.2.0 на всех четырёх версиях, без auth extras. `verified-live` PKG-live: оба установленных пакета на CPython 3.13.14 и Trino 484 HTTPS Basic. | Existing read-tools и new execute по MCP; Python table ниже, wheel+sdist clean install и representative read/full call из установленного пакета. | 7.3, 7.5 |
-| VER-10 Сравнение и завершение | `verified-live` B-live — исторический baseline; AKKO-live — отдельный повтор на `408fac7` с Akko 0.10.2: 19 общих read-вызовов на сервер; 105 и 106 проверок соответственно. Совпадающие значения, различия форматов и сигнализация ошибок описаны в [сравнении](comparison.md#current-checkout-comparison). | Одинаковые данные, права и запросы; различия формата и сигнализации ошибок отражены отдельно. Отчёт различает вызовы MCP и проверки; производительность не сравнивается. Итоговая сверка задач и доказательств — 7.6. | 7.1–7.2, 7.6 |
+| VER-10 Сравнение и завершение | `verified-live` B-live — исторический baseline; AKKO-live — отдельный повтор на `408fac7` с Akko 0.10.2: 19 общих read-вызовов на сервер; 105 и 106 проверок соответственно. Совпадающие значения, различия форматов и сигнализация ошибок описаны в [сравнении](comparison.md#current-checkout-comparison). | Одинаковые данные, права и запросы; различия формата и сигнализации ошибок отражены отдельно. Отчёт различает вызовы MCP и проверки; производительность не сравнивается. Итоговая сверка задач и доказательств — в [журнале 7.6](../openspec/changes/enable-full-trino-compatibility/progress.md#2026-12-18--76-итоговая-сверка). | 7.1–7.2, 7.6 |
 
 ## Python и поставка
 
@@ -741,6 +741,21 @@ Ubuntu 24.04 x86_64; [прогон 0.2.0](https://github.com/wa-pis/just-another
 Optional auth extras проверяются отдельно; отсутствие внешнего realm/provider
 не блокирует unit/contract suite и не превращается в фиктивный live success.
 Публичная публикация пакета и hosted HTTP MCP не являются критерием этого change.
+
+## Границы итогового прогона
+
+Стенды подтверждают Trino 484 и указанные в матрице каталоги. Memory не
+выполняет UPDATE/DELETE/MERGE и не подтверждает откат записи; видимый эффект
+COMMIT и ROLLBACK проверен отдельно на Hive. Для составных ключей MAP
+используется tagged raw с ограниченной обратимостью. Округление VARIANT или
+других значений на стороне coordinator нельзя исправить после получения raw.
+
+Без авторизации и с HTTPS Basic проверены живые подключения. JWT, mTLS,
+OAuth2 и Kerberos/GSSAPI имеют контрактные проверки; успешные подключения к
+реальным провайдерам и внешняя авторизация коннекторов не проверялись. Для
+spooling на Trino проверен COORDINATOR_PROXY; внешний storage, worker redirect
+и SSE-C отдельно остаются `available-unverified`. Проверки закрытия относятся
+к штатному MCP EOF и обработанным ошибкам транспорта.
 
 ## Как обновлять evidence
 

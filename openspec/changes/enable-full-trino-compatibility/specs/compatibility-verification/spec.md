@@ -74,7 +74,7 @@
 
 ### Requirement: Состояние, транзакции и изоляция
 
-Проверки SHALL подтверждать сохранение USE/SET/RESET, ролей, prepared statements и transaction identifiers только в соответствующей управляемой сессии. BEGIN/COMMIT/ROLLBACK и ошибки транзакции MUST проверяться согласно возможностям connector. Успешный mock-ответ MUST NOT считаться доказательством реального rollback данных.
+Проверки SHALL подтверждать сохранение USE/SET/RESET, ролей, prepared statements и transaction identifiers только в соответствующей управляемой сессии. START TRANSACTION/COMMIT/ROLLBACK и ошибки транзакции MUST проверяться согласно возможностям connector. Успешный mock-ответ MUST NOT считаться доказательством реального rollback данных.
 
 #### Scenario: Два независимых контекста
 
