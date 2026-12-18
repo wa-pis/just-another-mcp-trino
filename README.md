@@ -174,3 +174,15 @@ uv run --locked mypy
 
 Базовые тесты используют локальные протокольные fixtures. Для live-проверок
 записи используйте только [одноразовый Trino](docs/local-trino.md).
+
+Сборка из checkout и проверка чистой установки на одной версии Python:
+
+```sh
+uv build --no-sources
+sh scripts/check_package_artifacts.sh 3.13.14
+```
+
+Первая команда помещает wheel и sdist в `dist/`. Вторая независимо
+устанавливает каждый формат во временное окружение и запускает установленную
+команду `just-another-mcp-trino` через stdio. В CI та же проверка
+выполняется на Python 3.11–3.14.

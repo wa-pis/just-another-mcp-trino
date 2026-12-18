@@ -60,3 +60,6 @@ jobs:
           test_home=$(mktemp -d)
           env -i HOME="$test_home" PATH="$PATH" CI=true NO_PROXY=127.0.0.1,localhost \
             .venv/bin/python -m pytest -q
+
+      - name: Проверить чистую установку wheel и sdist
+        run: sh scripts/check_package_artifacts.sh "$UV_PYTHON"
