@@ -1,0 +1,90 @@
+{
+  "id": "CODEX-PYPI-HIVE-CLOSE-live",
+  "status": "verified-live",
+  "package": {
+    "name": "just-another-mcp-trino",
+    "version": "0.2.0",
+    "source": "PyPI",
+    "release_commit": "f74d1e76aa81e661aad142ceac57098d277be365",
+    "install_command": "uv --no-config tool install --python 3.13 --default-index https://pypi.org/simple/ 'just-another-mcp-trino==0.2.0'"
+  },
+  "environment": {
+    "client": "Codex App Server",
+    "client_version": "0.179.0-alpha.5.1",
+    "mcp_transport": "stdio",
+    "tool_call_method": "mcpServer/tool/call",
+    "python": "3.13.14",
+    "os": "macOS arm64",
+    "trino_driver": "0.341.0",
+    "trino": "484",
+    "access_mode": "full",
+    "connector": "Hive",
+    "fixture": "disposable local HTTPS with Basic auth, Hive file metastore on tmpfs",
+    "hive_single_statement_writes": false
+  },
+  "method": {
+    "tools": [
+      "open_session",
+      "execute",
+      "close_session"
+    ],
+    "managed_session": true,
+    "sql_sequence": [
+      "START TRANSACTION",
+      "INSERT INTO hive.<owned_schema>.events VALUES (2)"
+    ],
+    "explicit_sql_end_statement_sent": false,
+    "observer": "independent Trino connection, table readback and coordinator audit for the test source"
+  },
+  "case": {
+    "id": "close_open_write_transaction",
+    "expected": {
+      "close_result": {
+        "closed": true
+      },
+      "pending_insert_update_count": 1,
+      "independent_rows_after": [
+        [
+          1
+        ]
+      ],
+      "open_transactions_after": 0,
+      "finished_rollbacks": 1,
+      "commit_submissions": 0,
+      "stale_handle_rejected": true
+    },
+    "actual": {
+      "close_result": {
+        "closed": true
+      },
+      "pending_insert_update_count": 1,
+      "independent_rows_before": [
+        [
+          1
+        ]
+      ],
+      "independent_rows_after": [
+        [
+          1
+        ]
+      ],
+      "open_transactions_before": 1,
+      "open_transactions_after": 0,
+      "finished_rollbacks": 1,
+      "commit_submissions": 0,
+      "stale_handle_rejected": true,
+      "repeated_close_rejected": true,
+      "stale_probe_query_id": null,
+      "stale_probe_sql_submissions": 0
+    }
+  },
+  "cleanup": {
+    "owned_schema_removed": true,
+    "fixture_container_removed": true,
+    "fixture_runtime_removed": true,
+    "global_codex_config_unchanged": true,
+    "existing_trino_local_mode": "read-only",
+    "temporary_full_mcp_config_persisted": false
+  },
+  "scope": "Explicit close_session on an idle managed session with a known open Hive write transaction; does not test timeout, disconnect, an active query, or rollback failure."
+}
