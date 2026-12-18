@@ -7,66 +7,10 @@ MCP-сервер на Python для Trino. Он подключается к Code
 
 ## Быстрый старт
 
-Нужны CPython 3.11–3.14, [uv](https://docs.astral.sh/uv/) и доступ к
-координатору Trino. Выполните в checkout проекта:
-
-```sh
-uv sync --locked
-if [ ! -e .env ]; then
-  (umask 077; cp .env.example .env)
-fi
-```
-
-В `.env` укажите `TRINO_HOST` без схемы и порта, `TRINO_USER` и, для
-Basic, `TRINO_PASSWORD`. HTTPS на порту 443 используется по умолчанию.
-Если у Trino другой порт, укажите `TRINO_PORT`; если сертификат подписан
-частным CA, укажите путь к его PEM в `TRINO_CA_BUNDLE`. Пароли и ключи
-храните вне Git.
-
-```sh
-uv run --locked just-another-mcp-trino --env-file .env
-```
-
-Команда ожидает MCP-клиента на stdin/stdout. Конфигурация проверяется при
-запуске; просмотр списка инструментов и вызов `get_capabilities` не
-обращаются к Trino. Dotenv загружается только с `--env-file`, переменные
-процесса имеют приоритет. См. [примеры подключения и настройки](docs/configuration.md).
-
-## Подключить MCP-клиент
-
-Замените пути на абсолютные. Если клиент не находит `uv`, укажите путь
-к его исполняемому файлу в `command`.
-
-В [Codex](https://developers.openai.com/codex/mcp/) добавьте в
-`~/.codex/config.toml`:
-
-```toml
-[mcp_servers.trino]
-command = "uv"
-args = [
-  "--directory", "/absolute/path/just-another-mcp-trino",
-  "run", "--locked", "just-another-mcp-trino",
-  "--env-file", "/absolute/path/just-another-mcp-trino/.env",
-]
-```
-
-В [Claude Desktop](https://py.sdk.modelcontextprotocol.io/get-started/real-host/#claude-desktop)
-добавьте запись в `claude_desktop_config.json` и перезапустите клиент:
-
-```json
-{
-  "mcpServers": {
-    "trino": {
-      "command": "uv",
-      "args": [
-        "--directory", "/absolute/path/just-another-mcp-trino",
-        "run", "--locked", "just-another-mcp-trino",
-        "--env-file", "/absolute/path/just-another-mcp-trino/.env"
-      ]
-    }
-  }
-}
-```
+[Установка и первый запрос к Trino](docs/getting-started.md): установка из PyPI
+после релиза, сборка из исходников на GitHub и настройка Codex или Claude Desktop.
+Версия 0.2.0 пока не опубликована на PyPI. [Справочник подключения](docs/configuration.md)
+описывает все параметры Trino.
 
 ## Чтение и результаты
 
