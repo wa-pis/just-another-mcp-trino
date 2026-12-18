@@ -1,0 +1,94 @@
+{
+  "id": "CODEX-PYPI-HIVE-EOF-live",
+  "status": "verified-live",
+  "package": {
+    "name": "just-another-mcp-trino",
+    "version": "0.2.0",
+    "source": "PyPI",
+    "release_commit": "f74d1e76aa81e661aad142ceac57098d277be365",
+    "install_command": "uv --no-config tool install --python 3.13 --default-index https://pypi.org/simple/ 'just-another-mcp-trino==0.2.0'"
+  },
+  "environment": {
+    "client": "Codex App Server",
+    "client_version": "0.179.0-alpha.5.1",
+    "mcp_transport": "stdio",
+    "tool_call_method": "mcpServer/tool/call",
+    "python": "3.13.14",
+    "os": "macOS arm64",
+    "trino_driver": "0.341.0",
+    "trino": "484",
+    "access_mode": "full",
+    "connector": "Hive",
+    "fixture": "disposable local HTTPS with Basic auth, Hive file metastore on tmpfs",
+    "hive_single_statement_writes": false,
+    "session_idle_ttl_seconds": 180
+  },
+  "method": {
+    "tools": [
+      "open_session",
+      "execute"
+    ],
+    "baseline_sql": "INSERT INTO hive.<owned_schema>.events VALUES (1)",
+    "sql_sequence": [
+      "START TRANSACTION",
+      "INSERT INTO hive.<owned_schema>.events VALUES (2)"
+    ],
+    "managed_session": true,
+    "explicit_sql_end_statement_sent": false,
+    "disconnect": "A test relay forwarded Codex's MCP stdio traffic. With the transaction idle after INSERT, it closed the running MCP package process's stdin, kept reading its stdout and waited for normal exit. The Codex App Server was still running.",
+    "observer": "Independent Trino connection, table readback and coordinator audit for the test source.",
+    "baseline_autocommit": true
+  },
+  "case": {
+    "id": "stdio_eof_with_open_write_transaction",
+    "expected": {
+      "package_exit_code": 0,
+      "close_session_calls": 0,
+      "independent_rows_after": [
+        [
+          1
+        ]
+      ],
+      "open_transactions_after": 0,
+      "finished_rollbacks": 1,
+      "commit_submissions": 0
+    },
+    "actual": {
+      "pending_insert_update_count": 1,
+      "package_alive_at_eof": true,
+      "package_exit_code": 0,
+      "codex_app_server_still_running": true,
+      "close_session_calls": 0,
+      "independent_rows_before": [
+        [
+          1
+        ]
+      ],
+      "independent_rows_after": [
+        [
+          1
+        ]
+      ],
+      "open_transactions_before": 1,
+      "open_transactions_after": 0,
+      "terminal_statements_before": [],
+      "terminal_statements_after": [
+        [
+          "ROLLBACK",
+          "FINISHED"
+        ]
+      ],
+      "finished_rollbacks": 1,
+      "commit_submissions": 0
+    }
+  },
+  "cleanup": {
+    "owned_schema_removed": true,
+    "fixture_container_removed": true,
+    "fixture_runtime_removed": true,
+    "global_codex_config_unchanged": true,
+    "existing_trino_local_mode": "read-only",
+    "temporary_full_mcp_config_persisted": false
+  },
+  "scope": "Controlled stdin EOF delivered to a running MCP package on an idle managed session with an open Hive write transaction. Does not verify normal application shutdown, signal-based process termination, an active query, or rollback failure."
+}

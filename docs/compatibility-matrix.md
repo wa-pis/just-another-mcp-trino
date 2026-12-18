@@ -101,6 +101,13 @@ DOC-live — к 7.4; PKG-contract и PKG-live — к 7.5.
   ровно один `ROLLBACK` со статусом `FINISHED`; открытых транзакций не осталось.
   Независимый `SELECT` увидел прежнюю строку, а новая не сохранилась.
   Повторное использование `session_id` отклонено до отправки SQL в Trino.
+- **CODEX-PYPI-HIVE-EOF-live** — [отчёт прогона](evidence/codex-pypi-020-hive-eof-trino-484.json):
+  `INSERT` в управляемой сессии выполнен через Codex App Server 0.179.0-alpha.5.1
+  и пакет 0.2.0 из PyPI на отдельном Trino 484 с Hive file metastore и HTTPS Basic.
+  После контролируемого EOF на `stdin` MCP-процесс завершился с кодом `0`.
+  Вызовов `close_session` не было. Trino подтвердил один `ROLLBACK` со статусом
+  `FINISHED`. Команд `COMMIT` не было, открытых транзакций не осталось. Независимый `SELECT`
+  до и после EOF вернул `[[1]]`: незавершённая вставка не сохранилась.
 - **DOC-live** — [README](../README.md), [настройка](configuration.md),
   [миграция](migration.md), [JSON-кодеки](result-codecs.md). В 7.4 разобраны
   конфигурации Codex/Claude Desktop, их команды выполнены через MCP stdio
@@ -639,7 +646,7 @@ provider или realm для контрактных тестов не требу
 | SES-03 Prepared statements | `verified-contract` SES-prepared-contract и `verified-live` SES-prepared-live: нативные команды сохраняют и удаляют оператор только в своём ID; удалённое имя даёт NOT_FOUND (5). Используйте SQL USING для параметров именованного оператора; вложенная привязка текущим драйвером отклоняется Trino (80). | PREPARE → EXECUTE/USING → DESCRIBE INPUT/OUTPUT → DEALLOCATE одним ID; два ID с одинаковыми именами не делятся prepared SQL. | 4.4 |
 | SES-04 Настоящая транзакция | `verified-contract` SES-tx-contract и `verified-live` SES-tx-live: два активных ID, нативные COMMIT/ROLLBACK, отказ из-за аборта и очистка. Memory INSERT даёт AUTOCOMMIT_WRITE_CONFLICT (25); после ROLLBACK исходные данные сохранены. CORPUS-live: в Hive независимое соединение увидело запись после COMMIT, а строки двух других транзакций отсутствуют после SQL ROLLBACK и close_session. [CODEX-PYPI-HIVE-live](evidence/codex-pypi-020-hive-trino-484.json): явные COMMIT и ROLLBACK через Codex с пакетом 0.2.0 из PyPI. | Wire START → started ID → statement → COMMIT/ROLLBACK → clear ID; connector rejection остаётся ошибкой. Live rollback данных заявляется только после фактического подтверждения на поддерживающем connector. | 4.5, 7.1 |
 | SES-05 Конкурентность и срок жизни | `verified-contract` SES-limits-contract: квота MCP-сервера и клиента, немедленный отказ занятой сессии, независимые операции и истечение сессий. DEADLINE-contract: worker wait и сетевая операция ограничены, занятой handle не мешает другому. LOAD-contract: одновременно выполняются независимые вызовы, переполнение и дедлайн общей очереди не создают новую сессию. | Одновременно выполняется не более одной операции на ID; занятой ID отклоняет новые операции после получения рабочего слота, другой ID независим в пределах общей квоты. Квоты, абсолютный срок и idle TTL ограничены; истечение не прерывает исполнение активного SQL. | 4.2, 6.1, 6.6 |
-| SES-06 Освобождение без implicit COMMIT | `verified-contract` SES-cleanup-contract: закрытие, истечение, EOF и broken connection выводят handle из обращения; DELETE активного курсора предшествует попытке ROLLBACK; неопределённый исход не выдаётся за успех. `verified-live` SES-cleanup-live: close, idle expiry и idle stdio EOF подтверждены coordinator; ноль COMMIT в этом сценарии. CORPUS-live: close_session с записью в Hive отправил один ROLLBACK, независимый SELECT подтвердил отсутствие новой строки. [CODEX-PYPI-HIVE-CLOSE-live](evidence/codex-pypi-020-hive-close-trino-484.json): откат Hive при `close_session` через Codex с пакетом 0.2.0 из PyPI. LOAD-contract: несколько активных и простаивающих транзакций завершают cleanup при одном stdin EOF. | close/expiry/disconnect/broken connection: cancel, попытка ROLLBACK известной открытой транзакции, invalidation; потеря ответа не выдаётся за подтверждённый rollback. | 4.1–4.2, 4.6, 6.4, 6.6, 7.1 |
+| SES-06 Освобождение без implicit COMMIT | `verified-contract` SES-cleanup-contract: закрытие, истечение, EOF и broken connection выводят handle из обращения; DELETE активного курсора предшествует попытке ROLLBACK; неопределённый исход не выдаётся за успех. `verified-live` SES-cleanup-live: close, idle expiry и idle stdio EOF подтверждены coordinator; ноль COMMIT в этом сценарии. CORPUS-live: close_session с записью в Hive отправил один ROLLBACK, независимый SELECT подтвердил отсутствие новой строки. [CODEX-PYPI-HIVE-CLOSE-live](evidence/codex-pypi-020-hive-close-trino-484.json): откат Hive при `close_session` через Codex с пакетом 0.2.0 из PyPI. [CODEX-PYPI-HIVE-EOF-live](evidence/codex-pypi-020-hive-eof-trino-484.json): откат записи в Hive после EOF без `close_session`. LOAD-contract: несколько активных и простаивающих транзакций завершают cleanup при одном stdin EOF. | close/expiry/disconnect/broken connection: cancel, попытка ROLLBACK известной открытой транзакции, invalidation; потеря ответа не выдаётся за подтверждённый rollback. | 4.1–4.2, 4.6, 6.4, 6.6, 7.1 |
 
 ## 4. Result encoding
 
@@ -777,7 +784,9 @@ OAuth2 и Kerberos/GSSAPI имеют контрактные проверки; у
 реальным провайдерам и внешняя авторизация коннекторов не проверялись. Для
 spooling на Trino проверен COORDINATOR_PROXY; внешний storage, worker redirect
 и SSE-C отдельно остаются `available-unverified`. Проверки закрытия относятся
-к штатному MCP EOF и обработанным ошибкам транспорта.
+к штатному MCP EOF и обработанным ошибкам транспорта. В CODEX-PYPI-HIVE-EOF-live
+EOF подан на `stdin` работающего MCP-процесса; закрытие приложения Codex
+и принудительное завершение процесса этим прогоном не проверялись.
 
 ## Как обновлять evidence
 
