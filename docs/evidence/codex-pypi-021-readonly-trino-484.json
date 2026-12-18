@@ -1,0 +1,58 @@
+{
+  "id": "CODEX-PYPI-021-READONLY-live",
+  "status": "verified-live",
+  "package": {
+    "name": "just-another-mcp-trino",
+    "version": "0.2.1",
+    "source": "PyPI",
+    "release_commit": "15d09575d3d0136db379dc0f8cba8327c816f711"
+  },
+  "environment": {
+    "client": "Codex App Server",
+    "client_version": "0.179.0-alpha.5.1",
+    "profile": "trino-local",
+    "mcp_transport": "stdio",
+    "tool_call_method": "mcpServer/tool/call",
+    "trino": "484",
+    "fixture": "Local Trino over HTTPS Basic with the TPCH connector"
+  },
+  "cases": [
+    {
+      "tool": "get_capabilities",
+      "actual": {
+        "server_version": "0.2.1",
+        "access_mode": "read-only",
+        "statement_families": ["query", "metadata", "explain"]
+      }
+    },
+    {
+      "tool": "list_catalogs",
+      "actual": {"contains": "tpch"}
+    },
+    {
+      "tool": "query",
+      "sql": "SELECT count(*) FROM tpch.tiny.nation",
+      "actual": {"rows": [[25]]}
+    },
+    {
+      "tool": "execute",
+      "sql": "SELECT CAST(42 AS bigint), version()",
+      "actual": {"rows": [[42, "484"]]}
+    },
+    {
+      "tool": "execute",
+      "statement_family": "INSERT",
+      "target": "A table in an absent TPCH schema, checked with list_schemas",
+      "actual": {
+        "isError": true,
+        "message": "Only SELECT, WITH SELECT, and VALUES queries are allowed.",
+        "query_id": null,
+        "error_name": null,
+        "error_code": null,
+        "outcome": null
+      }
+    }
+  ],
+  "codex_configuration_changed": false,
+  "scope": "The installed 0.2.1 package with the existing read-only profile on a local fixture. No data was changed. Full mode and other connectors were not retested in this run."
+}

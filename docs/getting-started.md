@@ -24,6 +24,11 @@ MCP client. If you already have an active virtual environment, you can install
 the package into it with
 `python -m pip install 'just-another-mcp-trino==0.2.1'`.
 
+When upgrading, check the executable path in your MCP client's profile.
+Install into that same environment and restart the client so it starts a
+new server process. If the profile already points to the upgraded
+executable, keep its existing arguments and environment settings.
+
 ### From a GitHub release
 
 Download the wheel from the
@@ -127,10 +132,12 @@ not connect to a separate HTTP endpoint.
 
 ## Verify the access mode and connection
 
-1. Call `get_capabilities` with `{}`. Expect
-   `structuredContent.access_mode` to be `read-only`.
-   `tested_trino_version` identifies the Trino version used for testing.
-   Neither this call nor `tools/list` needs a connection to Trino.
+1. In a fresh MCP session, call `get_capabilities` with `{}`. Expect
+   `structuredContent.server_version` to be `0.2.1` and `access_mode` to
+   be `read-only`. Restart the client after upgrading if an earlier server
+   process is still running. Neither this call nor `tools/list` needs a
+   connection to Trino. Run `SELECT version()` to identify your coordinator;
+   `tested_trino_version` reports the version used for testing.
 2. Call `execute` with the following arguments. A successful response
    confirms that the MCP server can reach Trino and authenticate.
    `current_catalog` and `current_schema` may be `null` if you did not set
@@ -141,18 +148,14 @@ not connect to a separate HTTP endpoint.
 ```
 
 Use `list_catalogs`, `list_schemas`, and `list_tables` to find available
-objects. Trino checks read permissions for each table independently.
+objects. Trino checks read permissions for each table independently. See the
+[Codex read-only smoke test](compatibility-matrix.md#existing-evidence) for
+the installed 0.2.1 package on local Trino 484.
 
 ## Tools and results
 
-| Tool | Purpose |
-| --- | --- |
-| `list_catalogs()`, `list_schemas(catalog)` | Find catalogs and schemas. |
-| `list_tables(catalog, schema)`, `describe_table(catalog, schema, table)` | Look up tables, views, and column types. |
-| `query(sql, max_rows?)`, `explain(sql)` | Run one read query or get its plan without executing the query. |
-| `execute(sql, parameters?, session_id?, max_rows?)` | Run one statement in the configured access mode. |
-| `open_session(catalog?, schema?, timezone?, session_properties?)`, `close_session(session_id)` | Open or close a managed session. |
-| `get_capabilities()` | Check the access mode, limits, and tested versions. |
+See the [MCP tool reference](mcp-tools.md) for all ten tools, their input
+arguments, and when they require `full` mode or a managed session.
 
 `structuredContent.columns` contains Trino column names and types. Each
 entry in `rows` contains the corresponding positional values. For example,

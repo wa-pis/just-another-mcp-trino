@@ -1,8 +1,8 @@
 # Connect to Trino
 
-To connect with a username and password, set `TRINO_HOST`, `TRINO_USER`,
-and `TRINO_PASSWORD`. Enter the host without a scheme, port, or path.
-The default is HTTPS on port 443, with SQL restricted to reads.
+Configure the MCP process with `TRINO_*` environment variables, an explicit
+dotenv file, or both. The default is HTTPS on port 443, with SQL restricted to
+reads. The [example file](../.env.example) lists every supported variable.
 
 ## Get started with Basic authentication
 
@@ -33,13 +33,38 @@ Use this command in your MCP client:
 uv run --locked just-another-mcp-trino --env-file .env
 ```
 
-If the client starts in a different directory, use an absolute path to
-`.env` and run the command from the project directory, or use the absolute
-path to the installed `just-another-mcp-trino` executable. The server
-reads `.env` only if you pass `--env-file`. You can also set `TRINO_*` variables
-in the MCP process environment. If both sources set a variable, the environment
-wins. Restart the server process after changing these settings. Keep secrets
-outside Git.
+In an MCP client, prefer absolute paths to the installed
+`just-another-mcp-trino` executable and the dotenv file. If you use
+`uv run --locked` from source, run it from the project directory.
+
+## Command line and configuration precedence
+
+| Option | Effect |
+| --- | --- |
+| `-h`, `--help` | Print usage and exit without loading connection settings. |
+| `--version` | Print the installed server version and exit without loading connection settings. |
+| `--env-file` `PATH` | Load an existing dotenv file. Without this option, the server does not read `.env`. |
+
+Use `just-another-mcp-trino` or `python -m just_another_mcp_trino` from the
+environment where you installed the package. At startup, values in the MCP
+process environment override values in the dotenv file; built-in defaults
+apply when neither supplies a setting. Restart the MCP server after changing
+its settings. Keep secrets outside Git.
+
+The MCP transport is stdio. The MCP client starts the process, and the server
+uses stdout for protocol messages and stderr for diagnostics. The server does
+not listen on an MCP HTTP endpoint. The scheme and port below are for the
+separate connection from the MCP server to Trino.
+
+## Coordinator settings
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `TRINO_HOST` | Required | Coordinator hostname or IP address, without a scheme, embedded port, path, or credentials. |
+| `TRINO_USER` | Required | Trino query user. Set a different Basic login with `TRINO_AUTH_USER`. |
+| `TRINO_HTTP_SCHEME` | `https` | Use `http` only with no authentication, connector secrets, or custom CA. |
+| `TRINO_PORT` | `443` | Port from 1 to 65535. Set the port explicitly for HTTP, for example `8080`. |
+| `TRINO_CA_BUNDLE` | Default HTTPS trust bundle | Path to an existing CA bundle for verifying the HTTPS coordinator. |
 
 `tools/list` and `get_capabilities` don't connect to Trino. To test the
 connection, call `query` with
@@ -59,8 +84,8 @@ the old settings from both the file and the environment.
 
 | `TRINO_AUTH_MODE` | What to set besides `TRINO_HOST` and `TRINO_USER` |
 | --- | --- |
-| `none` | Nothing. For a local Trino without authentication, you can set `TRINO_HTTP_SCHEME=http` and the port, for example `8080`. |
-| `basic` | `TRINO_PASSWORD`. If the Basic login differs from the Trino query user, set `TRINO_AUTH_USER`. Otherwise, the server uses `TRINO_USER`. |
+| `none` | Nothing. For a local Trino without authentication, `TRINO_HTTP_SCHEME=http` is allowed. |
+| `basic` | A nonempty `TRINO_PASSWORD` that Basic auth can encode as Latin-1. Set `TRINO_AUTH_USER` if the Basic login differs from `TRINO_USER`. The Basic login cannot contain a colon. |
 | `jwt` | `TRINO_JWT_TOKEN`, without the `Bearer ` prefix or any whitespace. |
 | `certificate` | `TRINO_CLIENT_CERT` and `TRINO_CLIENT_KEY`, as paths to PEM files. The key must be unencrypted. The server checks the pair at startup. |
 | `oauth2` | A coordinator configured for OAuth2. `TRINO_OAUTH2_OPEN_BROWSER=true` lets the server open a local browser when a SQL request triggers a login challenge. It is off by default. |
@@ -75,9 +100,11 @@ and CA bundles require `https`. You cannot turn off TLS verification.
 The server uses the configured authentication method and ignores `.netrc`.
 
 OAuth2 doesn't open a browser during tool discovery or when opening a session.
-If login requires a browser and browser launches are disabled, the query
-returns an error explaining why. The server doesn't accept an OAuth2 client
-ID or secret for the client credentials flow.
+A successful login can serve multiple `execute` calls that reuse the same
+managed session. If login requires a browser and browser launches are disabled,
+the query returns an error explaining why. The server doesn't accept an OAuth2
+client ID or secret for the client credentials flow. See the [interactive
+sign-in example](codex.md#run-two-queries-with-one-login).
 
 For Kerberos, get a ticket with `kinit`, set `TRINO_AUTH_MODE=kerberos`,
 and run:
@@ -87,13 +114,19 @@ uv run --locked --extra kerberos just-another-mcp-trino --env-file .env
 ```
 
 For GSSAPI, replace `kerberos` with `gssapi` in the mode and the `--extra`
-argument. Set `KRB5_CONFIG` and `KRB5CCNAME` in the process environment
-if needed to select the system configuration and ticket cache. The default
-service name is `HTTP`; override it with `TRINO_KERBEROS_SERVICE_NAME`. You can
-also specify the client principal and service host separately. Mutual
-authentication defaults to `optional`. The client waits for a challenge
-before sending a token, and delegation is disabled. See the
-[template](../.env.example) for the other settings.
+argument. The native library reads `KRB5_CONFIG` and `KRB5CCNAME` from the
+process environment if you need to select a configuration file or ticket
+cache. Use the same environment for `kinit` and the MCP server. The server
+checks the matching extra and a valid ticket before sending SQL.
+
+| Variable | Default | Effect in `kerberos` or `gssapi` mode |
+| --- | --- | --- |
+| `TRINO_KERBEROS_PRINCIPAL` | Native credential selection | Select a client principal, for example `analyst@EXAMPLE.COM`. The Trino query user still comes from `TRINO_USER`. |
+| `TRINO_KERBEROS_SERVICE_NAME` | `HTTP` | Service part of the coordinator's principal, without a hostname or realm. |
+| `TRINO_KERBEROS_HOSTNAME_OVERRIDE` | Coordinator host | Override the host used for the Kerberos service principal. This does not change the HTTPS address. |
+| `TRINO_KERBEROS_MUTUAL_AUTHENTICATION` | `optional` | `required`, `optional`, or `disabled`. The default checks the server token if present. Trino 484 does not return a final Negotiate token. |
+| `TRINO_KERBEROS_FORCE_PREEMPTIVE` | `false` | Send a token before the first challenge when enabled. |
+| `TRINO_KERBEROS_DELEGATE` | `false` | Allow the backend to delegate Kerberos credentials when enabled. |
 
 Live checks on Trino 484 covered `none`, Basic with a trusted CA, RS256 JWT,
 mTLS, OAuth2 with a local Keycloak, and Kerberos/GSSAPI with a local MIT KDC.
@@ -113,13 +146,20 @@ TRINO_CLIENT_TAGS='["analytics","mcp"]'
 TRINO_SESSION_PROPERTIES='{"join_distribution_type":"AUTOMATIC"}'
 ```
 
-`TRINO_ROLES` is a JSON object keyed by `system` or a catalog name.
-Values are role names, uppercase `ALL`, or uppercase `NONE`.
-`TRINO_EXTRA_CREDENTIALS` is a JSON object with string-valued connector
-secrets. `TRINO_CLIENT_TAGS` is a JSON array of strings. Each map of
-properties, roles, or credentials and the list of tags are limited to
-32 entries and 4096 bytes after encoding. Trino decides which property
-values, catalogs, and roles are valid and available.
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `TRINO_CATALOG` | Unset | Initial catalog. |
+| `TRINO_SCHEMA` | Unset | Initial schema. The final connection context must include a catalog when a schema is set. |
+| `TRINO_TIMEZONE` | `UTC` | An available IANA timezone, for example `Europe/Paris`. |
+| `TRINO_SOURCE` | `just-another-mcp-trino` | Source label reported to the coordinator. |
+| `TRINO_ROLES` | `{}` | JSON object keyed by `system` or a catalog name. Values are plain role names, uppercase `ALL`, or uppercase `NONE`. |
+| `TRINO_CLIENT_TAGS` | `[]` | JSON array of strings, without commas or surrounding whitespace in individual tags. |
+| `TRINO_SESSION_PROPERTIES` | `{}` | JSON object of property names and string values. |
+| `TRINO_EXTRA_CREDENTIALS` | `{}` | JSON object of nonempty string-valued connector secrets. Requires HTTPS. |
+
+Each map and the list of tags are limited to 32 entries and 4096 bytes after
+encoding. Trino decides which property values, catalogs, and roles are
+valid and available.
 
 `open_session` accepts `catalog`, `schema`, `timezone`, and
 `session_properties`. These settings extend the startup context, replacing
@@ -134,8 +174,9 @@ For example, call `open_session` with
 `{"catalog":"tpch","schema":"tiny","timezone":"Europe/Paris"}`, then pass the
 returned `session_id` to `execute`.
 
-To enable writes, set `TRINO_ACCESS_MODE=full` before starting the process.
-With this mode, `execute` sends native SQL under your Trino user's permissions.
+`TRINO_ACCESS_MODE` defaults to `read-only`. To enable writes, set it to
+`full` before starting the process. In that mode, `execute` sends native SQL
+under your Trino user's permissions.
 The separate `query` and `explain` tools remain read-only. Statements that keep
 state (`USE`, `SET SESSION`, `PREPARE`, and transaction control) require a
 `session_id` in `full` mode. See the [session guide](mcp-sessions.md) for
@@ -165,8 +206,10 @@ for how these limits work.
 The default is `TRINO_RESULT_ENCODING=direct`. If the coordinator supports
 spooling, you can choose `json`, `json+lz4`, or `json+zstd`. If the coordinator
 returns a direct result, the server reads the rows normally. To retrieve
-segments outside the coordinator's origin, list trusted HTTPS origins without
-paths or credentials. Include the port if it differs from 443. For example:
+segments outside the coordinator's origin, set `TRINO_SPOOLING_ALLOWED_ORIGINS`
+to a JSON array of up to 16 distinct trusted HTTPS origins. The default is
+`[]`. Omit paths and credentials; include the port if it differs from 443.
+For example:
 
 ```dotenv
 TRINO_RESULT_ENCODING=json+zstd
