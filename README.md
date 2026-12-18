@@ -65,6 +65,26 @@ VARBINARY — объектом с `base64`; MAP с нестроковыми SQL-
 подключению только нужные права Trino: проверка SQL не изолирует поведение
 коннекторов и пользовательских функций.
 
+### Подключение `full` в Codex
+
+Добавьте отдельный MCP-сервер в [конфигурацию Codex](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#configure-with-configtoml) (`~/.codex/config.toml`):
+
+```toml
+[mcp_servers.trino-full]
+command = "/absolute/path/to/just-another-mcp-trino"
+args = ["--env-file", "/absolute/path/to/trino-full.env"]
+
+[mcp_servers.trino-full.env]
+TRINO_ACCESS_MODE = "full"
+```
+
+Если пакет установлен через `uv tool install`, каталог для `command` покажет
+`uv tool dir --bin`. В `trino-full.env` укажите
+[параметры отдельного тестового Trino](docs/configuration.md), включая данные
+для входа. Существующее подключение для чтения можно оставить как есть.
+Перезапустите Codex и вызовите `get_capabilities` у `trino-full`: поле
+`access_mode` должно быть `full`. Для записи, DDL и `CALL` используйте `execute`.
+
 На [одноразовом локальном стенде](docs/local-trino.md) замените
 `docs_example` на собственную существующую тестовую схему в каталоге
 `memory` и выполните каждую строку отдельным вызовом `execute`:

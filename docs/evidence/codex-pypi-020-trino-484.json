@@ -1,0 +1,146 @@
+{
+  "id": "CODEX-PYPI-live",
+  "status": "verified-live",
+  "package": {
+    "name": "just-another-mcp-trino",
+    "version": "0.2.0",
+    "source": "PyPI",
+    "release_commit": "f74d1e76aa81e661aad142ceac57098d277be365",
+    "install_command": "uv --no-config tool install --python 3.13 --default-index https://pypi.org/simple/ 'just-another-mcp-trino==0.2.0'"
+  },
+  "environment": {
+    "client": "Codex App Server",
+    "client_version": "0.179.0-alpha.5.1",
+    "mcp_transport": "stdio",
+    "tool_call_method": "mcpServer/tool/call",
+    "python": "3.13.14",
+    "os": "macOS arm64",
+    "trino_driver": "0.341.0",
+    "trino": "484",
+    "fixture": "disposable local HTTPS with Basic auth",
+    "catalogs": [
+      "memory",
+      "system",
+      "tpch"
+    ]
+  },
+  "cases": [
+    {
+      "id": "capabilities",
+      "tool": "get_capabilities",
+      "expected": {
+        "server_version": "0.2.0",
+        "access_mode": "full",
+        "statement_families_include": [
+          "dml",
+          "ddl",
+          "call"
+        ]
+      },
+      "actual": {
+        "server_version": "0.2.0",
+        "access_mode": "full",
+        "statement_families_include": [
+          "dml",
+          "ddl",
+          "call"
+        ],
+        "discovered_tool_count": 10
+      }
+    },
+    {
+      "id": "ddl",
+      "tool": "execute",
+      "expected": "Create an owned schema and table, add a nullable column, then drop the table and schema.",
+      "actual": {
+        "completed_update_types": [
+          "CREATE SCHEMA",
+          "CREATE TABLE",
+          "ADD COLUMN",
+          "DROP TABLE",
+          "DROP SCHEMA"
+        ],
+        "added_column_read_back": true,
+        "schema_absent_after_drop": true
+      }
+    },
+    {
+      "id": "insert_and_readback",
+      "tools": [
+        "execute",
+        "query"
+      ],
+      "sql_template": "INSERT INTO memory.<owned_schema>.events (id, value) VALUES (?, ?), (?, ?)",
+      "expected": {
+        "update_count": 2,
+        "persisted_rows": [
+          [
+            1,
+            "one",
+            null
+          ],
+          [
+            2,
+            "O'Reilly",
+            null
+          ]
+        ]
+      },
+      "actual": {
+        "update_count": 2,
+        "rows_read_through_codex": [
+          [
+            1,
+            "one",
+            null
+          ],
+          [
+            2,
+            "O'Reilly",
+            null
+          ]
+        ],
+        "rows_read_by_independent_connection": [
+          [
+            1,
+            "one",
+            null
+          ],
+          [
+            2,
+            "O'Reilly",
+            null
+          ]
+        ]
+      }
+    },
+    {
+      "id": "call_kill_own_query",
+      "tool": "execute",
+      "sql_template": "CALL system.runtime.kill_query(query_id => ?, message => ?)",
+      "expected": {
+        "only_target": "own TPCH test query",
+        "state_before": "RUNNING",
+        "state_after": "FAILED",
+        "target_error_code": "ADMINISTRATIVELY_KILLED"
+      },
+      "actual": {
+        "target": "own TPCH test query",
+        "update_type": "CALL",
+        "completion": "completed",
+        "state_before": "RUNNING",
+        "state_after": "FAILED",
+        "target_error_code": "ADMINISTRATIVELY_KILLED"
+      }
+    }
+  ],
+  "cleanup": {
+    "owned_schema_removed": true,
+    "fixture_container_removed": true,
+    "fixture_runtime_removed": true,
+    "global_codex_config_unchanged": true,
+    "existing_trino_local_mode": "read-only",
+    "temporary_full_mcp_config_persisted": false
+  },
+  "scope": "Codex App Server and the listed local Trino fixture; does not extend coverage to other clients, connectors, or Trino versions."
+}
