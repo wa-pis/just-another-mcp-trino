@@ -1,0 +1,343 @@
+{
+  "task": "2.5",
+  "checked_at_utc": "2026-12-16T19:17:07.958977+00:00",
+  "execution_boundary": "internal TrinoClient.execute_statement; no public MCP write tool",
+  "environment": "owned disposable Trino fixture; verified HTTPS and Basic authentication",
+  "trino_version": "484",
+  "driver_version": "0.341.0",
+  "package_version": "0.1.1",
+  "python_version": "3.13.14",
+  "limits": {
+    "max_rows": 10,
+    "max_result_bytes": 8192,
+    "query_timeout_seconds": 20
+  },
+  "sql_templates": "Generated schema and target query identifiers replaced by placeholders.",
+  "cases": [
+    {
+      "name": "select_exact_temporal_and_binary",
+      "sql_template": "SELECT TIMESTAMP '2024-01-02 03:04:05.123456789012' AS precise, X'00FF' AS payload",
+      "status": "verified-live",
+      "checks": {
+        "completed": true,
+        "query_id_available": true,
+        "not_truncated": true,
+        "no_truncation_reason": true,
+        "native_update_type": true,
+        "native_update_count": true,
+        "exact_rows": true,
+        "returned_row_count": true,
+        "exact_columns": true,
+        "native_warning_shape": true,
+        "no_fixture_warnings": true
+      },
+      "result": {
+        "columns": [
+          {
+            "name": "precise",
+            "type": "timestamp(12)"
+          },
+          {
+            "name": "payload",
+            "type": "varbinary"
+          }
+        ],
+        "rows": [
+          [
+            "2024-01-02T03:04:05.123456789012",
+            {
+              "base64": "AP8="
+            }
+          ]
+        ],
+        "row_count": 1,
+        "truncated": false,
+        "truncation_reason": null,
+        "update_type": null,
+        "update_count": null,
+        "warnings": [],
+        "completion": "completed",
+        "query_id_available": true
+      }
+    },
+    {
+      "name": "create_schema",
+      "sql_template": "CREATE SCHEMA memory.<owned_schema>",
+      "status": "verified-live",
+      "checks": {
+        "completed": true,
+        "query_id_available": true,
+        "not_truncated": true,
+        "no_truncation_reason": true,
+        "native_update_type": true,
+        "native_update_count": true,
+        "exact_rows": true,
+        "returned_row_count": true,
+        "exact_columns": true,
+        "native_warning_shape": true,
+        "no_fixture_warnings": true
+      },
+      "result": {
+        "columns": [],
+        "rows": [],
+        "row_count": 0,
+        "truncated": false,
+        "truncation_reason": null,
+        "update_type": "CREATE SCHEMA",
+        "update_count": null,
+        "warnings": [],
+        "completion": "completed",
+        "query_id_available": true
+      }
+    },
+    {
+      "name": "create_table",
+      "sql_template": "CREATE TABLE memory.<owned_schema>.statement_rows (id bigint, value varchar)",
+      "status": "verified-live",
+      "checks": {
+        "completed": true,
+        "query_id_available": true,
+        "not_truncated": true,
+        "no_truncation_reason": true,
+        "native_update_type": true,
+        "native_update_count": true,
+        "exact_rows": true,
+        "returned_row_count": true,
+        "exact_columns": true,
+        "native_warning_shape": true,
+        "no_fixture_warnings": true
+      },
+      "result": {
+        "columns": [],
+        "rows": [],
+        "row_count": 0,
+        "truncated": false,
+        "truncation_reason": null,
+        "update_type": "CREATE TABLE",
+        "update_count": null,
+        "warnings": [],
+        "completion": "completed",
+        "query_id_available": true
+      }
+    },
+    {
+      "name": "insert_zero",
+      "sql_template": "INSERT INTO memory.<owned_schema>.statement_rows SELECT CAST(0 AS bigint), CAST('zero' AS varchar) WHERE false",
+      "status": "verified-live",
+      "checks": {
+        "completed": true,
+        "query_id_available": true,
+        "not_truncated": true,
+        "no_truncation_reason": true,
+        "native_update_type": true,
+        "native_update_count": true,
+        "exact_rows": true,
+        "returned_row_count": true,
+        "exact_columns": true,
+        "native_warning_shape": true,
+        "no_fixture_warnings": true,
+        "affected_count_is_not_returned_row_count": true,
+        "independent_table_effect_matches_count": true
+      },
+      "result": {
+        "columns": [
+          {
+            "name": "rows",
+            "type": "bigint"
+          }
+        ],
+        "rows": [
+          [
+            0
+          ]
+        ],
+        "row_count": 1,
+        "truncated": false,
+        "truncation_reason": null,
+        "update_type": "INSERT",
+        "update_count": 0,
+        "warnings": [],
+        "completion": "completed",
+        "query_id_available": true
+      },
+      "verified_table_rows": []
+    },
+    {
+      "name": "insert_two",
+      "sql_template": "INSERT INTO memory.<owned_schema>.statement_rows VALUES (1, 'one'), (2, 'two')",
+      "status": "verified-live",
+      "checks": {
+        "completed": true,
+        "query_id_available": true,
+        "not_truncated": true,
+        "no_truncation_reason": true,
+        "native_update_type": true,
+        "native_update_count": true,
+        "exact_rows": true,
+        "returned_row_count": true,
+        "exact_columns": true,
+        "native_warning_shape": true,
+        "no_fixture_warnings": true,
+        "affected_count_is_not_returned_row_count": true,
+        "independent_table_effect_matches_count": true
+      },
+      "result": {
+        "columns": [
+          {
+            "name": "rows",
+            "type": "bigint"
+          }
+        ],
+        "rows": [
+          [
+            2
+          ]
+        ],
+        "row_count": 1,
+        "truncated": false,
+        "truncation_reason": null,
+        "update_type": "INSERT",
+        "update_count": 2,
+        "warnings": [],
+        "completion": "completed",
+        "query_id_available": true
+      },
+      "verified_table_rows": [
+        [
+          1,
+          "one"
+        ],
+        [
+          2,
+          "two"
+        ]
+      ]
+    },
+    {
+      "name": "call_kill_owned_query",
+      "sql_template": "CALL system.runtime.kill_query(query_id => <own_query_id>, message => 'disposable statement acceptance')",
+      "status": "verified-live",
+      "checks": {
+        "completed": true,
+        "query_id_available": true,
+        "not_truncated": true,
+        "no_truncation_reason": true,
+        "native_update_type": true,
+        "native_update_count": true,
+        "exact_rows": true,
+        "returned_row_count": true,
+        "exact_columns": true,
+        "native_warning_shape": true,
+        "no_fixture_warnings": true,
+        "own_target_was_running": true,
+        "own_target_was_killed": true
+      },
+      "result": {
+        "columns": [
+          {
+            "name": "metric_name",
+            "type": "varchar"
+          },
+          {
+            "name": "metric_value",
+            "type": "bigint"
+          }
+        ],
+        "rows": [],
+        "row_count": 0,
+        "truncated": false,
+        "truncation_reason": null,
+        "update_type": "CALL",
+        "update_count": null,
+        "warnings": [],
+        "completion": "completed",
+        "query_id_available": true
+      },
+      "target_states": {
+        "before": "RUNNING",
+        "after": "FAILED"
+      }
+    },
+    {
+      "name": "drop_table",
+      "sql_template": "DROP TABLE memory.<owned_schema>.statement_rows",
+      "status": "verified-live",
+      "checks": {
+        "completed": true,
+        "query_id_available": true,
+        "not_truncated": true,
+        "no_truncation_reason": true,
+        "native_update_type": true,
+        "native_update_count": true,
+        "exact_rows": true,
+        "returned_row_count": true,
+        "exact_columns": true,
+        "native_warning_shape": true,
+        "no_fixture_warnings": true
+      },
+      "result": {
+        "columns": [],
+        "rows": [],
+        "row_count": 0,
+        "truncated": false,
+        "truncation_reason": null,
+        "update_type": "DROP TABLE",
+        "update_count": null,
+        "warnings": [],
+        "completion": "completed",
+        "query_id_available": true
+      }
+    },
+    {
+      "name": "drop_schema",
+      "sql_template": "DROP SCHEMA memory.<owned_schema>",
+      "status": "verified-live",
+      "checks": {
+        "completed": true,
+        "query_id_available": true,
+        "not_truncated": true,
+        "no_truncation_reason": true,
+        "native_update_type": true,
+        "native_update_count": true,
+        "exact_rows": true,
+        "returned_row_count": true,
+        "exact_columns": true,
+        "native_warning_shape": true,
+        "no_fixture_warnings": true
+      },
+      "result": {
+        "columns": [],
+        "rows": [],
+        "row_count": 0,
+        "truncated": false,
+        "truncation_reason": null,
+        "update_type": "DROP SCHEMA",
+        "update_count": null,
+        "warnings": [],
+        "completion": "completed",
+        "query_id_available": true
+      }
+    }
+  ],
+  "cleanup": [
+    {
+      "resource": "own_call_target",
+      "status": "closed"
+    },
+    {
+      "resource": "owned_namespace_absence",
+      "status": "verified"
+    }
+  ],
+  "checks": {
+    "passed": 94,
+    "total": 94
+  },
+  "success": true,
+  "not_claimed": [
+    "Public MCP write or CALL authorization",
+    "All connectors or procedures",
+    "Live warning generation; warning accumulation is verified with wire fixtures",
+    "Network-failure retry, transaction, cancellation or load semantics"
+  ]
+}

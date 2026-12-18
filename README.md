@@ -1,47 +1,57 @@
 # just-another-mcp-trino
 
-A small Python MCP server for exploring Trino and running queries with bounded,
-structured results. Connect it to Codex, Claude Desktop, or another MCP client
-over stdio.
+MCP-сервер на Python для Trino. Он подключается к Codex, Claude Desktop и
+другим MCP-клиентам через stdio. По умолчанию доступны просмотр метаданных
+и чтение. Чтобы выполнять запись, DDL и процедуры, явно включите режим
+`full` и используйте `execute`.
 
-## Run locally
+## Быстрый старт
 
-Requires Python 3.11+, [uv](https://docs.astral.sh/uv/), and access to a Trino
-coordinator.
-
-```sh
-uv sync
-cp .env.example .env
-```
-
-Edit `.env` with your coordinator hostname and username, then run:
+Нужны CPython 3.11–3.14, [uv](https://docs.astral.sh/uv/) и доступ к
+координатору Trino. Выполните в checkout проекта:
 
 ```sh
-uv run just-another-mcp-trino --env-file .env
+uv sync --locked
+if [ ! -e .env ]; then
+  (umask 077; cp .env.example .env)
+fi
 ```
 
-This command starts an MCP stdio process; it waits for an MCP client rather than
-opening an interactive SQL prompt. Configuration is validated at startup and
-the connection is opened when a tool runs. Dotenv files are loaded only when
-passed explicitly; environment variables take precedence.
+В `.env` укажите `TRINO_HOST` без схемы и порта, `TRINO_USER` и, для
+Basic, `TRINO_PASSWORD`. HTTPS на порту 443 используется по умолчанию.
+Если у Trino другой порт, укажите `TRINO_PORT`; если сертификат подписан
+частным CA, укажите путь к его PEM в `TRINO_CA_BUNDLE`. Пароли и ключи
+храните вне Git.
 
-The first version supports password authentication and connections without
-authentication. Password authentication requires HTTPS. TLS certificates are
-verified; use `TRINO_CA_BUNDLE` for a private certificate authority.
+```sh
+uv run --locked just-another-mcp-trino --env-file .env
+```
 
-## Connect an MCP client
+Команда ожидает MCP-клиента на stdin/stdout. Конфигурация проверяется при
+запуске; просмотр списка инструментов и вызов `get_capabilities` не
+обращаются к Trino. Dotenv загружается только с `--env-file`, переменные
+процесса имеют приоритет. См. [примеры подключения и настройки](docs/configuration.md).
 
-Replace the example paths with absolute paths on your machine.
+## Подключить MCP-клиент
 
-Codex (`~/.codex/config.toml`):
+Замените пути на абсолютные. Если клиент не находит `uv`, укажите путь
+к его исполняемому файлу в `command`.
+
+В [Codex](https://developers.openai.com/codex/mcp/) добавьте в
+`~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.trino]
 command = "uv"
-args = ["--directory", "/absolute/path/just-another-mcp-trino", "run", "just-another-mcp-trino", "--env-file", "/absolute/path/just-another-mcp-trino/.env"]
+args = [
+  "--directory", "/absolute/path/just-another-mcp-trino",
+  "run", "--locked", "just-another-mcp-trino",
+  "--env-file", "/absolute/path/just-another-mcp-trino/.env",
+]
 ```
 
-Clients using `mcpServers`, including Claude Desktop:
+В [Claude Desktop](https://py.sdk.modelcontextprotocol.io/get-started/real-host/#claude-desktop)
+добавьте запись в `claude_desktop_config.json` и перезапустите клиент:
 
 ```json
 {
@@ -49,116 +59,130 @@ Clients using `mcpServers`, including Claude Desktop:
     "trino": {
       "command": "uv",
       "args": [
-        "--directory",
-        "/absolute/path/just-another-mcp-trino",
-        "run",
-        "just-another-mcp-trino",
-        "--env-file",
-        "/absolute/path/just-another-mcp-trino/.env"
+        "--directory", "/absolute/path/just-another-mcp-trino",
+        "run", "--locked", "just-another-mcp-trino",
+        "--env-file", "/absolute/path/just-another-mcp-trino/.env"
       ]
     }
   }
 }
 ```
 
-The client must be able to find `uv`; use its absolute executable path if needed.
-Only stdio is supported in this version.
+## Чтение и результаты
 
-## Tools
-
-| Tool | Purpose |
+| Инструмент | Для чего нужен |
 | --- | --- |
-| `list_catalogs()` | List available catalogs. |
-| `list_schemas(catalog)` | List schemas in a catalog. |
-| `list_tables(catalog, schema)` | List tables and views in a schema. |
-| `describe_table(catalog, schema, table)` | Inspect column names, types, and comments. |
-| `query(sql, max_rows=100)` | Run one supported query and return at most the requested number of rows. |
-| `explain(sql)` | Get a query plan without executing the query. |
+| `list_catalogs()`, `list_schemas(catalog)` | Найти каталоги и схемы. |
+| `list_tables(catalog, schema)`, `describe_table(catalog, schema, table)` | Посмотреть таблицы, представления и типы колонок. |
+| `query(sql, max_rows?)`, `explain(sql)` | Выполнить один запрос чтения или получить план без выполнения запроса. |
+| `execute(sql, parameters?, session_id?, max_rows?)` | Выполнить один оператор в текущем режиме доступа. |
+| `open_session(catalog?, schema?, timezone?, session_properties?)`, `close_session(session_id)` | Открыть и закрыть управляемую сессию. |
+| `get_capabilities()` | Проверить режим, ограничения и проверенные версии. |
 
-Results contain column definitions and row arrays, alongside `truncated`,
-`query_id`, and query statistics. Separate columns and rows preserve duplicate
-column names. Check `truncated` before treating a result as complete. Discovery
-and explain results have the same limits as query results.
+Для первого вызова `query` передайте:
 
-Decimals use strings to preserve precision. Dates, times, timestamps, and
-intervals keep Trino's textual values without converting through Python
-`date` or `datetime`. This preserves dates outside Python's range and all 12
-fractional digits of `TIME(12)` and `TIMESTAMP(12)`, including nested values.
-Timestamps use `T` between the date and time; zoned timestamps retain Trino's
-zone suffix, such as ` UTC`, ` Europe/Paris`, or ` +01:00`.
-
-For example, `TIMESTAMP '2024-01-02 03:04:05.123456789012'` becomes
-`"2024-01-02T03:04:05.123456789012"`. Fractions retain the declared precision:
-`TIMESTAMP(3)` uses `.123`, not Python's padded `.123000`.
-
-Binary values use `{"base64": "..."}`. Maps with non-character SQL keys use
-`{"entries": [[key, value], ...]}`, including date and decimal keys whose JSON
-values are strings. Arrays and row fields retain their order and null values.
-
-Each call uses its own connection. Fetching stops at the row or response-size
-limit and unfinished queries are cancelled. Requests use no automatic retries,
-so an uncertain query submission is not silently repeated.
-
-## Configuration
-
-| Environment variable | Default | Description |
-| --- | --- | --- |
-| `TRINO_HOST` | Required | Bare hostname or IP address, without scheme, port, or path. |
-| `TRINO_USER` | Required | Trino username. |
-| `TRINO_PASSWORD` | Unset | Password for Basic authentication; omit for no authentication. |
-| `TRINO_HTTP_SCHEME` | `https` | `https` or `http`; passwords require HTTPS. |
-| `TRINO_PORT` | `443` | Coordinator port. Set explicitly when using HTTP. |
-| `TRINO_CATALOG` | Unset | Default catalog for unqualified SQL names. |
-| `TRINO_SCHEMA` | Unset | Default schema for unqualified SQL names. |
-| `TRINO_CA_BUNDLE` | Unset | Path to an existing CA bundle for TLS verification. |
-| `TRINO_REQUEST_TIMEOUT_SECONDS` | `30` | Timeout for each HTTP request. |
-| `TRINO_QUERY_TIMEOUT_SECONDS` | `60` | Trino `query_max_run_time`, including queueing and planning. |
-| `TRINO_MAX_ROWS` | `1000` | Maximum rows per tool result; `query` defaults to 100. |
-| `TRINO_MAX_RESULT_BYTES` | `100000` | UTF-8 byte budget for the structured result JSON. |
-
-The byte budget includes result metadata. MCP framing and a client's text
-representation of the result are outside that budget. A result whose metadata
-alone exceeds the budget returns an error.
-
-For a local Trino installation without authentication, omit `TRINO_PASSWORD`
-and set `TRINO_HTTP_SCHEME=http` and `TRINO_PORT=8080`.
-
-## Query scope
-
-The SQL guard parses the Trino dialect and permits a single `SELECT`, CTE,
-set operation, or `VALUES` query. Write statements, multiple statements,
-procedures, and connector passthrough query functions are rejected. There is
-no write mode in the first version.
-
-Use a Trino identity restricted to the catalogs and tables it needs, with
-SELECT-only permissions. SQL validation cannot sandbox connector behavior or
-side effects from custom functions; database access control remains the
-authority for what the identity may do.
-
-## Development and packaging
-
-```sh
-uv run pytest
-uv run ruff check .
-uv run ruff format --check .
-uv run mypy src
-uv build
+```json
+{"sql": "SELECT TIMESTAMP '2024-01-02 03:04:05.123456789012' AS precise"}
 ```
 
-The project is packaged now so local installs and MCP startup are reproducible.
-From the checkout, an isolated local run is also possible:
+В `structuredContent` будут отдельные `columns` с именами и типами Trino
+и `rows` со значениями по позициям. Ответ сохраняет все цифры:
+`rows = [["2024-01-02T03:04:05.123456789012"]]`. DECIMAL кодируется строкой;
+VARBINARY — объектом с `base64`; MAP с нестроковыми SQL-ключами — парами
+`entries`. Составные или непрозрачные ключи могут иметь тег исходного формата. См.
+[справочник JSON-представлений](docs/result-codecs.md) для вложенных и
+непрозрачных типов.
 
-```sh
-uvx --from . just-another-mcp-trino --env-file /absolute/path/to/.env
+Если `truncated` равен `true`, строки результата неполные. У `execute`
+есть отдельные `completion`, `update_type`, `update_count` и `warnings`;
+`row_count` считает возвращённые строки. Если ответ содержит
+`outcome: "outcome_unknown"`, выясните фактический итог операции в Trino
+перед повтором. Сервер не предполагает, что запись или COMMIT откатились.
+Подробнее — в [контракте выполнения](docs/mcp-execution.md).
+
+## Запись, DDL и процедуры
+
+Чтобы разрешить их, задайте в явно подключаемом файле `.env`
+`TRINO_ACCESS_MODE=full`, перезапустите MCP-сервер и проверьте
+`access_mode` через `get_capabilities`. Даже в этом режиме `query` и
+`explain` допускают только чтение. `execute` передаёт SQL координатору;
+права и возможности определяют Trino и конкретный коннектор. Выдавайте
+подключению только нужные права Trino: проверка SQL не изолирует поведение
+коннекторов и пользовательских функций.
+
+На [одноразовом локальном стенде](docs/local-trino.md) замените
+`docs_example` на собственную существующую тестовую схему в каталоге
+`memory` и выполните каждую строку отдельным вызовом `execute`:
+
+```sql
+CREATE TABLE memory.docs_example.mcp_demo (value bigint)
+INSERT INTO memory.docs_example.mcp_demo VALUES (42)
+SELECT value FROM memory.docs_example.mcp_demo
+DROP TABLE memory.docs_example.mcp_demo
 ```
 
-PyPI publication is pending. The server has been tested against a local Trino 484
-with TLS, password authentication, and TPCH data. See the
-[comparison with Akko](docs/comparison.md) for results and test scope.
+В этом примере `INSERT` сообщает `update_count: 1`, а `SELECT` возвращает
+`[[42]]`.
 
-The next compatibility expansion, including native SQL, DML/DDL/CALL and managed
-sessions, is planned in OpenSpec:
-[proposal](openspec/changes/enable-full-trino-compatibility/proposal.md),
-[design](openspec/changes/enable-full-trino-compatibility/design.md), and
-[implementation tasks](openspec/changes/enable-full-trino-compatibility/tasks.md).
-These are planned capabilities, not features of 0.1.1.
+Вызов без `session_id` использует новое подключение. Для контекста между
+вызовами откройте сессию. В обоих режимах можно передать начальные каталог, схему
+и часовой пояс. Для `USE`, `SET`, именованных подготовленных операторов и
+транзакций требуется `full` и идентификатор этой сессии.
+
+## Сессия и транзакция
+
+Вызовите `open_session` с аргументами:
+
+```json
+{"catalog": "tpch", "schema": "tiny", "timezone": "UTC"}
+```
+
+В режиме `full` выполните каждую строку отдельным вызовом `execute`, передавая
+во всех вызовах тот же `session_id` из ответа `open_session`:
+
+```sql
+START TRANSACTION READ ONLY
+SELECT count(*) AS nations FROM nation
+COMMIT
+```
+
+Для отката вместо `COMMIT` вызовите `ROLLBACK`. Затем вызовите
+`close_session` с тем же ID. Закрытие инвалидирует ID и пытается откатить
+известную открытую транзакцию; для фиксации нужен явный `COMMIT`. Сессия
+привязана к MCP-соединению и не переживает его закрытие. Поддержка записи
+внутри транзакции зависит от коннектора: отдельные записи в Memory проверены,
+а эффект транзакционных COMMIT и ROLLBACK проверен на Hive. См.
+[правила сессий, квоты и примеры](docs/mcp-sessions.md).
+
+## Совместимость и разработка
+
+- [Миграция с 0.1.1](docs/migration.md): прежние read-tools, новые поля
+  и явное включение `full`.
+- [Матрица совместимости](docs/compatibility-matrix.md): Trino 484, драйвер
+  0.341.0, коннекторы, проверенные возможности и границы доказательств.
+- [Корпус Trino 484](docs/live-corpus.md) и
+  [сравнение с Akko](docs/comparison.md): способы воспроизведения и результаты.
+- [OpenSpec](openspec/changes/enable-full-trino-compatibility/tasks.md):
+  задачи и критерии завершения.
+
+```sh
+uv run --locked pytest
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+uv run --locked mypy
+```
+
+Базовые тесты используют локальные протокольные fixtures. Для live-проверок
+записи используйте только [одноразовый Trino](docs/local-trino.md).
+
+Сборка из checkout и проверка чистой установки на одной версии Python:
+
+```sh
+uv build --no-sources
+sh scripts/check_package_artifacts.sh 3.13.14
+```
+
+Первая команда помещает wheel и sdist в `dist/`. Вторая независимо
+устанавливает каждый формат во временное окружение и запускает установленную
+команду `just-another-mcp-trino` через stdio. В CI та же проверка
+выполняется на Python 3.11–3.14.

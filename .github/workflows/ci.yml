@@ -1,0 +1,65 @@
+name: Проверки Python
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Python ${{ matrix.python }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11.15', '3.12.13', '3.13.14', '3.14.6']
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+      UV_MANAGED_PYTHON: 'true'
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.11.23'
+          checksum: e12c4cda2fe8c305510a78380a88f2c32a27e90cdcd123cefd2873388f0ebb5f
+          require-checksums: true
+          enable-cache: false
+
+      - name: Установить Python и зависимости из uv.lock
+        run: |
+          uv python install "$UV_PYTHON"
+          uv sync --locked --group dev
+
+      - name: Проверить версию Python и отсутствие auth extras
+        run: |
+          .venv/bin/python - "$UV_PYTHON" <<'PY'
+          import platform
+          import sys
+          from importlib.util import find_spec
+
+          assert platform.python_version() == sys.argv[1]
+          assert all(
+              find_spec(module) is None
+              for module in ("requests_kerberos", "requests_gssapi", "gssapi", "krb5")
+          )
+          PY
+
+      - name: Проверить код
+        run: |
+          .venv/bin/ruff check .
+          .venv/bin/ruff format --check .
+          .venv/bin/mypy
+
+      - name: Запустить тесты в чистом окружении
+        run: |
+          test_home=$(mktemp -d)
+          env -i HOME="$test_home" PATH="$PATH" CI=true NO_PROXY=127.0.0.1,localhost \
+            .venv/bin/python -m pytest -q
+
+      - name: Проверить чистую установку wheel и sdist
+        run: sh scripts/check_package_artifacts.sh "$UV_PYTHON"

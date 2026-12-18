@@ -15,9 +15,29 @@ from just_another_mcp_trino.config import Settings
 from just_another_mcp_trino.server import create_server
 
 
+class _RedactingFormatter(logging.Formatter):
+    def __init__(self, settings: Settings) -> None:
+        super().__init__("%(levelname)s %(message)s")
+        self._settings = settings
+
+    def format(self, record: logging.LogRecord) -> str:
+        library = record.name.split(".", 1)[0]
+        if self._settings.effective_auth_mode in {"kerberos", "gssapi"} and library in {
+            "requests_kerberos",
+            "requests_gssapi",
+            "gssapi",
+            "spnego",
+        }:
+            return f"{record.levelname} Kerberos/GSSAPI backend reported a diagnostic."
+        # The driver may include coordinator errors as arguments to a warning.
+        return self._settings.redact(super().format(record))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Read-only Trino MCP server over stdio. Configure with TRINO_* variables."
+        description=(
+            "Trino MCP server over stdio (read-only by default). Configure with TRINO_* variables."
+        )
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument(
@@ -32,15 +52,17 @@ def main(argv: list[str] | None = None) -> int:
     try:
         settings = Settings(**settings_options)
     except ValidationError as error:
-        # Do not render input values: a malformed config could contain credentials.
+        # Nested field locations may contain input keys from JSON objects.
         problems = "; ".join(
-            f"{'.'.join(str(part) for part in item['loc']) or 'configuration'}: {item['msg']}"
+            f"{str(item['loc'][0]) if item['loc'] else 'configuration'}: {item['msg']}"
             for item in error.errors(include_input=False, include_context=False)
         )
         parser.error(problems)
     except SettingsError:
         parser.error("Could not load configuration; check TRINO_* variables and the dotenv file")
-    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
+    handler = logging.StreamHandler()
+    handler.setFormatter(_RedactingFormatter(settings))
+    logging.basicConfig(level=logging.WARNING, handlers=[handler])
     try:
         create_server(settings).run(transport="stdio")
     except KeyboardInterrupt:

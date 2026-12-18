@@ -1,0 +1,142 @@
+{
+  "tasks": [
+    "5.1"
+  ],
+  "checked_at_utc": "2026-12-17T17:17:20.310067+00:00",
+  "trino_version": "484",
+  "driver_version": "0.341.0",
+  "mcp_version": "2.3.0",
+  "python_version": "3.13.14",
+  "environment": "disposable loopback Trino; verified HTTPS and Basic authentication",
+  "execution_boundary": "public MCP stdio default read-only; own query details audit",
+  "status": "verified-live",
+  "checks": {
+    "capabilities": true,
+    "read_only_default_preserved": true,
+    "legacy_query_success": true,
+    "legacy_query_complete": true,
+    "legacy_query_sql_context": true,
+    "legacy_query_query_details_available": true,
+    "legacy_query_own_finished_query": true,
+    "legacy_query_source": true,
+    "legacy_query_tags": true,
+    "legacy_query_catalog_role": true,
+    "legacy_query_details_context": true,
+    "legacy_query_properties": true,
+    "stateless_success": true,
+    "stateless_complete": true,
+    "stateless_sql_context": true,
+    "stateless_query_details_available": true,
+    "stateless_own_finished_query": true,
+    "stateless_source": true,
+    "stateless_tags": true,
+    "stateless_catalog_role": true,
+    "stateless_details_context": true,
+    "stateless_properties": true,
+    "stateless_show_success": true,
+    "stateless_show_complete": true,
+    "stateless_show_sql_property": true,
+    "inherited_open": true,
+    "overridden_open": true,
+    "handles_are_distinct": true,
+    "managed_override_success": true,
+    "managed_override_complete": true,
+    "managed_override_sql_context": true,
+    "managed_override_query_details_available": true,
+    "managed_override_own_finished_query": true,
+    "managed_override_source": true,
+    "managed_override_tags": true,
+    "managed_override_catalog_role": true,
+    "managed_override_details_context": true,
+    "managed_override_properties": true,
+    "managed_override_show_success": true,
+    "managed_override_show_complete": true,
+    "managed_override_show_sql_property": true,
+    "managed_memory_tables_success": true,
+    "managed_memory_tables_complete": true,
+    "memory_role_config_accepted_on_catalog_access": true,
+    "managed_inherited_success": true,
+    "managed_inherited_complete": true,
+    "managed_inherited_sql_context": true,
+    "managed_inherited_query_details_available": true,
+    "managed_inherited_own_finished_query": true,
+    "managed_inherited_source": true,
+    "managed_inherited_tags": true,
+    "managed_inherited_catalog_role": true,
+    "managed_inherited_details_context": true,
+    "managed_inherited_properties": true,
+    "managed_inherited_show_success": true,
+    "managed_inherited_show_complete": true,
+    "managed_inherited_show_sql_property": true,
+    "stateless_after_override_success": true,
+    "stateless_after_override_complete": true,
+    "stateless_after_override_sql_context": true,
+    "stateless_after_override_query_details_available": true,
+    "stateless_after_override_own_finished_query": true,
+    "stateless_after_override_source": true,
+    "stateless_after_override_tags": true,
+    "stateless_after_override_catalog_role": true,
+    "stateless_after_override_details_context": true,
+    "stateless_after_override_properties": true,
+    "inherited_closed_success": true,
+    "inherited_closed": true,
+    "overridden_closed_success": true,
+    "overridden_closed": true,
+    "report_has_no_runtime_secrets": true
+  },
+  "expected_and_observed_in_own_query_details": {
+    "source": "mcp-config-live-probe",
+    "client_tags": [
+      "fixture-config",
+      "read-only"
+    ],
+    "catalog_role": {
+      "memory": "NONE"
+    },
+    "inherited_join_distribution_type": "BROADCAST",
+    "server_query_max_run_time": "20s",
+    "queries": {
+      "legacy_query": {
+        "catalog": "tpch",
+        "schema": "tiny",
+        "query_max_execution_time": "7s"
+      },
+      "stateless": {
+        "catalog": "tpch",
+        "schema": "tiny",
+        "query_max_execution_time": "7s"
+      },
+      "managed_override": {
+        "catalog": "memory",
+        "schema": "default",
+        "query_max_execution_time": "11s"
+      },
+      "managed_inherited": {
+        "catalog": "tpch",
+        "schema": "tiny",
+        "query_max_execution_time": "7s"
+      },
+      "stateless_after_override": {
+        "catalog": "tpch",
+        "schema": "tiny",
+        "query_max_execution_time": "7s"
+      }
+    }
+  },
+  "default_context": [
+    "tpch",
+    "tiny",
+    "Asia/Tokyo"
+  ],
+  "managed_override_context": [
+    "memory",
+    "default",
+    "Europe/Paris"
+  ],
+  "database_mutations": 0,
+  "not_claimed": [
+    "role grants or elevated permissions",
+    "extra credentials",
+    "external auth providers"
+  ]
+}

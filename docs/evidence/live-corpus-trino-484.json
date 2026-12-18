@@ -1,0 +1,261 @@
+{
+  "task": "7.1",
+  "checked_at_utc": "2026-12-18T03:43:59.120991+00:00",
+  "status": "verified-live",
+  "application_commit": "a501bbb0cf8550e5acb0326d575ac9dc934a84a3",
+  "trino_version": "484",
+  "trino_image": "trinodb/trino:484",
+  "trino_image_id": "sha256:0d22d9d4333a49dbb3194118d9a14e6726ed90f7eb76afdfe883df90a8b6ece1",
+  "trino_driver": "0.341.0",
+  "mcp_sdk": "2.3.0",
+  "python": "3.13.14",
+  "measurement_note": "MCP calls, cases and assertions are separate units; none measures SQL count or throughput.",
+  "foundation": {
+    "interface": "direct DBAPI and HTTP",
+    "cases": 13,
+    "expected_connector_limits": [
+      "update",
+      "delete",
+      "merge",
+      "transaction_memory_write_rollback"
+    ],
+    "owned_resources_removed": 6,
+    "catalogs": [
+      "memory",
+      "system",
+      "tpch"
+    ]
+  },
+  "readonly_values": {
+    "interface": "legacy MCP query, with separate raw/direct references",
+    "scalar": {
+      "mcp_calls": 30,
+      "limit_profiles": 2,
+      "checked_scalar_values": 300
+    },
+    "recursive": {
+      "mcp_cases": 5,
+      "checks_passed": 31
+    },
+    "map": {
+      "mcp_calls": 92,
+      "limit_profiles": 2,
+      "raw_http_probes": 14
+    },
+    "opaque": {
+      "mcp_cases": 20,
+      "checks_passed": 156
+    }
+  },
+  "native_opaque": {
+    "interface": "default read-only and full MCP stdio",
+    "checks_passed": 20,
+    "mcp_sql_tool_calls": 10,
+    "full_native_calls": 3,
+    "pre_wire_rejections": 6
+  },
+  "statement_results": {
+    "interface": "internal TrinoClient + direct observer",
+    "checks_passed": 94,
+    "cases": 8
+  },
+  "native_sql": {
+    "interface": "internal StatementExecutor + direct observer",
+    "checks_passed": 107,
+    "cases": 12
+  },
+  "public_sql": {
+    "interface": "public MCP stdio in default read-only and explicit full",
+    "checks_passed": 278,
+    "cases": 29
+  },
+  "connection_configuration": {
+    "interface": "public MCP stdio and coordinator audit",
+    "checks_passed": 72
+  },
+  "sessions": {
+    "state": {
+      "interface": "public MCP stdio and coordinator audit",
+      "checks_passed": 114
+    },
+    "prepared": {
+      "interface": "public MCP stdio and coordinator audit",
+      "checks_passed": 45
+    },
+    "transactions": {
+      "interface": "public MCP stdio and coordinator audit",
+      "checks_passed": 55
+    },
+    "cleanup": {
+      "interface": "public MCP stdio and coordinator audit",
+      "checks_passed": 46
+    }
+  },
+  "hive_data": {
+    "interface": "public MCP stdio with separate direct DBAPI observer",
+    "checks_passed": 33,
+    "commits_finished": 1,
+    "rollbacks_finished": 2,
+    "independent_visible_row_counts": {
+      "after_commit": 1,
+      "after_rollback": 1,
+      "after_close_session": 1
+    }
+  },
+  "authentication": {
+    "interface": "public MCP stdio and coordinator audit",
+    "checks_passed": 40,
+    "profiles": [
+      "HTTP explicit none",
+      "HTTPS explicit/inferred Basic"
+    ],
+    "no_password_http_status": 401,
+    "wrong_basic_password_http_status": 401,
+    "trusted_ca_verified": true
+  },
+  "spooling": {
+    "interface": "public MCP stdio and independent raw HTTP",
+    "retrieval_mode": "COORDINATOR_PROXY",
+    "mcp_calls": {
+      "total": 35,
+      "by_tool": {
+        "execute": 23,
+        "query": 4,
+        "open_session": 4,
+        "close_session": 4
+      }
+    },
+    "remote_segments": 18,
+    "compressed_remote_segments": 12,
+    "inline_segments": 3,
+    "modes": {
+      "direct": {
+        "rows": 72,
+        "columns": 7,
+        "identical_to_direct": true,
+        "row_limits": {
+          "legacy_prefix_rows": 5,
+          "detailed": "TRINO_RESULT_INCOMPLETE",
+          "detailed_query_id_matches": true,
+          "detailed_coordinator_submissions": 1
+        },
+        "native_missing_table_error": {
+          "error_name": "TABLE_NOT_FOUND",
+          "error_code": 46,
+          "outcome": null,
+          "query_id_matches_coordinator": true,
+          "coordinator_submissions": 1
+        },
+        "managed_timezone_retained": true
+      },
+      "json": {
+        "rows": 72,
+        "columns": 7,
+        "identical_to_direct": true,
+        "row_limits": {
+          "legacy_prefix_rows": 5,
+          "detailed": "completed_truncated",
+          "detailed_query_id_matches": true,
+          "detailed_coordinator_submissions": 1
+        },
+        "native_missing_table_error": {
+          "error_name": "TABLE_NOT_FOUND",
+          "error_code": 46,
+          "outcome": null,
+          "query_id_matches_coordinator": true,
+          "coordinator_submissions": 1
+        },
+        "managed_timezone_retained": true
+      },
+      "json+lz4": {
+        "rows": 72,
+        "columns": 7,
+        "identical_to_direct": true,
+        "row_limits": {
+          "legacy_prefix_rows": 5,
+          "detailed": "completed_truncated",
+          "detailed_query_id_matches": true,
+          "detailed_coordinator_submissions": 1
+        },
+        "native_missing_table_error": {
+          "error_name": "TABLE_NOT_FOUND",
+          "error_code": 46,
+          "outcome": null,
+          "query_id_matches_coordinator": true,
+          "coordinator_submissions": 1
+        },
+        "managed_timezone_retained": true
+      },
+      "json+zstd": {
+        "rows": 72,
+        "columns": 7,
+        "identical_to_direct": true,
+        "row_limits": {
+          "legacy_prefix_rows": 5,
+          "detailed": "completed_truncated",
+          "detailed_query_id_matches": true,
+          "detailed_coordinator_submissions": 1
+        },
+        "native_missing_table_error": {
+          "error_name": "TABLE_NOT_FOUND",
+          "error_code": 46,
+          "outcome": null,
+          "query_id_matches_coordinator": true,
+          "coordinator_submissions": 1
+        },
+        "managed_timezone_retained": true
+      }
+    }
+  },
+  "deadlines": {
+    "interface": "public MCP stdio and coordinator audit",
+    "cases": 2,
+    "mcp_categories": [
+      "TRINO_QUERY_TIMEOUT",
+      "TRINO_REQUEST_TIMEOUT"
+    ],
+    "coordinator_expected_cancellation_cases": 2
+  },
+  "cancellation": {
+    "interface": "public MCP stdio and coordinator audit",
+    "cases": 5,
+    "coordinator_expected_cancellation_cases": 5
+  },
+  "ambiguous_write": {
+    "interface": "MCP stdio with hidden response and direct observer",
+    "checks_passed": 33,
+    "cases": 2,
+    "successful_coordinator_operations": [
+      "INSERT",
+      "COMMIT"
+    ],
+    "mcp_outcome": "outcome_unknown"
+  },
+  "cleanup": {
+    "owned_runtimes_removed": true,
+    "owned_containers_and_spooling_network_removed": true,
+    "preexisting_container_left_healthy": true,
+    "docker_context_unchanged": true
+  },
+  "scope": {
+    "contract_only": [
+      "TLS hostname mismatch, controlled by an IP match to the same trusted CA",
+      "JWT and client certificate adapters",
+      "OAuth2 challenge/refresh",
+      "Kerberos/GSSAPI adapters",
+      "saturated MCP stdio EOF and overload handling"
+    ],
+    "external_live_not_checked": [
+      "JWT and client-certificate Trino servers",
+      "OAuth2 provider",
+      "Kerberos/GSSAPI realm",
+      "external object storage, worker redirect or SSE-C",
+      "external connector identity and extra credentials"
+    ],
+    "protocol_limits": [
+      "nonreversible composite MAP wire keys",
+      "coordinator VARIANT temporal precision",
+      "native connector errors reported without emulation"
+    ]
+  }
+}

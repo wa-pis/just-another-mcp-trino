@@ -9,7 +9,7 @@ from __future__ import annotations
 import unicodedata
 
 import sqlglot
-from sqlglot import exp
+from sqlglot import TokenType, exp
 from sqlglot.errors import SqlglotError
 
 MAX_SQL_LENGTH = 100_000
@@ -48,12 +48,12 @@ def _is_read_root(expression: exp.Expr) -> bool:
 
 
 def validate_read_query(sql: str) -> str:
-    """Return one normalized Trino read query, or raise a safe ``ValueError``.
+    """Validate one Trino read query while retaining literal precision and spelling.
 
     SELECT (including CTEs and set operations) and VALUES are supported. Other
     statements, row locks, SELECT INTO, and known connector passthrough functions
-    are rejected before a connection is opened. Comments and trailing statement
-    delimiters are removed from the returned query.
+    are rejected before a connection is opened. Only surrounding comments and
+    trailing delimiters are removed; the validated query itself is not regenerated.
     """
     if not isinstance(sql, str) or not sql.strip():
         raise ValueError("SQL must contain one read query.")
@@ -87,9 +87,14 @@ def validate_read_query(sql: str) -> str:
             if isinstance(node, exp.Anonymous) and node.name.casefold() in _PASSTHROUGH_FUNCTIONS:
                 raise ValueError("Connector query/execute passthrough functions are not allowed.")
 
-        return statement.sql(
-            dialect="trino", comments=False, unsupported_level=sqlglot.ErrorLevel.RAISE
-        )
+        # SQLGlot's generator can change Trino literal semantics: DECIMAL '1.23'
+        # becomes CAST('1.23' AS DECIMAL), whose default scale is zero. Retain the
+        # original validated text. Token offsets safely exclude delimiters and
+        # surrounding comments without interpreting quotes or semicolons ourselves.
+        tokens = sqlglot.Dialect.get_or_raise("trino").tokenize(sql)
+        while tokens and tokens[-1].token_type == TokenType.SEMICOLON:
+            tokens.pop()
+        return sql[tokens[0].start : tokens[-1].end + 1]
     except (SqlglotError, RecursionError):
         raise ValueError("SQL is not a supported Trino read query.") from None
 

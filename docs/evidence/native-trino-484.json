@@ -1,0 +1,440 @@
+{
+  "tasks": [
+    "3.2",
+    "3.3"
+  ],
+  "checked_at_utc": "2026-12-16T21:10:57.829793+00:00",
+  "execution_boundary": "internal StatementExecutor.execute; no public MCP execute tool",
+  "environment": "owned disposable Trino fixture; verified HTTPS and Basic authentication",
+  "trino_version": "484",
+  "driver_version": "0.341.0",
+  "package_version": "0.1.1",
+  "python_version": "3.13.14",
+  "access_mode": "full",
+  "negative_control_mode": "read-only",
+  "limits": {
+    "max_rows": 10,
+    "max_result_bytes": 8192,
+    "query_timeout_seconds": 20
+  },
+  "transport_observation": "Transparent public HTTPAdapter.send wrapper; only statement body equality/counts retained, no headers, URLs or generated identifiers.",
+  "cases": [
+    {
+      "name": "native_udf_exact_utf8_temporal_decimal",
+      "sql_template": "  -- Байты SQL, CRLF и внутренние ; сохраняются\r\nWITH FUNCTION answer()\nRETURNS BIGINT\nBEGIN\n  DECLARE result BIGINT DEFAULT 40;\n  SET result = result + 2;\n  RETURN result;\nEND\nSELECT answer() AS answer,\n  TIMESTAMP '2024-01-02 03:04:05.123456789012' AS precise,\n  DECIMAL '12345678901234567890.123456789012345678' AS exact_decimal\n",
+      "status": "verified-live",
+      "checks": {
+        "completed": true,
+        "query_id_available": true,
+        "not_truncated": true,
+        "exact_rows": true,
+        "returned_row_count": true,
+        "column_names": true,
+        "native_update_type": true,
+        "native_update_count": true,
+        "no_fixture_warnings": true,
+        "one_statement_post": true,
+        "original_sql_exact_utf8": true
+      },
+      "transport": {
+        "statement_posts": 1
+      },
+      "result": {
+        "columns": [
+          {
+            "name": "answer",
+            "type": "bigint"
+          },
+          {
+            "name": "precise",
+            "type": "timestamp(12)"
+          },
+          {
+            "name": "exact_decimal",
+            "type": "decimal(38, 18)"
+          }
+        ],
+        "rows": [
+          [
+            42,
+            "2024-01-02T03:04:05.123456789012",
+            "12345678901234567890.123456789012345678"
+          ]
+        ],
+        "row_count": 1,
+        "update_type": null,
+        "update_count": null,
+        "warnings": [],
+        "completion": "completed",
+        "truncated": false
+      }
+    },
+    {
+      "name": "native_create_schema",
+      "sql_template": "CREATE SCHEMA memory.<owned_schema>",
+      "status": "verified-live",
+      "checks": {
+        "completed": true,
+        "query_id_available": true,
+        "not_truncated": true,
+        "exact_rows": true,
+        "returned_row_count": true,
+        "column_names": true,
+        "native_update_type": true,
+        "native_update_count": true,
+        "no_fixture_warnings": true,
+        "one_statement_post": true,
+        "original_sql_exact_utf8": true
+      },
+      "transport": {
+        "statement_posts": 1
+      },
+      "result": {
+        "columns": [],
+        "rows": [],
+        "row_count": 0,
+        "update_type": "CREATE SCHEMA",
+        "update_count": null,
+        "warnings": [],
+        "completion": "completed",
+        "truncated": false
+      }
+    },
+    {
+      "name": "native_create_bound_table",
+      "sql_template": "CREATE TABLE memory.<owned_schema>.bound_rows (id bigint, value varchar)",
+      "status": "verified-live",
+      "checks": {
+        "completed": true,
+        "query_id_available": true,
+        "not_truncated": true,
+        "exact_rows": true,
+        "returned_row_count": true,
+        "column_names": true,
+        "native_update_type": true,
+        "native_update_count": true,
+        "no_fixture_warnings": true,
+        "one_statement_post": true,
+        "original_sql_exact_utf8": true
+      },
+      "transport": {
+        "statement_posts": 1
+      },
+      "result": {
+        "columns": [],
+        "rows": [],
+        "row_count": 0,
+        "update_type": "CREATE TABLE",
+        "update_count": null,
+        "warnings": [],
+        "completion": "completed",
+        "truncated": false
+      }
+    },
+    {
+      "name": "driver_bound_scalar_values",
+      "sql_template": "SELECT ? AS wide_integer, ? AS finite_double, ? AS exact_decimal, CAST(? AS DATE) AS negative_date, CAST(? AS DATE) AS upper_date, ? AS python_date, ? AS quoted_text, CAST(? AS VARCHAR) AS null_value",
+      "status": "verified-live",
+      "checks": {
+        "completed": true,
+        "query_id_available": true,
+        "not_truncated": true,
+        "exact_rows": true,
+        "returned_row_count": true,
+        "column_names": true,
+        "native_update_type": true,
+        "native_update_count": true,
+        "no_fixture_warnings": true,
+        "one_application_submission": true,
+        "driver_execute_immediate_wrapper": true,
+        "only_application_and_driver_probe": true,
+        "at_most_one_capability_probe": true
+      },
+      "transport": {
+        "statement_posts": 1,
+        "driver_capability_probes": 0,
+        "application_submissions": 1
+      },
+      "result": {
+        "columns": [
+          {
+            "name": "wide_integer",
+            "type": "bigint"
+          },
+          {
+            "name": "finite_double",
+            "type": "double"
+          },
+          {
+            "name": "exact_decimal",
+            "type": "decimal(38, 18)"
+          },
+          {
+            "name": "negative_date",
+            "type": "date"
+          },
+          {
+            "name": "upper_date",
+            "type": "date"
+          },
+          {
+            "name": "python_date",
+            "type": "date"
+          },
+          {
+            "name": "quoted_text",
+            "type": "varchar(88)"
+          },
+          {
+            "name": "null_value",
+            "type": "varchar"
+          }
+        ],
+        "rows": [
+          [
+            9007199254740993,
+            1.25,
+            "12345678901234567890.123456789012345678",
+            "-2001-08-22",
+            "9999-12-31",
+            "2024-02-29",
+            "O'Reilly'); DROP TABLE memory.<owned_schema>.bound_rows; --",
+            null
+          ]
+        ],
+        "row_count": 1,
+        "update_type": null,
+        "update_count": null,
+        "warnings": [],
+        "completion": "completed",
+        "truncated": false
+      }
+    },
+    {
+      "name": "driver_bound_insert_injection_text",
+      "sql_template": "INSERT INTO memory.<owned_schema>.bound_rows VALUES (?, ?)",
+      "status": "verified-live",
+      "checks": {
+        "completed": true,
+        "query_id_available": true,
+        "not_truncated": true,
+        "exact_rows": true,
+        "returned_row_count": true,
+        "column_names": true,
+        "native_update_type": true,
+        "native_update_count": true,
+        "no_fixture_warnings": true,
+        "one_application_submission": true,
+        "driver_execute_immediate_wrapper": true,
+        "only_application_and_driver_probe": true,
+        "at_most_one_capability_probe": true,
+        "independent_table_contains_only_bound_data": true
+      },
+      "transport": {
+        "statement_posts": 1,
+        "driver_capability_probes": 0,
+        "application_submissions": 1
+      },
+      "result": {
+        "columns": [
+          {
+            "name": "rows",
+            "type": "bigint"
+          }
+        ],
+        "rows": [
+          [
+            1
+          ]
+        ],
+        "row_count": 1,
+        "update_type": "INSERT",
+        "update_count": 1,
+        "warnings": [],
+        "completion": "completed",
+        "truncated": false
+      }
+    },
+    {
+      "name": "native_stateless_execute_immediate",
+      "sql_template": "EXECUTE IMMEDIATE 'SELECT ? AS answer' USING 42",
+      "status": "verified-live",
+      "checks": {
+        "completed": true,
+        "query_id_available": true,
+        "not_truncated": true,
+        "exact_rows": true,
+        "returned_row_count": true,
+        "column_names": true,
+        "native_update_type": true,
+        "native_update_count": true,
+        "no_fixture_warnings": true,
+        "one_statement_post": true,
+        "original_sql_exact_utf8": true
+      },
+      "transport": {
+        "statement_posts": 1
+      },
+      "result": {
+        "columns": [
+          {
+            "name": "answer",
+            "type": "integer"
+          }
+        ],
+        "rows": [
+          [
+            42
+          ]
+        ],
+        "row_count": 1,
+        "update_type": null,
+        "update_count": null,
+        "warnings": [],
+        "completion": "completed",
+        "truncated": false
+      }
+    },
+    {
+      "name": "batch_rejected_without_first_statement_effect",
+      "sql_template": "CREATE TABLE memory.<owned_schema>.batch_forbidden (id bigint); DROP TABLE memory.<owned_schema>.batch_forbidden",
+      "status": "verified-live",
+      "checks": {
+        "coordinator_execution_error": true,
+        "native_syntax_error": true,
+        "query_id_available": true,
+        "one_statement_post": true,
+        "original_sql_exact_utf8": true,
+        "first_statement_table_absent": true
+      },
+      "statement_posts": 1,
+      "error": {
+        "class": "ExecutionError",
+        "error_name": "SYNTAX_ERROR",
+        "error_code": 1,
+        "outcome": null,
+        "query_id_available": true
+      }
+    },
+    {
+      "name": "readonly_create_rejected_prewire",
+      "sql_template": "CREATE TABLE memory.<owned_schema>.readonly_blocked (id bigint)",
+      "status": "verified-live",
+      "checks": {
+        "policy_value_error": true,
+        "rejected_before_statement_post": true,
+        "readonly_table_absent": true
+      },
+      "statement_posts": 0,
+      "error": {
+        "class": "ValueError"
+      }
+    },
+    {
+      "name": "readonly_immediate_rejected_prewire",
+      "sql_template": "EXECUTE IMMEDIATE 'CREATE TABLE memory.<owned_schema>.readonly_blocked (id bigint)'",
+      "status": "verified-live",
+      "checks": {
+        "policy_value_error": true,
+        "rejected_before_statement_post": true,
+        "readonly_immediate_table_absent": true
+      },
+      "statement_posts": 0,
+      "error": {
+        "class": "ValueError"
+      }
+    },
+    {
+      "name": "full_stateless_use_rejected_prewire",
+      "sql_template": "USE memory.<owned_schema>",
+      "status": "verified-live",
+      "checks": {
+        "policy_value_error": true,
+        "rejected_before_statement_post": true
+      },
+      "statement_posts": 0,
+      "error": {
+        "class": "ValueError"
+      }
+    },
+    {
+      "name": "native_drop_table",
+      "sql_template": "DROP TABLE memory.<owned_schema>.bound_rows",
+      "status": "verified-live",
+      "checks": {
+        "completed": true,
+        "query_id_available": true,
+        "not_truncated": true,
+        "exact_rows": true,
+        "returned_row_count": true,
+        "column_names": true,
+        "native_update_type": true,
+        "native_update_count": true,
+        "no_fixture_warnings": true,
+        "one_statement_post": true,
+        "original_sql_exact_utf8": true
+      },
+      "transport": {
+        "statement_posts": 1
+      },
+      "result": {
+        "columns": [],
+        "rows": [],
+        "row_count": 0,
+        "update_type": "DROP TABLE",
+        "update_count": null,
+        "warnings": [],
+        "completion": "completed",
+        "truncated": false
+      }
+    },
+    {
+      "name": "native_drop_schema",
+      "sql_template": "DROP SCHEMA memory.<owned_schema>",
+      "status": "verified-live",
+      "checks": {
+        "completed": true,
+        "query_id_available": true,
+        "not_truncated": true,
+        "exact_rows": true,
+        "returned_row_count": true,
+        "column_names": true,
+        "native_update_type": true,
+        "native_update_count": true,
+        "no_fixture_warnings": true,
+        "one_statement_post": true,
+        "original_sql_exact_utf8": true
+      },
+      "transport": {
+        "statement_posts": 1
+      },
+      "result": {
+        "columns": [],
+        "rows": [],
+        "row_count": 0,
+        "update_type": "DROP SCHEMA",
+        "update_count": null,
+        "warnings": [],
+        "completion": "completed",
+        "truncated": false
+      }
+    }
+  ],
+  "cleanup": [
+    {
+      "resource": "owned_namespace_absence",
+      "status": "verified"
+    }
+  ],
+  "checks": {
+    "passed": 107,
+    "total": 107
+  },
+  "success": true,
+  "not_claimed": [
+    "Публичный MCP execute и доступ к записи через него",
+    "Сессии, транзакции и вложенный EXECUTE IMMEDIATE через внешний parameters",
+    "Все типы параметров официального драйвера или все коннекторы",
+    "Производительность, повторы после сетевых ошибок или новые режимы авторизации"
+  ]
+}

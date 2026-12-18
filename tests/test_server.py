@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from typing import Any
-from unittest.mock import Mock
+from unittest.mock import ANY, Mock
 
 import pytest
 from mcp import Client
@@ -56,8 +56,13 @@ def test_tool_discovery_exposes_schemas_and_read_only_annotations(settings: Sett
             "describe_table",
             "query",
             "explain",
+            "execute",
+            "get_capabilities",
+            "open_session",
+            "close_session",
         }
-        for tool in tools.values():
+        for name in tools.keys() - {"execute", "get_capabilities", "open_session", "close_session"}:
+            tool = tools[name]
             assert tool.annotations is not None
             assert tool.annotations.read_only_hint is True
             assert tool.annotations.destructive_hint is False
@@ -76,7 +81,9 @@ def test_query_returns_structured_result_and_normalizes_statement(
 
     assert result.is_error is False
     assert result.structured_content == trino.execute.return_value.model_dump(mode="json")
-    trino.execute.assert_called_once_with("SELECT 1", max_rows=100, parameters=None)
+    trino.execute.assert_called_once_with(
+        "SELECT 1", max_rows=100, parameters=None, stop=ANY, deadline=ANY
+    )
 
 
 @pytest.mark.parametrize(
@@ -110,7 +117,9 @@ def test_metadata_identifiers_are_quoted_and_schema_filter_is_parameterized(
     result = call_tool(settings, trino, name, arguments)
 
     assert result.is_error is False
-    trino.execute.assert_called_once_with(sql, max_rows=None, parameters=parameters)
+    trino.execute.assert_called_once_with(
+        sql, max_rows=None, parameters=parameters, stop=ANY, deadline=ANY
+    )
 
 
 @pytest.mark.parametrize(
@@ -143,7 +152,9 @@ def test_query_respects_configured_lower_default_and_explicit_limit(
     result = call_tool(settings, trino, "query", arguments)
 
     assert result.is_error is False
-    trino.execute.assert_called_once_with("SELECT 1", max_rows=expected, parameters=None)
+    trino.execute.assert_called_once_with(
+        "SELECT 1", max_rows=expected, parameters=None, stop=ANY, deadline=ANY
+    )
 
 
 @pytest.mark.parametrize("limit", [True, 0, 10001])
@@ -156,6 +167,19 @@ def test_invalid_row_limit_is_rejected_by_protocol_validation(
     trino.execute.assert_not_called()
 
 
+@pytest.mark.parametrize(("tool", "field"), [("query", "sql"), ("list_schemas", "catalog")])
+def test_legacy_argument_validation_does_not_echo_input(
+    settings: Settings, trino: Mock, tool: str, field: str
+) -> None:
+    marker = "fixture-input-that-must-not-be-returned"
+    result = call_tool(settings, trino, tool, {field: [marker]})
+
+    assert result.is_error is True
+    assert marker not in result.model_dump_json()
+    assert "input schema" in result.model_dump_json()
+    trino.execute.assert_not_called()
+
+
 def test_explain_uses_normalized_read_query_without_analyze(
     settings: Settings, trino: Mock
 ) -> None:
@@ -163,7 +187,11 @@ def test_explain_uses_normalized_read_query_without_analyze(
 
     assert result.is_error is False
     trino.execute.assert_called_once_with(
-        "EXPLAIN (TYPE DISTRIBUTED) SELECT 1", max_rows=None, parameters=None
+        "EXPLAIN (TYPE DISTRIBUTED) SELECT 1",
+        max_rows=None,
+        parameters=None,
+        stop=ANY,
+        deadline=ANY,
     )
 
 

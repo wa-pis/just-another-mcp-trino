@@ -1,0 +1,102 @@
+{
+  "tasks": [
+    "4.1"
+  ],
+  "checked_at_utc": "2026-12-16T23:10:25.545179+00:00",
+  "trino_version": "484",
+  "driver_version": "0.341.0",
+  "package_version": "0.1.1",
+  "mcp_version": "2.3.0",
+  "python_version": "3.13.14",
+  "environment": "owned disposable loopback Trino; verified HTTPS and Basic authentication",
+  "execution_boundary": "public MCP tools over real stdio, startup default read-only",
+  "contexts": {
+    "first": [
+      "tpch",
+      "tiny",
+      "Europe/Paris"
+    ],
+    "second": [
+      "memory",
+      "default",
+      "UTC"
+    ],
+    "stateless": [
+      "tpch",
+      "sf1",
+      "UTC"
+    ],
+    "first_reuse": [
+      "tpch",
+      "tiny",
+      "Europe/Paris"
+    ],
+    "stateless_after_first_close": [
+      "tpch",
+      "sf1",
+      "UTC"
+    ]
+  },
+  "checks": {
+    "managed_tools_public": true,
+    "capabilities_success": true,
+    "managed_sessions_available_in_default_mode": true,
+    "open_first": true,
+    "opaque_handle_first": true,
+    "open_second": true,
+    "opaque_handle_second": true,
+    "handles_distinct": true,
+    "first_success": true,
+    "first_complete": true,
+    "first_matches": true,
+    "second_success": true,
+    "second_complete": true,
+    "second_matches": true,
+    "stateless_success": true,
+    "stateless_complete": true,
+    "stateless_matches": true,
+    "first_reuse_success": true,
+    "first_reuse_complete": true,
+    "first_reuse_matches": true,
+    "memory_default_success": true,
+    "memory_default_complete": true,
+    "memory_default_schema_available": true,
+    "initial_session_property_success": true,
+    "initial_session_property_complete": true,
+    "initial_session_property_applied": true,
+    "close_first_success": true,
+    "close_first_returns_true_only": true,
+    "stale_handle_rejected": true,
+    "unknown_handle_distinct": true,
+    "unknown_handle_rejected": true,
+    "stale_close_rejected": true,
+    "second_after_first_close_success": true,
+    "second_after_first_close_complete": true,
+    "other_handle_still_usable": true,
+    "stateless_after_first_close_success": true,
+    "stateless_after_first_close_complete": true,
+    "stateless_after_first_close_matches": true,
+    "close_second_success": true,
+    "close_second_returns_true_only": true,
+    "live_coordinator_saw_only_positive_control": true
+  },
+  "coordinator_audit": {
+    "matching_submissions": 1,
+    "positive_controls": 1,
+    "stale_or_unknown_submissions": 0
+  },
+  "database_mutations": 0,
+  "status": "verified-live",
+  "fixture_cleanup": {
+    "container_removed": true,
+    "runtime_removed": true,
+    "docker_context_unchanged": true,
+    "existing_trino_healthy": true
+  },
+  "stateless_regression": {
+    "harness": "scripts/trino_mcp_execute_smoke.py",
+    "checks_passed": 278,
+    "cases": 29,
+    "owned_schema_absence_verified": true
+  }
+}

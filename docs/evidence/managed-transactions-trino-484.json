@@ -1,0 +1,124 @@
+{
+  "tasks": [
+    "4.5"
+  ],
+  "checked_at_utc": "2026-12-17T03:13:05.270067+00:00",
+  "trino_version": "484",
+  "driver_version": "0.341.0",
+  "mcp_version": "2.3.0",
+  "python_version": "3.13.14",
+  "environment": "disposable loopback Trino; verified HTTPS and Basic authentication",
+  "execution_boundary": "public MCP stdio, explicit full opt-in and default read-only",
+  "status": "verified-live",
+  "checks": {
+    "fresh_memory_schema": true,
+    "memory_seed_inserted": true,
+    "first_handle_opened": true,
+    "second_handle_opened": true,
+    "handles_are_distinct": true,
+    "stateless_start_transaction_blocked": true,
+    "stateless_commit_blocked": true,
+    "stateless_rollback_blocked": true,
+    "initial_no_explicit_transaction": true,
+    "first_start_read_only": true,
+    "first_reads_tpch": true,
+    "first_transaction_live": true,
+    "first_transaction_read_only_and_touched_tpch": true,
+    "other_handle_has_no_transaction": true,
+    "stateless_while_first_transaction_open": true,
+    "second_start_read_only": true,
+    "second_reads_memory": true,
+    "both_transactions_live": true,
+    "first_id_unchanged": true,
+    "independent_transactions_read_different_catalogs": true,
+    "first_commit": true,
+    "only_second_transaction_remains": true,
+    "commit_removed_first_id_only": true,
+    "first_commit_cleared_handle": true,
+    "second_still_reads_after_first_commit": true,
+    "second_rollback": true,
+    "rollback_removed_final_id": true,
+    "second_rollback_cleared_handle": true,
+    "start_for_aborted_query": true,
+    "coordinator_query_failure": true,
+    "same_transaction_retained_as_aborted": true,
+    "other_handle_unaffected_by_aborted_txn": true,
+    "stateless_unaffected_by_aborted_txn": true,
+    "rollback_aborted_transaction": true,
+    "same_handle_recovered_after_rollback": true,
+    "aborted_transaction_removed": true,
+    "start_read_write_for_memory": true,
+    "memory_read_write_transaction_live": true,
+    "memory_transaction_not_read_only": true,
+    "memory_connector_rejected_transactional_insert": true,
+    "rollback_after_memory_write_refusal": true,
+    "memory_transaction_removed": true,
+    "seed_rows_unchanged_after_rejected_write": true,
+    "first_handle_closed": true,
+    "second_handle_closed": true,
+    "read_only_handle_opened": true,
+    "read_only_start_transaction_blocked": true,
+    "read_only_commit_blocked": true,
+    "read_only_rollback_blocked": true,
+    "read_only_managed_select_works": true,
+    "read_only_handle_closed": true,
+    "all_handles_closed_no_explicit_transactions": true,
+    "only_two_positive_control_submissions": true,
+    "owned_schema_absence_verified": true,
+    "report_has_no_runtime_secrets": true
+  },
+  "open_explicit_transactions_by_stage": {
+    "initial_no_explicit_transaction": 0,
+    "first_transaction_live": 1,
+    "both_transactions_live": 2,
+    "only_second_transaction_remains": 1,
+    "rollback_removed_final_id": 0,
+    "aborted_transaction_removed": 0,
+    "memory_read_write_transaction_live": 1,
+    "memory_transaction_removed": 0,
+    "all_handles_closed_no_explicit_transactions": 0
+  },
+  "native_errors": {
+    "other_handle_has_no_transaction": {
+      "error_name": "NOT_IN_TRANSACTION",
+      "error_code": 21,
+      "query_id_available": true
+    },
+    "first_commit_cleared_handle": {
+      "error_name": "NOT_IN_TRANSACTION",
+      "error_code": 21,
+      "query_id_available": true
+    },
+    "second_rollback_cleared_handle": {
+      "error_name": "NOT_IN_TRANSACTION",
+      "error_code": 21,
+      "query_id_available": true
+    },
+    "coordinator_query_failure": {
+      "error_name": "DIVISION_BY_ZERO",
+      "error_code": 8,
+      "query_id_available": true
+    },
+    "same_transaction_retained_as_aborted": {
+      "error_name": "TRANSACTION_ALREADY_ABORTED",
+      "error_code": 22,
+      "query_id_available": true
+    },
+    "memory_connector_rejected_transactional_insert": {
+      "error_name": "AUTOCOMMIT_WRITE_CONFLICT",
+      "error_code": 25,
+      "query_id_available": true
+    }
+  },
+  "coordinator_audit": {
+    "managed_start_submissions": 1,
+    "rejected_memory_insert_submissions": 1,
+    "denied_stateless_or_read_only_control_submissions": 0
+  },
+  "memory_write": {
+    "seed_rows": 1,
+    "rows_after_rejected_insert_and_rollback": 1,
+    "successful_transactional_mutation_verified": false,
+    "owned_schema_removed": true
+  }
+}

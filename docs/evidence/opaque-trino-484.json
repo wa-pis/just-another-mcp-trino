@@ -1,0 +1,1368 @@
+{
+  "task": "2.4",
+  "checked_at_utc": "2026-12-16T18:28:15.939719+00:00",
+  "environment": "owned disposable loopback-only Trino fixture; verified TLS and Basic",
+  "trino_version": "484",
+  "driver_version": "0.341.0",
+  "python_version": "3.13.14",
+  "package_version": "0.1.1",
+  "transport": "actual MCP stdio and official raw driver; sequential direct JSON",
+  "limits": {
+    "max_rows": 10,
+    "max_result_bytes": 8192,
+    "query_timeout_seconds": 20,
+    "request_timeout_seconds": 5
+  },
+  "legacy_variant_reference": {
+    "sql": "SELECT CAST(X'00FF' AS VARIANT) AS binary_value, CAST('AP8=' AS VARIANT) AS string_value",
+    "columns": [
+      {
+        "name": "binary_value",
+        "type": "json"
+      },
+      {
+        "name": "string_value",
+        "type": "json"
+      }
+    ],
+    "rows": [
+      [
+        "\"AP8=\"",
+        "\"AP8=\""
+      ]
+    ],
+    "binary_and_string_collide": true
+  },
+  "cases": [
+    {
+      "id": "hyperloglog",
+      "sql": "SELECT approx_set(x) AS value, IF(false,approx_set(x),NULL) AS null_value, CAST(approx_set(x) AS VARBINARY) AS binary_reference FROM (VALUES BIGINT '1', BIGINT '2') t(x)",
+      "kind": "opaque",
+      "representation": {
+        "trino_type": "HyperLogLog",
+        "encoding": "base64",
+        "semantic_decoder": false
+      },
+      "direct": {
+        "columns": [
+          {
+            "name": "value",
+            "type": "HyperLogLog"
+          },
+          {
+            "name": "null_value",
+            "type": "HyperLogLog"
+          },
+          {
+            "name": "binary_reference",
+            "type": "varbinary"
+          }
+        ],
+        "rows": [
+          [
+            "AgwCAIADRACAIAje",
+            null,
+            "AgwCAIADRACAIAje"
+          ]
+        ]
+      },
+      "mcp_columns": [
+        {
+          "name": "value",
+          "type": "HyperLogLog"
+        },
+        {
+          "name": "null_value",
+          "type": "HyperLogLog"
+        },
+        {
+          "name": "binary_reference",
+          "type": "varbinary"
+        }
+      ],
+      "mcp_rows": [
+        [
+          "AgwCAIADRACAIAje",
+          null,
+          {
+            "base64": "AgwCAIADRACAIAje"
+          }
+        ]
+      ],
+      "checks": {
+        "direct_one_row": true,
+        "mcp_success": true,
+        "declared_types": true,
+        "exact_values": true,
+        "one_row": true,
+        "not_truncated": true,
+        "expected_type": true,
+        "typed_null": true,
+        "exact_binary_reference": true
+      },
+      "status": "verified-live"
+    },
+    {
+      "id": "p4hyperloglog",
+      "sql": "SELECT p4_value AS value, IF(false,p4_value,NULL) AS null_value, CAST(CAST(p4_value AS HyperLogLog) AS VARBINARY) AS binary_reference FROM <owned_fixture_seed_table>",
+      "kind": "opaque",
+      "representation": {
+        "trino_type": "P4HyperLogLog",
+        "encoding": "base64",
+        "semantic_decoder": false
+      },
+      "direct": {
+        "columns": [
+          {
+            "name": "value",
+            "type": "P4HyperLogLog"
+          },
+          {
+            "name": "null_value",
+            "type": "P4HyperLogLog"
+          },
+          {
+            "name": "binary_reference",
+            "type": "varbinary"
+          }
+        ],
+        "rows": [
+          [
+            "AwwAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+            null,
+            "AwwAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+          ]
+        ]
+      },
+      "mcp_columns": [
+        {
+          "name": "value",
+          "type": "P4HyperLogLog"
+        },
+        {
+          "name": "null_value",
+          "type": "P4HyperLogLog"
+        },
+        {
+          "name": "binary_reference",
+          "type": "varbinary"
+        }
+      ],
+      "mcp_rows": [
+        [
+          "AwwAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+          null,
+          {
+            "base64": "AwwAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+          }
+        ]
+      ],
+      "checks": {
+        "direct_one_row": true,
+        "mcp_success": true,
+        "declared_types": true,
+        "exact_values": true,
+        "one_row": true,
+        "not_truncated": true,
+        "expected_type": true,
+        "typed_null": true,
+        "exact_binary_reference": true
+      },
+      "status": "verified-live"
+    },
+    {
+      "id": "qdigest_bigint",
+      "sql": "SELECT qdigest_agg(x) AS value, IF(false,qdigest_agg(x),NULL) AS null_value, CAST(qdigest_agg(x) AS VARBINARY) AS binary_reference FROM (VALUES BIGINT '1', BIGINT '2') t(x)",
+      "kind": "opaque",
+      "representation": {
+        "trino_type": "qdigest(bigint)",
+        "encoding": "base64",
+        "semantic_decoder": false
+      },
+      "direct": {
+        "columns": [
+          {
+            "name": "value",
+            "type": "qdigest(bigint)"
+          },
+          {
+            "name": "null_value",
+            "type": "qdigest(bigint)"
+          },
+          {
+            "name": "binary_reference",
+            "type": "varbinary"
+          }
+        ],
+        "rows": [
+          [
+            "AHsUrkfheoQ/AAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAgAAAAAAAAADAAAAAAAAAAAAAPA/AQAAAAAAAIAAAAAAAAAA8D8CAAAAAAAAgAcAAAAAAAAAAAEAAAAAAACA",
+            null,
+            "AHsUrkfheoQ/AAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAgAAAAAAAAADAAAAAAAAAAAAAPA/AQAAAAAAAIAAAAAAAAAA8D8CAAAAAAAAgAcAAAAAAAAAAAEAAAAAAACA"
+          ]
+        ]
+      },
+      "mcp_columns": [
+        {
+          "name": "value",
+          "type": "qdigest(bigint)"
+        },
+        {
+          "name": "null_value",
+          "type": "qdigest(bigint)"
+        },
+        {
+          "name": "binary_reference",
+          "type": "varbinary"
+        }
+      ],
+      "mcp_rows": [
+        [
+          "AHsUrkfheoQ/AAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAgAAAAAAAAADAAAAAAAAAAAAAPA/AQAAAAAAAIAAAAAAAAAA8D8CAAAAAAAAgAcAAAAAAAAAAAEAAAAAAACA",
+          null,
+          {
+            "base64": "AHsUrkfheoQ/AAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAgAAAAAAAAADAAAAAAAAAAAAAPA/AQAAAAAAAIAAAAAAAAAA8D8CAAAAAAAAgAcAAAAAAAAAAAEAAAAAAACA"
+          }
+        ]
+      ],
+      "checks": {
+        "direct_one_row": true,
+        "mcp_success": true,
+        "declared_types": true,
+        "exact_values": true,
+        "one_row": true,
+        "not_truncated": true,
+        "expected_type": true,
+        "typed_null": true,
+        "exact_binary_reference": true
+      },
+      "status": "verified-live"
+    },
+    {
+      "id": "qdigest_real",
+      "sql": "SELECT qdigest_agg(CAST(x AS REAL)) AS value, IF(false,qdigest_agg(CAST(x AS REAL)),NULL) AS null_value, CAST(qdigest_agg(CAST(x AS REAL)) AS VARBINARY) AS binary_reference FROM (VALUES BIGINT '1', BIGINT '2') t(x)",
+      "kind": "opaque",
+      "representation": {
+        "trino_type": "qdigest(real)",
+        "encoding": "base64",
+        "semantic_decoder": false
+      },
+      "direct": {
+        "columns": [
+          {
+            "name": "value",
+            "type": "qdigest(real)"
+          },
+          {
+            "name": "null_value",
+            "type": "qdigest(real)"
+          },
+          {
+            "name": "binary_reference",
+            "type": "varbinary"
+          }
+        ],
+        "rows": [
+          [
+            "AHsUrkfheoQ/AAAAAAAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAQAAAAAADAAAAAAAAAAAAAPA/AACAPwAAAIAAAAAAAAAA8D8AAABAAAAAgHsAAAAAAAAAAAAAgD8AAACA",
+            null,
+            "AHsUrkfheoQ/AAAAAAAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAQAAAAAADAAAAAAAAAAAAAPA/AACAPwAAAIAAAAAAAAAA8D8AAABAAAAAgHsAAAAAAAAAAAAAgD8AAACA"
+          ]
+        ]
+      },
+      "mcp_columns": [
+        {
+          "name": "value",
+          "type": "qdigest(real)"
+        },
+        {
+          "name": "null_value",
+          "type": "qdigest(real)"
+        },
+        {
+          "name": "binary_reference",
+          "type": "varbinary"
+        }
+      ],
+      "mcp_rows": [
+        [
+          "AHsUrkfheoQ/AAAAAAAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAQAAAAAADAAAAAAAAAAAAAPA/AACAPwAAAIAAAAAAAAAA8D8AAABAAAAAgHsAAAAAAAAAAAAAgD8AAACA",
+          null,
+          {
+            "base64": "AHsUrkfheoQ/AAAAAAAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAQAAAAAADAAAAAAAAAAAAAPA/AACAPwAAAIAAAAAAAAAA8D8AAABAAAAAgHsAAAAAAAAAAAAAgD8AAACA"
+          }
+        ]
+      ],
+      "checks": {
+        "direct_one_row": true,
+        "mcp_success": true,
+        "declared_types": true,
+        "exact_values": true,
+        "one_row": true,
+        "not_truncated": true,
+        "expected_type": true,
+        "typed_null": true,
+        "exact_binary_reference": true
+      },
+      "status": "verified-live"
+    },
+    {
+      "id": "qdigest_double",
+      "sql": "SELECT qdigest_agg(CAST(x AS DOUBLE)) AS value, IF(false,qdigest_agg(CAST(x AS DOUBLE)),NULL) AS null_value, CAST(qdigest_agg(CAST(x AS DOUBLE)) AS VARBINARY) AS binary_reference FROM (VALUES BIGINT '1', BIGINT '2') t(x)",
+      "kind": "opaque",
+      "representation": {
+        "trino_type": "qdigest(double)",
+        "encoding": "base64",
+        "semantic_decoder": false
+      },
+      "direct": {
+        "columns": [
+          {
+            "name": "value",
+            "type": "qdigest(double)"
+          },
+          {
+            "name": "null_value",
+            "type": "qdigest(double)"
+          },
+          {
+            "name": "binary_reference",
+            "type": "varbinary"
+          }
+        ],
+        "rows": [
+          [
+            "AHsUrkfheoQ/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAPA/AAAAAAAAAEADAAAAAAAAAAAAAPA/AAAAAAAA8L8AAAAAAAAA8D8AAAAAAAAAwPsAAAAAAAAAAAAAAAAAAPC/",
+            null,
+            "AHsUrkfheoQ/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAPA/AAAAAAAAAEADAAAAAAAAAAAAAPA/AAAAAAAA8L8AAAAAAAAA8D8AAAAAAAAAwPsAAAAAAAAAAAAAAAAAAPC/"
+          ]
+        ]
+      },
+      "mcp_columns": [
+        {
+          "name": "value",
+          "type": "qdigest(double)"
+        },
+        {
+          "name": "null_value",
+          "type": "qdigest(double)"
+        },
+        {
+          "name": "binary_reference",
+          "type": "varbinary"
+        }
+      ],
+      "mcp_rows": [
+        [
+          "AHsUrkfheoQ/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAPA/AAAAAAAAAEADAAAAAAAAAAAAAPA/AAAAAAAA8L8AAAAAAAAA8D8AAAAAAAAAwPsAAAAAAAAAAAAAAAAAAPC/",
+          null,
+          {
+            "base64": "AHsUrkfheoQ/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAPA/AAAAAAAAAEADAAAAAAAAAAAAAPA/AAAAAAAA8L8AAAAAAAAA8D8AAAAAAAAAwPsAAAAAAAAAAAAAAAAAAPC/"
+          }
+        ]
+      ],
+      "checks": {
+        "direct_one_row": true,
+        "mcp_success": true,
+        "declared_types": true,
+        "exact_values": true,
+        "one_row": true,
+        "not_truncated": true,
+        "expected_type": true,
+        "typed_null": true,
+        "exact_binary_reference": true
+      },
+      "status": "verified-live"
+    },
+    {
+      "id": "tdigest",
+      "sql": "SELECT tdigest_agg(CAST(x AS DOUBLE)) AS value, IF(false,tdigest_agg(CAST(x AS DOUBLE)),NULL) AS null_value, CAST(tdigest_agg(CAST(x AS DOUBLE)) AS VARBINARY) AS binary_reference FROM (VALUES BIGINT '1', BIGINT '2') t(x)",
+      "kind": "opaque",
+      "representation": {
+        "trino_type": "tdigest",
+        "encoding": "base64",
+        "semantic_decoder": false
+      },
+      "direct": {
+        "columns": [
+          {
+            "name": "value",
+            "type": "tdigest"
+          },
+          {
+            "name": "null_value",
+            "type": "tdigest"
+          },
+          {
+            "name": "binary_reference",
+            "type": "varbinary"
+          }
+        ],
+        "rows": [
+          [
+            "AAAAAAAAAPA/AAAAAAAAAEAAAAAAAABZQAAAAAAAAABAAgAAAAAAAAAAAPA/AAAAAAAAAEAAAAAAAADwPwAAAAAAAPA/",
+            null,
+            "AAAAAAAAAPA/AAAAAAAAAEAAAAAAAABZQAAAAAAAAABAAgAAAAAAAAAAAPA/AAAAAAAAAEAAAAAAAADwPwAAAAAAAPA/"
+          ]
+        ]
+      },
+      "mcp_columns": [
+        {
+          "name": "value",
+          "type": "tdigest"
+        },
+        {
+          "name": "null_value",
+          "type": "tdigest"
+        },
+        {
+          "name": "binary_reference",
+          "type": "varbinary"
+        }
+      ],
+      "mcp_rows": [
+        [
+          "AAAAAAAAAPA/AAAAAAAAAEAAAAAAAABZQAAAAAAAAABAAgAAAAAAAAAAAPA/AAAAAAAAAEAAAAAAAADwPwAAAAAAAPA/",
+          null,
+          {
+            "base64": "AAAAAAAAAPA/AAAAAAAAAEAAAAAAAABZQAAAAAAAAABAAgAAAAAAAAAAAPA/AAAAAAAAAEAAAAAAAADwPwAAAAAAAPA/"
+          }
+        ]
+      ],
+      "checks": {
+        "direct_one_row": true,
+        "mcp_success": true,
+        "declared_types": true,
+        "exact_values": true,
+        "one_row": true,
+        "not_truncated": true,
+        "expected_type": true,
+        "typed_null": true,
+        "exact_binary_reference": true
+      },
+      "status": "verified-live"
+    },
+    {
+      "id": "setdigest",
+      "sql": "SELECT make_set_digest(x) AS value, IF(false,make_set_digest(x),NULL) AS null_value, CAST(make_set_digest(x) AS VARBINARY) AS binary_reference FROM (VALUES BIGINT '1', BIGINT '2') t(x)",
+      "kind": "opaque",
+      "representation": {
+        "trino_type": "SetDigest",
+        "encoding": "base64",
+        "semantic_decoder": false
+      },
+      "direct": {
+        "columns": [
+          {
+            "name": "value",
+            "type": "SetDigest"
+          },
+          {
+            "name": "null_value",
+            "type": "SetDigest"
+          },
+          {
+            "name": "binary_reference",
+            "type": "varbinary"
+          }
+        ],
+        "rows": [
+          [
+            "AQwAAAACCwIAgANEAIAgCN4AIAAAAgAAAKjAdmygIAjeSsQF+7cDRAABAAEA",
+            null,
+            "AQwAAAACCwIAgANEAIAgCN4AIAAAAgAAAKjAdmygIAjeSsQF+7cDRAABAAEA"
+          ]
+        ]
+      },
+      "mcp_columns": [
+        {
+          "name": "value",
+          "type": "SetDigest"
+        },
+        {
+          "name": "null_value",
+          "type": "SetDigest"
+        },
+        {
+          "name": "binary_reference",
+          "type": "varbinary"
+        }
+      ],
+      "mcp_rows": [
+        [
+          "AQwAAAACCwIAgANEAIAgCN4AIAAAAgAAAKjAdmygIAjeSsQF+7cDRAABAAEA",
+          null,
+          {
+            "base64": "AQwAAAACCwIAgANEAIAgCN4AIAAAAgAAAKjAdmygIAjeSsQF+7cDRAABAAEA"
+          }
+        ]
+      ],
+      "checks": {
+        "direct_one_row": true,
+        "mcp_success": true,
+        "declared_types": true,
+        "exact_values": true,
+        "one_row": true,
+        "not_truncated": true,
+        "expected_type": true,
+        "typed_null": true,
+        "exact_binary_reference": true
+      },
+      "status": "verified-live"
+    },
+    {
+      "id": "geometry",
+      "sql": "SELECT ST_Point(1,2) AS value, IF(false,ST_Point(1,2),NULL) AS null_value",
+      "kind": "opaque",
+      "representation": {
+        "trino_type": "Geometry",
+        "encoding": "wkt",
+        "semantic_decoder": false
+      },
+      "direct": {
+        "columns": [
+          {
+            "name": "value",
+            "type": "Geometry"
+          },
+          {
+            "name": "null_value",
+            "type": "Geometry"
+          }
+        ],
+        "rows": [
+          [
+            "POINT (1 2)",
+            null
+          ]
+        ]
+      },
+      "mcp_columns": [
+        {
+          "name": "value",
+          "type": "Geometry"
+        },
+        {
+          "name": "null_value",
+          "type": "Geometry"
+        }
+      ],
+      "mcp_rows": [
+        [
+          "POINT (1 2)",
+          null
+        ]
+      ],
+      "checks": {
+        "direct_one_row": true,
+        "mcp_success": true,
+        "declared_types": true,
+        "exact_values": true,
+        "one_row": true,
+        "not_truncated": true,
+        "expected_type": true,
+        "typed_null": true,
+        "wkt_sample": true
+      },
+      "status": "verified-live"
+    },
+    {
+      "id": "sphericalgeography",
+      "sql": "SELECT to_spherical_geography(ST_Point(1,2)) AS value, IF(false,to_spherical_geography(ST_Point(1,2)),NULL) AS null_value",
+      "kind": "opaque",
+      "representation": {
+        "trino_type": "SphericalGeography",
+        "encoding": "wkt",
+        "semantic_decoder": false
+      },
+      "direct": {
+        "columns": [
+          {
+            "name": "value",
+            "type": "SphericalGeography"
+          },
+          {
+            "name": "null_value",
+            "type": "SphericalGeography"
+          }
+        ],
+        "rows": [
+          [
+            "POINT (1 2)",
+            null
+          ]
+        ]
+      },
+      "mcp_columns": [
+        {
+          "name": "value",
+          "type": "SphericalGeography"
+        },
+        {
+          "name": "null_value",
+          "type": "SphericalGeography"
+        }
+      ],
+      "mcp_rows": [
+        [
+          "POINT (1 2)",
+          null
+        ]
+      ],
+      "checks": {
+        "direct_one_row": true,
+        "mcp_success": true,
+        "declared_types": true,
+        "exact_values": true,
+        "one_row": true,
+        "not_truncated": true,
+        "expected_type": true,
+        "typed_null": true,
+        "wkt_sample": true
+      },
+      "status": "verified-live"
+    },
+    {
+      "id": "bingtile",
+      "sql": "SELECT bing_tile(1,2,3) AS value, IF(false,bing_tile(1,2,3),NULL) AS null_value",
+      "kind": "opaque",
+      "representation": {
+        "trino_type": "BingTile",
+        "encoding": "trino-json",
+        "semantic_decoder": false
+      },
+      "direct": {
+        "columns": [
+          {
+            "name": "value",
+            "type": "BingTile"
+          },
+          {
+            "name": "null_value",
+            "type": "BingTile"
+          }
+        ],
+        "rows": [
+          [
+            {
+              "x": 1,
+              "y": 2,
+              "zoom": 3
+            },
+            null
+          ]
+        ]
+      },
+      "mcp_columns": [
+        {
+          "name": "value",
+          "type": "BingTile"
+        },
+        {
+          "name": "null_value",
+          "type": "BingTile"
+        }
+      ],
+      "mcp_rows": [
+        [
+          {
+            "x": 1,
+            "y": 2,
+            "zoom": 3
+          },
+          null
+        ]
+      ],
+      "checks": {
+        "direct_one_row": true,
+        "mcp_success": true,
+        "declared_types": true,
+        "exact_values": true,
+        "one_row": true,
+        "not_truncated": true,
+        "expected_type": true,
+        "typed_null": true,
+        "object_sample": true
+      },
+      "status": "verified-live"
+    },
+    {
+      "id": "kdbtree",
+      "sql": "SELECT kdb_value AS value, IF(false,kdb_value,NULL) AS null_value FROM <owned_fixture_seed_table>",
+      "kind": "opaque",
+      "representation": {
+        "trino_type": "KdbTree",
+        "encoding": "trino-json",
+        "semantic_decoder": false
+      },
+      "direct": {
+        "columns": [
+          {
+            "name": "value",
+            "type": "KdbTree"
+          },
+          {
+            "name": "null_value",
+            "type": "KdbTree"
+          }
+        ],
+        "rows": [
+          [
+            {
+              "root": {
+                "extent": {
+                  "xmin": 0.0,
+                  "ymin": 0.0,
+                  "xmax": 1.0,
+                  "ymax": 1.0
+                },
+                "leafId": 0
+              }
+            },
+            null
+          ]
+        ]
+      },
+      "mcp_columns": [
+        {
+          "name": "value",
+          "type": "KdbTree"
+        },
+        {
+          "name": "null_value",
+          "type": "KdbTree"
+        }
+      ],
+      "mcp_rows": [
+        [
+          {
+            "root": {
+              "extent": {
+                "xmin": 0.0,
+                "ymin": 0.0,
+                "xmax": 1.0,
+                "ymax": 1.0
+              },
+              "leafId": 0
+            }
+          },
+          null
+        ]
+      ],
+      "checks": {
+        "direct_one_row": true,
+        "mcp_success": true,
+        "declared_types": true,
+        "exact_values": true,
+        "one_row": true,
+        "not_truncated": true,
+        "expected_type": true,
+        "typed_null": true,
+        "object_sample": true
+      },
+      "status": "verified-live"
+    },
+    {
+      "id": "color",
+      "sql": "SELECT rgb(255,0,127) AS value, IF(false,rgb(255,0,127),NULL) AS null_value",
+      "kind": "opaque",
+      "representation": {
+        "trino_type": "color",
+        "encoding": "trino-color",
+        "semantic_decoder": false
+      },
+      "direct": {
+        "columns": [
+          {
+            "name": "value",
+            "type": "color"
+          },
+          {
+            "name": "null_value",
+            "type": "color"
+          }
+        ],
+        "rows": [
+          [
+            "#ff007f",
+            null
+          ]
+        ]
+      },
+      "mcp_columns": [
+        {
+          "name": "value",
+          "type": "color"
+        },
+        {
+          "name": "null_value",
+          "type": "color"
+        }
+      ],
+      "mcp_rows": [
+        [
+          "#ff007f",
+          null
+        ]
+      ],
+      "checks": {
+        "direct_one_row": true,
+        "mcp_success": true,
+        "declared_types": true,
+        "exact_values": true,
+        "one_row": true,
+        "not_truncated": true,
+        "expected_type": true,
+        "typed_null": true,
+        "text_sample": true
+      },
+      "status": "verified-live"
+    },
+    {
+      "id": "number_precision_scale_nonfinite",
+      "sql": "SELECT NUMBER '12345678901234567890123456789012345678901234567890' AS finite50, NUMBER '-12345678901234567890123456789012345678901234567890' AS negative50, NUMBER '1.1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111' AS precision200, NUMBER '1.11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111115' AS rounded201, NUMBER '1e16384' AS max_unit_exponent, NUMBER '1e-16383' AS min_unit_exponent, NUMBER '1.2300' AS trailing_scale, NUMBER '0' AS zero, NUMBER 'Infinity' AS positive_infinity, NUMBER '-Infinity' AS negative_infinity, NUMBER 'NaN' AS nan, CAST(NULL AS NUMBER) AS sql_null",
+      "kind": "number",
+      "direct": {
+        "columns": [
+          {
+            "name": "finite50",
+            "type": "number"
+          },
+          {
+            "name": "negative50",
+            "type": "number"
+          },
+          {
+            "name": "precision200",
+            "type": "number"
+          },
+          {
+            "name": "rounded201",
+            "type": "number"
+          },
+          {
+            "name": "max_unit_exponent",
+            "type": "number"
+          },
+          {
+            "name": "min_unit_exponent",
+            "type": "number"
+          },
+          {
+            "name": "trailing_scale",
+            "type": "number"
+          },
+          {
+            "name": "zero",
+            "type": "number"
+          },
+          {
+            "name": "positive_infinity",
+            "type": "number"
+          },
+          {
+            "name": "negative_infinity",
+            "type": "number"
+          },
+          {
+            "name": "nan",
+            "type": "number"
+          },
+          {
+            "name": "sql_null",
+            "type": "number"
+          }
+        ],
+        "rows": [
+          [
+            "1.234567890123456789012345678901234567890123456789E+49",
+            "-1.234567890123456789012345678901234567890123456789E+49",
+            "1.1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111",
+            "1.1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111112",
+            "1E+16384",
+            "1E-16383",
+            "1.23",
+            "0",
+            "+Infinity",
+            "-Infinity",
+            "NaN",
+            null
+          ]
+        ]
+      },
+      "mcp_columns": [
+        {
+          "name": "finite50",
+          "type": "number"
+        },
+        {
+          "name": "negative50",
+          "type": "number"
+        },
+        {
+          "name": "precision200",
+          "type": "number"
+        },
+        {
+          "name": "rounded201",
+          "type": "number"
+        },
+        {
+          "name": "max_unit_exponent",
+          "type": "number"
+        },
+        {
+          "name": "min_unit_exponent",
+          "type": "number"
+        },
+        {
+          "name": "trailing_scale",
+          "type": "number"
+        },
+        {
+          "name": "zero",
+          "type": "number"
+        },
+        {
+          "name": "positive_infinity",
+          "type": "number"
+        },
+        {
+          "name": "negative_infinity",
+          "type": "number"
+        },
+        {
+          "name": "nan",
+          "type": "number"
+        },
+        {
+          "name": "sql_null",
+          "type": "number"
+        }
+      ],
+      "mcp_rows": [
+        [
+          "1.234567890123456789012345678901234567890123456789E+49",
+          "-1.234567890123456789012345678901234567890123456789E+49",
+          "1.1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111",
+          "1.1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111112",
+          "1E+16384",
+          "1E-16383",
+          "1.23",
+          "0",
+          "+Infinity",
+          "-Infinity",
+          "NaN",
+          null
+        ]
+      ],
+      "checks": {
+        "direct_one_row": true,
+        "mcp_success": true,
+        "declared_types": true,
+        "exact_values": true,
+        "one_row": true,
+        "not_truncated": true
+      },
+      "status": "verified-live"
+    },
+    {
+      "id": "number_scale_above",
+      "sql": "SELECT NUMBER '1e16385' AS value",
+      "kind": "error",
+      "native_error": {
+        "name": "INVALID_LITERAL",
+        "code": 59
+      },
+      "checks": {
+        "native_error": true,
+        "mcp_error": true,
+        "mcp_error_identity": true
+      },
+      "status": "verified-live"
+    },
+    {
+      "id": "number_scale_below",
+      "sql": "SELECT NUMBER '1e-16384' AS value",
+      "kind": "error",
+      "native_error": {
+        "name": "INVALID_LITERAL",
+        "code": 59
+      },
+      "checks": {
+        "native_error": true,
+        "mcp_error": true,
+        "mcp_error_identity": true
+      },
+      "status": "verified-live"
+    },
+    {
+      "id": "p4_native_map_key_rejection",
+      "sql": "SELECT MAP(ARRAY[p4_value],ARRAY[1]) AS value FROM <owned_fixture_seed_table>",
+      "kind": "error",
+      "native_error": {
+        "name": "FUNCTION_NOT_FOUND",
+        "code": 6
+      },
+      "checks": {
+        "native_error": true,
+        "mcp_error": true,
+        "mcp_error_identity": true
+      },
+      "status": "verified-live"
+    },
+    {
+      "id": "variant_object_nulls",
+      "sql": "SELECT CAST(JSON '{\"a\":1,\"b\":[true,null]}' AS VARIANT) AS object_value, CAST(JSON 'null' AS VARIANT) AS variant_null, CAST(NULL AS VARIANT) AS sql_null",
+      "kind": "variant",
+      "direct": {
+        "columns": [
+          {
+            "name": "object_value",
+            "type": "variant"
+          },
+          {
+            "name": "variant_null",
+            "type": "variant"
+          },
+          {
+            "name": "sql_null",
+            "type": "variant"
+          }
+        ],
+        "rows": [
+          [
+            {
+              "metadata": "EQIAAQJhYg==",
+              "value": "AgIAAQAFDBQBAAAAAwIAAQIEAA=="
+            },
+            {
+              "metadata": "AQAA",
+              "value": "AA=="
+            },
+            null
+          ]
+        ]
+      },
+      "mcp_columns": [
+        {
+          "name": "object_value",
+          "type": "variant"
+        },
+        {
+          "name": "variant_null",
+          "type": "variant"
+        },
+        {
+          "name": "sql_null",
+          "type": "variant"
+        }
+      ],
+      "mcp_rows": [
+        [
+          {
+            "trino_type": "variant",
+            "encoding": "parquet-variant",
+            "value": {
+              "metadata": "EQIAAQJhYg==",
+              "value": "AgIAAQAFDBQBAAAAAwIAAQIEAA=="
+            }
+          },
+          {
+            "trino_type": "variant",
+            "encoding": "parquet-variant",
+            "value": {
+              "metadata": "AQAA",
+              "value": "AA=="
+            }
+          },
+          null
+        ]
+      ],
+      "checks": {
+        "direct_one_row": true,
+        "mcp_success": true,
+        "declared_types": true,
+        "exact_values": true,
+        "one_row": true,
+        "not_truncated": true,
+        "binary_shape": true,
+        "variant_metadata": true,
+        "variant_null_vs_sql_null": true
+      },
+      "status": "verified-live"
+    },
+    {
+      "id": "variant_binary_vs_string",
+      "sql": "SELECT CAST(X'00FF' AS VARIANT) AS binary_value, CAST('AP8=' AS VARIANT) AS string_value",
+      "kind": "variant",
+      "direct": {
+        "columns": [
+          {
+            "name": "binary_value",
+            "type": "variant"
+          },
+          {
+            "name": "string_value",
+            "type": "variant"
+          }
+        ],
+        "rows": [
+          [
+            {
+              "metadata": "AQAA",
+              "value": "PAIAAAAA/w=="
+            },
+            {
+              "metadata": "AQAA",
+              "value": "EUFQOD0="
+            }
+          ]
+        ]
+      },
+      "mcp_columns": [
+        {
+          "name": "binary_value",
+          "type": "variant"
+        },
+        {
+          "name": "string_value",
+          "type": "variant"
+        }
+      ],
+      "mcp_rows": [
+        [
+          {
+            "trino_type": "variant",
+            "encoding": "parquet-variant",
+            "value": {
+              "metadata": "AQAA",
+              "value": "PAIAAAAA/w=="
+            }
+          },
+          {
+            "trino_type": "variant",
+            "encoding": "parquet-variant",
+            "value": {
+              "metadata": "AQAA",
+              "value": "EUFQOD0="
+            }
+          }
+        ]
+      ],
+      "checks": {
+        "direct_one_row": true,
+        "mcp_success": true,
+        "declared_types": true,
+        "exact_values": true,
+        "one_row": true,
+        "not_truncated": true,
+        "binary_shape": true,
+        "variant_metadata": true,
+        "binary_distinct_from_string": true
+      },
+      "status": "verified-live"
+    },
+    {
+      "id": "variant_typed_scalars",
+      "sql": "SELECT CAST(DATE '2024-01-02' AS VARIANT) AS date_value, CAST(TIMESTAMP '2024-01-02 03:04:05.123456789012' AS VARIANT) AS timestamp_value, CAST(BIGINT '9007199254740993' AS VARIANT) AS bigint_value, CAST(DECIMAL '123456789012345678901234567890.12345678' AS VARIANT) AS decimal_value",
+      "kind": "variant",
+      "direct": {
+        "columns": [
+          {
+            "name": "date_value",
+            "type": "variant"
+          },
+          {
+            "name": "timestamp_value",
+            "type": "variant"
+          },
+          {
+            "name": "bigint_value",
+            "type": "variant"
+          },
+          {
+            "name": "decimal_value",
+            "type": "variant"
+          }
+        ],
+        "rows": [
+          [
+            {
+              "metadata": "AQAA",
+              "value": "LAxNAAA="
+            },
+            {
+              "metadata": "AQAA",
+              "value": "TBX/XDe3aKYX"
+            },
+            {
+              "metadata": "AQAA",
+              "value": "GAEAAAAAACAA"
+            },
+            {
+              "metadata": "AQAA",
+              "value": "KAhO8zjeUJBJxBMzAvD2sEkJ"
+            }
+          ]
+        ]
+      },
+      "mcp_columns": [
+        {
+          "name": "date_value",
+          "type": "variant"
+        },
+        {
+          "name": "timestamp_value",
+          "type": "variant"
+        },
+        {
+          "name": "bigint_value",
+          "type": "variant"
+        },
+        {
+          "name": "decimal_value",
+          "type": "variant"
+        }
+      ],
+      "mcp_rows": [
+        [
+          {
+            "trino_type": "variant",
+            "encoding": "parquet-variant",
+            "value": {
+              "metadata": "AQAA",
+              "value": "LAxNAAA="
+            }
+          },
+          {
+            "trino_type": "variant",
+            "encoding": "parquet-variant",
+            "value": {
+              "metadata": "AQAA",
+              "value": "TBX/XDe3aKYX"
+            }
+          },
+          {
+            "trino_type": "variant",
+            "encoding": "parquet-variant",
+            "value": {
+              "metadata": "AQAA",
+              "value": "GAEAAAAAACAA"
+            }
+          },
+          {
+            "trino_type": "variant",
+            "encoding": "parquet-variant",
+            "value": {
+              "metadata": "AQAA",
+              "value": "KAhO8zjeUJBJxBMzAvD2sEkJ"
+            }
+          }
+        ]
+      ],
+      "checks": {
+        "direct_one_row": true,
+        "mcp_success": true,
+        "declared_types": true,
+        "exact_values": true,
+        "one_row": true,
+        "not_truncated": true,
+        "binary_shape": true,
+        "variant_metadata": true
+      },
+      "status": "verified-live"
+    },
+    {
+      "id": "variant_nested_known_siblings",
+      "sql": "SELECT ARRAY[ROW(CAST(JSON '{\"a\":[1,null]}' AS VARIANT),CAST(JSON 'null' AS VARIANT),CAST(NULL AS VARIANT),X'00FF',TIMESTAMP '9999-12-31 23:59:59.999999999999')] AS value",
+      "kind": "nested",
+      "direct": {
+        "columns": [
+          {
+            "name": "value",
+            "type": "array(row(variant, variant, variant, varbinary, timestamp(12)))"
+          }
+        ],
+        "rows": [
+          [
+            [
+              [
+                {
+                  "metadata": "EQEAAWE=",
+                  "value": "AgEAAAsDAgAFBhQBAAAAAA=="
+                },
+                {
+                  "metadata": "AQAA",
+                  "value": "AA=="
+                },
+                null,
+                "AP8=",
+                "9999-12-31 23:59:59.999999999999"
+              ]
+            ]
+          ]
+        ]
+      },
+      "mcp_columns": [
+        {
+          "name": "value",
+          "type": "array(row(variant, variant, variant, varbinary, timestamp(12)))"
+        }
+      ],
+      "mcp_rows": [
+        [
+          [
+            [
+              {
+                "trino_type": "variant",
+                "encoding": "parquet-variant",
+                "value": {
+                  "metadata": "EQEAAWE=",
+                  "value": "AgEAAAsDAgAFBhQBAAAAAA=="
+                }
+              },
+              {
+                "trino_type": "variant",
+                "encoding": "parquet-variant",
+                "value": {
+                  "metadata": "AQAA",
+                  "value": "AA=="
+                }
+              },
+              null,
+              {
+                "base64": "AP8="
+              },
+              "9999-12-31T23:59:59.999999999999"
+            ]
+          ]
+        ]
+      ],
+      "checks": {
+        "direct_one_row": true,
+        "mcp_success": true,
+        "declared_types": true,
+        "exact_values": true,
+        "one_row": true,
+        "not_truncated": true,
+        "expected_type": true
+      },
+      "status": "verified-live"
+    }
+  ],
+  "limitations": [
+    "Raw sketch/spatial/Variant representations, no semantic decoders",
+    "P4HyperLogLog and KdbTree constructor CAST syntax remains a read-only parser gap; MCP reads directly seeded owned columns",
+    "NUMBER 200-digit HALF_UP and normalized scale bounds are coordinator behavior of pinned484, not arbitrary precision",
+    "SQL CAST to VARIANT may narrow temporal precision before wire; preserved bytes do not reverse that conversion",
+    "No spooled equivalence, external modules/auth or other Trino/Python versions certified"
+  ],
+  "fixture_cleanup": {
+    "seed_schemas_created": 1,
+    "seed_schemas_dropped": 1,
+    "seed_tables_created": 1,
+    "seed_tables_dropped": 1
+  },
+  "success": true
+}

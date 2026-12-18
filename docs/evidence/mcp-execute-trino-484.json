@@ -1,0 +1,1035 @@
+{
+  "tasks": [
+    "3.4",
+    "3.5"
+  ],
+  "checked_at_utc": "2026-12-16T22:04:31.057400+00:00",
+  "execution_boundary": "public MCP tools over two real stdio subprocesses",
+  "trino_version": "484",
+  "driver_version": "0.341.0",
+  "package_version": "0.1.1",
+  "mcp_version": "2.3.0",
+  "python_version": "3.13.14",
+  "environment": "owned disposable loopback Trino; verified HTTPS and Basic authentication",
+  "modes": {
+    "full": "explicit TRINO_ACCESS_MODE=full",
+    "read-only": "startup default"
+  },
+  "limits": {
+    "max_rows": 10,
+    "max_result_bytes": 8192,
+    "query_timeout_seconds": 20
+  },
+  "cases": [
+    {
+      "name": "tools_list_full",
+      "status": "verified-live",
+      "checks": {
+        "expected_tools": true,
+        "legacy_input_fields": true,
+        "legacy_output_fields": true,
+        "legacy_read_annotations": true,
+        "execute_input_fields": true,
+        "execute_output_fields": true,
+        "execute_truthful_annotations": true,
+        "capabilities_output_fields": true,
+        "local_readonly_capabilities_annotations": true
+      },
+      "tools": [
+        "describe_table",
+        "execute",
+        "explain",
+        "get_capabilities",
+        "list_catalogs",
+        "list_schemas",
+        "list_tables",
+        "query"
+      ],
+      "execute_annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "capabilities_annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "capabilities_full",
+      "status": "verified-live",
+      "checks": {
+        "structured_success": true,
+        "capability_fields": true,
+        "access_mode": true,
+        "configuration_limits": true,
+        "tested_trino_version": true,
+        "managed_sessions_unavailable": true,
+        "stateful_sql_requires_session": true,
+        "fixture_secrets_absent": true
+      },
+      "capabilities": {
+        "access_mode": "full",
+        "server_version": "0.1.1",
+        "trino_driver_version": "0.341.0",
+        "tested_trino_version": "484",
+        "statement_families": [
+          "query",
+          "metadata",
+          "explain",
+          "dml",
+          "ddl",
+          "call",
+          "administration",
+          "execute_immediate"
+        ],
+        "supports_managed_sessions": false,
+        "session_required_for_stateful_sql": true,
+        "max_sql_length": 100000,
+        "max_rows": 10,
+        "default_max_rows": 10,
+        "max_result_bytes": 8192,
+        "request_timeout_seconds": 5.0,
+        "query_timeout_seconds": 20
+      }
+    },
+    {
+      "name": "tools_list_read-only",
+      "status": "verified-live",
+      "checks": {
+        "expected_tools": true,
+        "legacy_input_fields": true,
+        "legacy_output_fields": true,
+        "legacy_read_annotations": true,
+        "execute_input_fields": true,
+        "execute_output_fields": true,
+        "execute_truthful_annotations": true,
+        "capabilities_output_fields": true,
+        "local_readonly_capabilities_annotations": true
+      },
+      "tools": [
+        "describe_table",
+        "execute",
+        "explain",
+        "get_capabilities",
+        "list_catalogs",
+        "list_schemas",
+        "list_tables",
+        "query"
+      ],
+      "execute_annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "capabilities_annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "capabilities_read-only",
+      "status": "verified-live",
+      "checks": {
+        "structured_success": true,
+        "capability_fields": true,
+        "access_mode": true,
+        "configuration_limits": true,
+        "tested_trino_version": true,
+        "managed_sessions_unavailable": true,
+        "stateful_sql_requires_session": true,
+        "fixture_secrets_absent": true
+      },
+      "capabilities": {
+        "access_mode": "read-only",
+        "server_version": "0.1.1",
+        "trino_driver_version": "0.341.0",
+        "tested_trino_version": "484",
+        "statement_families": [
+          "query",
+          "metadata",
+          "explain"
+        ],
+        "supports_managed_sessions": false,
+        "session_required_for_stateful_sql": true,
+        "max_sql_length": 100000,
+        "max_rows": 10,
+        "default_max_rows": 10,
+        "max_result_bytes": 8192,
+        "request_timeout_seconds": 5.0,
+        "query_timeout_seconds": 20
+      }
+    },
+    {
+      "name": "default_legacy_query",
+      "status": "verified-live",
+      "checks": {
+        "structured_success": true,
+        "legacy_result_fields": true,
+        "exact_rows": true,
+        "one_row": true
+      },
+      "rows": [
+        [
+          42
+        ]
+      ],
+      "columns": [
+        {
+          "name": "answer",
+          "type": "integer"
+        }
+      ]
+    },
+    {
+      "name": "default_execute_select",
+      "status": "verified-live",
+      "checks": {
+        "structured_success": true,
+        "statement_fields": true,
+        "query_id_available": true,
+        "completed": true,
+        "not_truncated": true,
+        "no_truncation_reason": true,
+        "update_type": true,
+        "update_count": true,
+        "no_fixture_warnings": true,
+        "exact_rows": true,
+        "returned_row_count": true
+      },
+      "sql_template": "SELECT 42 AS answer",
+      "result": {
+        "columns": [
+          {
+            "name": "answer",
+            "type": "integer"
+          }
+        ],
+        "row_count": 1,
+        "update_type": null,
+        "update_count": null,
+        "warnings": [],
+        "completion": "completed",
+        "truncated": false,
+        "rows": [
+          [
+            42
+          ]
+        ]
+      },
+      "error": null
+    },
+    {
+      "name": "execute_exact_temporal_date_binary",
+      "status": "verified-live",
+      "checks": {
+        "structured_success": true,
+        "statement_fields": true,
+        "query_id_available": true,
+        "completed": true,
+        "not_truncated": true,
+        "no_truncation_reason": true,
+        "update_type": true,
+        "update_count": true,
+        "no_fixture_warnings": true,
+        "exact_rows": true,
+        "returned_row_count": true,
+        "exact_declared_types": true
+      },
+      "sql_template": "SELECT TIMESTAMP '2024-01-02 03:04:05.123456789012' AS precise, DATE '-2001-08-22' AS signed_date, X'00FF' AS payload",
+      "result": {
+        "columns": [
+          {
+            "name": "precise",
+            "type": "timestamp(12)"
+          },
+          {
+            "name": "signed_date",
+            "type": "date"
+          },
+          {
+            "name": "payload",
+            "type": "varbinary"
+          }
+        ],
+        "row_count": 1,
+        "update_type": null,
+        "update_count": null,
+        "warnings": [],
+        "completion": "completed",
+        "truncated": false,
+        "rows": [
+          [
+            "2024-01-02T03:04:05.123456789012",
+            "-2001-08-22",
+            {
+              "base64": "AP8="
+            }
+          ]
+        ]
+      },
+      "error": null
+    },
+    {
+      "name": "execute_show_catalogs",
+      "status": "verified-live",
+      "checks": {
+        "structured_success": true,
+        "statement_fields": true,
+        "query_id_available": true,
+        "completed": true,
+        "not_truncated": true,
+        "no_truncation_reason": true,
+        "update_type": true,
+        "update_count": true,
+        "no_fixture_warnings": true,
+        "exact_rows": true,
+        "returned_row_count": true,
+        "expected_fixture_catalogs": true
+      },
+      "sql_template": "SHOW CATALOGS",
+      "result": {
+        "columns": [
+          {
+            "name": "Catalog",
+            "type": "varchar(6)"
+          }
+        ],
+        "row_count": 3,
+        "update_type": null,
+        "update_count": null,
+        "warnings": [],
+        "completion": "completed",
+        "truncated": false,
+        "rows": [
+          [
+            "memory"
+          ],
+          [
+            "system"
+          ],
+          [
+            "tpch"
+          ]
+        ]
+      },
+      "error": null
+    },
+    {
+      "name": "execute_create_schema",
+      "status": "verified-live",
+      "checks": {
+        "structured_success": true,
+        "statement_fields": true,
+        "query_id_available": true,
+        "completed": true,
+        "not_truncated": true,
+        "no_truncation_reason": true,
+        "update_type": true,
+        "update_count": true,
+        "no_fixture_warnings": true,
+        "exact_rows": true,
+        "returned_row_count": true
+      },
+      "sql_template": "CREATE SCHEMA memory.<owned_schema>",
+      "result": {
+        "columns": [],
+        "row_count": 0,
+        "update_type": "CREATE SCHEMA",
+        "update_count": null,
+        "warnings": [],
+        "completion": "completed",
+        "truncated": false,
+        "rows": []
+      },
+      "error": null
+    },
+    {
+      "name": "execute_create_table",
+      "status": "verified-live",
+      "checks": {
+        "structured_success": true,
+        "statement_fields": true,
+        "query_id_available": true,
+        "completed": true,
+        "not_truncated": true,
+        "no_truncation_reason": true,
+        "update_type": true,
+        "update_count": true,
+        "no_fixture_warnings": true,
+        "exact_rows": true,
+        "returned_row_count": true
+      },
+      "sql_template": "CREATE TABLE memory.<owned_schema>.events (id bigint, value varchar)",
+      "result": {
+        "columns": [],
+        "row_count": 0,
+        "update_type": "CREATE TABLE",
+        "update_count": null,
+        "warnings": [],
+        "completion": "completed",
+        "truncated": false,
+        "rows": []
+      },
+      "error": null
+    },
+    {
+      "name": "execute_show_tables",
+      "status": "verified-live",
+      "checks": {
+        "structured_success": true,
+        "statement_fields": true,
+        "query_id_available": true,
+        "completed": true,
+        "not_truncated": true,
+        "no_truncation_reason": true,
+        "update_type": true,
+        "update_count": true,
+        "no_fixture_warnings": true,
+        "exact_rows": true,
+        "returned_row_count": true
+      },
+      "sql_template": "SHOW TABLES FROM memory.<owned_schema>",
+      "result": {
+        "columns": [
+          {
+            "name": "Table",
+            "type": "varchar"
+          }
+        ],
+        "row_count": 1,
+        "update_type": null,
+        "update_count": null,
+        "warnings": [],
+        "completion": "completed",
+        "truncated": false,
+        "rows": [
+          [
+            "events"
+          ]
+        ]
+      },
+      "error": null
+    },
+    {
+      "name": "execute_describe",
+      "status": "verified-live",
+      "checks": {
+        "structured_success": true,
+        "statement_fields": true,
+        "query_id_available": true,
+        "completed": true,
+        "not_truncated": true,
+        "no_truncation_reason": true,
+        "update_type": true,
+        "update_count": true,
+        "no_fixture_warnings": true,
+        "exact_rows": true,
+        "returned_row_count": true,
+        "described_names_and_types": true
+      },
+      "sql_template": "DESCRIBE memory.<owned_schema>.events",
+      "result": {
+        "columns": [
+          {
+            "name": "Column",
+            "type": "varchar"
+          },
+          {
+            "name": "Type",
+            "type": "varchar"
+          },
+          {
+            "name": "Extra",
+            "type": "varchar"
+          },
+          {
+            "name": "Comment",
+            "type": "varchar"
+          }
+        ],
+        "row_count": 2,
+        "update_type": null,
+        "update_count": null,
+        "warnings": [],
+        "completion": "completed",
+        "truncated": false,
+        "rows": [
+          [
+            "id",
+            "bigint",
+            "",
+            ""
+          ],
+          [
+            "value",
+            "varchar",
+            "",
+            ""
+          ]
+        ]
+      },
+      "error": null
+    },
+    {
+      "name": "execute_explain",
+      "status": "verified-live",
+      "checks": {
+        "structured_success": true,
+        "statement_fields": true,
+        "query_id_available": true,
+        "completed": true,
+        "not_truncated": true,
+        "no_truncation_reason": true,
+        "update_type": true,
+        "update_count": true,
+        "no_fixture_warnings": true,
+        "exact_rows": true,
+        "returned_row_count": true,
+        "nonempty_plan": true
+      },
+      "sql_template": "EXPLAIN (TYPE DISTRIBUTED) SELECT id FROM memory.<owned_schema>.events",
+      "result": {
+        "columns": [
+          {
+            "name": "Query Plan",
+            "type": "varchar(436)"
+          }
+        ],
+        "row_count": 1,
+        "update_type": null,
+        "update_count": null,
+        "warnings": [],
+        "completion": "completed",
+        "truncated": false,
+        "rows_omitted": true
+      },
+      "error": null
+    },
+    {
+      "name": "execute_insert_zero",
+      "status": "verified-live",
+      "checks": {
+        "structured_success": true,
+        "statement_fields": true,
+        "query_id_available": true,
+        "completed": true,
+        "not_truncated": true,
+        "no_truncation_reason": true,
+        "update_type": true,
+        "update_count": true,
+        "no_fixture_warnings": true,
+        "exact_rows": true,
+        "returned_row_count": true,
+        "zero_affected_rows_verified_independently": true
+      },
+      "sql_template": "INSERT INTO memory.<owned_schema>.events SELECT CAST(0 AS bigint), CAST('zero' AS varchar) WHERE false",
+      "result": {
+        "columns": [
+          {
+            "name": "rows",
+            "type": "bigint"
+          }
+        ],
+        "row_count": 1,
+        "update_type": "INSERT",
+        "update_count": 0,
+        "warnings": [],
+        "completion": "completed",
+        "truncated": false,
+        "rows": [
+          [
+            0
+          ]
+        ]
+      },
+      "error": null
+    },
+    {
+      "name": "execute_insert_two_bound",
+      "status": "verified-live",
+      "checks": {
+        "structured_success": true,
+        "statement_fields": true,
+        "query_id_available": true,
+        "completed": true,
+        "not_truncated": true,
+        "no_truncation_reason": true,
+        "update_type": true,
+        "update_count": true,
+        "no_fixture_warnings": true,
+        "exact_rows": true,
+        "returned_row_count": true,
+        "two_affected_rows_verified_independently": true
+      },
+      "sql_template": "INSERT INTO memory.<owned_schema>.events VALUES (?, ?), (?, ?)",
+      "result": {
+        "columns": [
+          {
+            "name": "rows",
+            "type": "bigint"
+          }
+        ],
+        "row_count": 1,
+        "update_type": "INSERT",
+        "update_count": 2,
+        "warnings": [],
+        "completion": "completed",
+        "truncated": false,
+        "rows": [
+          [
+            2
+          ]
+        ]
+      },
+      "error": null
+    },
+    {
+      "name": "memory_update_not_supported",
+      "status": "verified-live",
+      "checks": {
+        "mcp_is_error": true,
+        "structured_error_fields": true,
+        "nonempty_message": true,
+        "native_error_name": true,
+        "native_error_code": true,
+        "query_id_presence": true,
+        "original_table_unchanged": true
+      },
+      "sql_template": "UPDATE memory.<owned_schema>.events SET value = 'changed' WHERE id = 1",
+      "error": {
+        "is_error": true,
+        "structured_fields": [
+          "error_code",
+          "error_name",
+          "message",
+          "outcome",
+          "query_id"
+        ],
+        "message_available": true,
+        "error_name": "NOT_SUPPORTED",
+        "error_code": 13,
+        "query_id_available": true,
+        "outcome": null
+      }
+    },
+    {
+      "name": "memory_delete_not_supported",
+      "status": "verified-live",
+      "checks": {
+        "mcp_is_error": true,
+        "structured_error_fields": true,
+        "nonempty_message": true,
+        "native_error_name": true,
+        "native_error_code": true,
+        "query_id_presence": true,
+        "original_table_unchanged": true
+      },
+      "sql_template": "DELETE FROM memory.<owned_schema>.events WHERE id = 1",
+      "error": {
+        "is_error": true,
+        "structured_fields": [
+          "error_code",
+          "error_name",
+          "message",
+          "outcome",
+          "query_id"
+        ],
+        "message_available": true,
+        "error_name": "NOT_SUPPORTED",
+        "error_code": 13,
+        "query_id_available": true,
+        "outcome": null
+      }
+    },
+    {
+      "name": "memory_merge_not_supported",
+      "status": "verified-live",
+      "checks": {
+        "mcp_is_error": true,
+        "structured_error_fields": true,
+        "nonempty_message": true,
+        "native_error_name": true,
+        "native_error_code": true,
+        "query_id_presence": true,
+        "original_table_unchanged": true
+      },
+      "sql_template": "MERGE INTO memory.<owned_schema>.events AS t USING (VALUES (BIGINT '1', 'changed')) AS s(id, value) ON t.id = s.id WHEN MATCHED THEN UPDATE SET value = s.value",
+      "error": {
+        "is_error": true,
+        "structured_fields": [
+          "error_code",
+          "error_name",
+          "message",
+          "outcome",
+          "query_id"
+        ],
+        "message_available": true,
+        "error_name": "NOT_SUPPORTED",
+        "error_code": 13,
+        "query_id_available": true,
+        "outcome": null
+      }
+    },
+    {
+      "name": "execute_ctas",
+      "status": "verified-live",
+      "checks": {
+        "structured_success": true,
+        "statement_fields": true,
+        "query_id_available": true,
+        "completed": true,
+        "not_truncated": true,
+        "no_truncation_reason": true,
+        "update_type": true,
+        "update_count": true,
+        "no_fixture_warnings": true,
+        "exact_rows": true,
+        "returned_row_count": true,
+        "ctas_data_verified_independently": true
+      },
+      "sql_template": "CREATE TABLE memory.<owned_schema>.ctas_rows AS SELECT id FROM memory.<owned_schema>.events",
+      "result": {
+        "columns": [
+          {
+            "name": "rows",
+            "type": "bigint"
+          }
+        ],
+        "row_count": 1,
+        "update_type": "CREATE TABLE",
+        "update_count": 2,
+        "warnings": [],
+        "completion": "completed",
+        "truncated": false,
+        "rows": [
+          [
+            2
+          ]
+        ]
+      },
+      "error": null
+    },
+    {
+      "name": "execute_alter_add_column",
+      "status": "verified-live",
+      "checks": {
+        "structured_success": true,
+        "statement_fields": true,
+        "query_id_available": true,
+        "completed": true,
+        "not_truncated": true,
+        "no_truncation_reason": true,
+        "update_type": true,
+        "update_count": true,
+        "no_fixture_warnings": true,
+        "exact_rows": true,
+        "returned_row_count": true,
+        "alter_column_verified_independently": true
+      },
+      "sql_template": "ALTER TABLE memory.<owned_schema>.ctas_rows ADD COLUMN note varchar",
+      "result": {
+        "columns": [],
+        "row_count": 0,
+        "update_type": "ADD COLUMN",
+        "update_count": null,
+        "warnings": [],
+        "completion": "completed",
+        "truncated": false,
+        "rows": []
+      },
+      "error": null
+    },
+    {
+      "name": "execute_truncate",
+      "status": "verified-live",
+      "checks": {
+        "structured_success": true,
+        "statement_fields": true,
+        "query_id_available": true,
+        "completed": true,
+        "not_truncated": true,
+        "no_truncation_reason": true,
+        "update_type": true,
+        "update_count": true,
+        "no_fixture_warnings": true,
+        "exact_rows": true,
+        "returned_row_count": true,
+        "truncate_effect_verified_independently": true
+      },
+      "sql_template": "TRUNCATE TABLE memory.<owned_schema>.ctas_rows",
+      "result": {
+        "columns": [],
+        "row_count": 0,
+        "update_type": "TRUNCATE TABLE",
+        "update_count": null,
+        "warnings": [],
+        "completion": "completed",
+        "truncated": false,
+        "rows": []
+      },
+      "error": null
+    },
+    {
+      "name": "call_kill_own_query",
+      "status": "verified-live",
+      "checks": {
+        "structured_success": true,
+        "statement_fields": true,
+        "query_id_available": true,
+        "completed": true,
+        "not_truncated": true,
+        "no_truncation_reason": true,
+        "update_type": true,
+        "update_count": true,
+        "no_fixture_warnings": true,
+        "exact_rows": true,
+        "returned_row_count": true,
+        "native_call_metric_columns": true,
+        "only_own_target_failed_after_call": true
+      },
+      "sql_template": "CALL system.runtime.kill_query(query_id => ?, message => ?)",
+      "result": {
+        "columns": [
+          {
+            "name": "metric_name",
+            "type": "varchar"
+          },
+          {
+            "name": "metric_value",
+            "type": "bigint"
+          }
+        ],
+        "row_count": 0,
+        "update_type": "CALL",
+        "update_count": null,
+        "warnings": [],
+        "completion": "completed",
+        "truncated": false,
+        "rows": []
+      },
+      "error": null,
+      "target_states": {
+        "before": "RUNNING",
+        "after": "FAILED"
+      }
+    },
+    {
+      "name": "execute_native_syntax_error",
+      "status": "verified-live",
+      "checks": {
+        "mcp_is_error": true,
+        "structured_error_fields": true,
+        "nonempty_message": true,
+        "native_error_name": true,
+        "native_error_code": true,
+        "query_id_presence": true
+      },
+      "sql_template": "SELEC 1",
+      "error": {
+        "is_error": true,
+        "structured_fields": [
+          "error_code",
+          "error_name",
+          "message",
+          "outcome",
+          "query_id"
+        ],
+        "message_available": true,
+        "error_name": "SYNTAX_ERROR",
+        "error_code": 1,
+        "query_id_available": true,
+        "outcome": null
+      }
+    },
+    {
+      "name": "default_execute_write_rejected",
+      "status": "verified-live",
+      "checks": {
+        "mcp_is_error": true,
+        "structured_error_fields": true,
+        "nonempty_message": true,
+        "native_error_name": true,
+        "native_error_code": true,
+        "query_id_presence": true,
+        "default_read_only_did_not_create_table": true
+      },
+      "sql_template": "CREATE TABLE memory.<owned_schema>.blocked_write (id bigint)",
+      "error": {
+        "is_error": true,
+        "structured_fields": [
+          "error_code",
+          "error_name",
+          "message",
+          "outcome",
+          "query_id"
+        ],
+        "message_available": true,
+        "error_name": null,
+        "error_code": null,
+        "query_id_available": false,
+        "outcome": null
+      }
+    },
+    {
+      "name": "legacy_query_write_rejected_in_full",
+      "status": "verified-live",
+      "checks": {
+        "mcp_is_error": true,
+        "legacy_query_did_not_create_table": true
+      },
+      "sql_template": "CREATE TABLE memory.<owned_schema>.blocked_write (id bigint)",
+      "error": {
+        "is_error": true,
+        "structured_fields": [],
+        "message_available": false,
+        "error_name": null,
+        "error_code": null,
+        "query_id_available": false,
+        "outcome": null
+      }
+    },
+    {
+      "name": "full_stateful_sql_requires_session",
+      "status": "verified-live",
+      "checks": {
+        "mcp_is_error": true,
+        "structured_error_fields": true,
+        "nonempty_message": true,
+        "native_error_name": true,
+        "native_error_code": true,
+        "query_id_presence": true
+      },
+      "sql_template": "USE memory.<owned_schema>",
+      "error": {
+        "is_error": true,
+        "structured_fields": [
+          "error_code",
+          "error_name",
+          "message",
+          "outcome",
+          "query_id"
+        ],
+        "message_available": true,
+        "error_name": null,
+        "error_code": null,
+        "query_id_available": false,
+        "outcome": null
+      }
+    },
+    {
+      "name": "execute_drop_ctas",
+      "status": "verified-live",
+      "checks": {
+        "structured_success": true,
+        "statement_fields": true,
+        "query_id_available": true,
+        "completed": true,
+        "not_truncated": true,
+        "no_truncation_reason": true,
+        "update_type": true,
+        "update_count": true,
+        "no_fixture_warnings": true,
+        "exact_rows": true,
+        "returned_row_count": true
+      },
+      "sql_template": "DROP TABLE memory.<owned_schema>.ctas_rows",
+      "result": {
+        "columns": [],
+        "row_count": 0,
+        "update_type": "DROP TABLE",
+        "update_count": null,
+        "warnings": [],
+        "completion": "completed",
+        "truncated": false,
+        "rows": []
+      },
+      "error": null
+    },
+    {
+      "name": "execute_drop_table",
+      "status": "verified-live",
+      "checks": {
+        "structured_success": true,
+        "statement_fields": true,
+        "query_id_available": true,
+        "completed": true,
+        "not_truncated": true,
+        "no_truncation_reason": true,
+        "update_type": true,
+        "update_count": true,
+        "no_fixture_warnings": true,
+        "exact_rows": true,
+        "returned_row_count": true
+      },
+      "sql_template": "DROP TABLE memory.<owned_schema>.events",
+      "result": {
+        "columns": [],
+        "row_count": 0,
+        "update_type": "DROP TABLE",
+        "update_count": null,
+        "warnings": [],
+        "completion": "completed",
+        "truncated": false,
+        "rows": []
+      },
+      "error": null
+    },
+    {
+      "name": "execute_drop_schema",
+      "status": "verified-live",
+      "checks": {
+        "structured_success": true,
+        "statement_fields": true,
+        "query_id_available": true,
+        "completed": true,
+        "not_truncated": true,
+        "no_truncation_reason": true,
+        "update_type": true,
+        "update_count": true,
+        "no_fixture_warnings": true,
+        "exact_rows": true,
+        "returned_row_count": true
+      },
+      "sql_template": "DROP SCHEMA memory.<owned_schema>",
+      "result": {
+        "columns": [],
+        "row_count": 0,
+        "update_type": "DROP SCHEMA",
+        "update_count": null,
+        "warnings": [],
+        "completion": "completed",
+        "truncated": false,
+        "rows": []
+      },
+      "error": null
+    }
+  ],
+  "cleanup": [
+    {
+      "resource": "own_call_target",
+      "status": "closed"
+    },
+    {
+      "resource": "owned_namespace_absence",
+      "status": "verified"
+    }
+  ],
+  "checks": {
+    "passed": 278,
+    "total": 278
+  },
+  "success": true,
+  "not_claimed": [
+    "Управляемые сессии, prepared state и транзакции через MCP",
+    "Поддержка UPDATE/DELETE/MERGE коннектором Memory",
+    "Все коннекторы, процедуры, версии или режимы авторизации",
+    "Нагрузочная производительность, отмена MCP или безопасность повторов после сети"
+  ]
+}

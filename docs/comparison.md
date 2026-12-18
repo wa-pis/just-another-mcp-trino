@@ -90,3 +90,87 @@ Both servers satisfy the basic workflow tested here. Akko offers more tools
 and compact responses; ours offers a typed, structured MCP contract and
 query diagnostics. The temporal defects found in ours 0.1.0 are fixed in
 0.1.1 and covered by the repeat's exact-value checks and regression tests.
+
+## Current checkout comparison
+
+The repeat compares this project's checkout at `408fac7` with
+`akko-mcp-trino` 0.10.2. The package still reports version 0.1.1 at that
+checkout; the commit distinguishes this run from the historical 0.1.1
+baseline above. The [runner](../scripts/trino_mcp_akko_comparison.py) writes a
+[separate anonymized report](evidence/akko-comparison-trino-484.json).
+
+Both servers use the same disposable Trino 484 coordinator over verified
+HTTPS, with the same Basic credentials and TPCH `tiny` data. They run over
+MCP stdio in read-only mode. The comparison checks the same effective context:
+catalog `tpch`, no default schema, and timezone `UTC`. Queries use fully qualified
+table names. Both have a 10-row limit, a nominal 8192-byte result budget, a
+15-second query timeout, and a 10-second HTTP request timeout. Akko uses service
+identity mode, enables EXPLAIN, and sets a 30-second ceiling per MCP call and
+a cell limit of 1,000,000 characters, so the byte limit applies before the
+cell cap in the tested case. The 8192-byte settings count different payloads: our
+compact structured JSON and Akko's returned text.
+
+### Results
+
+Our server passed 105 checks and Akko passed 106. Each received one `tools/list`
+request and 19 tool calls: 15 calls that take SQL (including one EXPLAIN and two
+expected errors) and four metadata calls. Those counts describe MCP calls; the
+runner did not count SQL submissions to Trino. Some checks are specific to one
+server's response format, so the assertion counts are not a score.
+
+Both returned the expected values for SELECT, CTE, TPCH table sampling, exact
+DECIMAL scale, a BIGINT above 2^53, Unicode, duplicate column names, and the
+nested and boundary temporal cases. Both returned TPCH metadata and an EXPLAIN
+plan. Each returned 10 of 100 rows in the row limit case and omitted the first
+oversized array in the byte limit case, with a truncation marker both times.
+
+| Observed interface | This checkout | Akko 0.10.2 |
+| --- | --- | --- |
+| Tools discovered | 10 | 9 |
+| Query output | Structured content with column names and Trino types | JSON text with column names |
+| Table listing | Names and table types | Names and a `next_offset` pagination field |
+| Missing TPCH table | `isError: true`, with `TABLE_NOT_FOUND` | `isError: false`, with `kind: table` in the error body |
+| Multiple statements | `isError: true`, with a policy error | `isError: false`, with `kind: read_only` in the error body |
+
+Both preserved the tested 12-digit fractions. The `timestamp(3)` values `.123`
+and `.123000` were equivalent. For the tested winter date, our `Europe/Paris`
+and Akko's `+01:00` identified the same instant; Akko's result did not retain
+the region name. Base64 `{"base64":"AP8="}` and hex `"00ff"` represented the
+same bytes. Our integer MAP kept numeric keys in entry pairs. Akko used string
+keys in a JSON object; the original key type comes from the SQL, not from
+that JSON object. These results cover the shared read cases. Writes, managed sessions,
+cancellation, and load are outside the comparison. The runner took no timing
+measurements.
+
+### Reproduce the comparison
+
+Use the prerequisites and pinned Docker image from the
+[disposable Trino instructions](local-trino.md). From the repository checkout,
+create a separate Akko environment and a fresh fixture. For Colima, set
+`docker_socket` to the local Unix socket of the intended Docker profile.
+
+```sh
+report_dir=$(mktemp -d)
+mkdir -p .local
+fixture_dir=$(mktemp -d "$PWD/.local/akko-comparison.XXXXXX")
+runtime="$fixture_dir/trino"
+akko_python="$report_dir/akko/bin/python"
+docker_socket=${docker_socket:-unix:///var/run/docker.sock}
+
+uv sync --locked --python 3.13.14
+uv venv --python 3.13.14 "$report_dir/akko"
+uv pip install --python "$akko_python" 'akko-mcp-trino==0.10.2' \
+  'trino==0.341.0' 'sqlglot==30.40.0' 'mcp==2.3.0'
+uv run --locked python scripts/local_trino.py \
+  --docker-host "$docker_socket" --runtime-dir "$runtime" up
+uv run --locked python scripts/trino_mcp_akko_comparison.py \
+  --runtime-dir "$runtime" --akko-python "$akko_python" \
+  --output "$report_dir/akko-comparison-trino-484.json"
+uv run --locked python scripts/local_trino.py --runtime-dir "$runtime" down
+rmdir "$fixture_dir"
+```
+
+The fixture lives under the checkout so its bind mounts work with Colima.
+Run `down` even if the comparison fails. The output path keeps the new report
+separate from the committed evidence. The runner records the checkout it
+actually runs and rejects fixture secrets or identifiers in the JSON report.

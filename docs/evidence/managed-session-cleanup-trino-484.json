@@ -1,0 +1,103 @@
+{
+  "tasks": [
+    "4.6"
+  ],
+  "checked_at_utc": "2026-12-17T16:29:55.644806+00:00",
+  "trino_version": "484",
+  "driver_version": "0.341.0",
+  "mcp_version": "2.3.0",
+  "python_version": "3.13.14",
+  "environment": "disposable loopback Trino; verified HTTPS and Basic authentication",
+  "execution_boundary": "public MCP stdio, explicit full opt-in",
+  "status": "verified-live",
+  "checks": {
+    "clean_fixture_before_probe": true,
+    "explicit_sibling_opened": true,
+    "explicit_sibling_started": true,
+    "explicit_sibling_started_coordinator_added_one_id": true,
+    "explicit_target_opened": true,
+    "explicit_target_started": true,
+    "explicit_target_started_coordinator_added_one_id": true,
+    "explicit_two_ids_distinct": true,
+    "explicit_target_read_succeeds": true,
+    "explicit_close_confirmed": true,
+    "explicit_close_exact_remaining_transactions": true,
+    "explicit_close_rollback_finished_and_no_commit": true,
+    "explicit_closed_handle_rejected": true,
+    "explicit_sibling_unaffected": true,
+    "explicit_sibling_closed": true,
+    "explicit_sibling_cleanup_exact_remaining_transactions": true,
+    "explicit_sibling_cleanup_rollback_finished_and_no_commit": true,
+    "idle_ttl_configured": true,
+    "idle_target_opened": true,
+    "idle_target_started": true,
+    "idle_target_started_coordinator_added_one_id": true,
+    "idle_expiry_without_next_mcp_call_exact_remaining_transactions": true,
+    "idle_expiry_without_next_mcp_call_rollback_finished_and_no_commit": true,
+    "idle_expired_handle_rejected": true,
+    "already_expired_close_rejected": true,
+    "idle_other_handle_opened": true,
+    "expired_id_not_reused": true,
+    "idle_other_handle_reads": true,
+    "idle_other_handle_closed": true,
+    "no_transaction_close_no_rollback_exact_remaining_transactions": true,
+    "no_transaction_close_no_rollback_rollback_finished_and_no_commit": true,
+    "disconnect_sibling_opened": true,
+    "disconnect_sibling_started": true,
+    "disconnect_sibling_started_coordinator_added_one_id": true,
+    "disconnect_target_opened": true,
+    "disconnect_target_started": true,
+    "disconnect_target_started_coordinator_added_one_id": true,
+    "disconnect_target_read_succeeds": true,
+    "stdio_eof_exact_remaining_transactions": true,
+    "stdio_eof_rollback_finished_and_no_commit": true,
+    "disconnect_sibling_unaffected": true,
+    "disconnect_sibling_closed": true,
+    "disconnect_sibling_cleanup_exact_remaining_transactions": true,
+    "disconnect_sibling_cleanup_rollback_finished_and_no_commit": true,
+    "only_live_handle_control_reached_coordinator": true,
+    "report_has_no_runtime_secrets": true
+  },
+  "coordinator_audit_by_stage": {
+    "explicit_close": {
+      "active_transactions": 1,
+      "rollbacks_finished": 1,
+      "commits_submitted": 0
+    },
+    "explicit_sibling_cleanup": {
+      "active_transactions": 0,
+      "rollbacks_finished": 2,
+      "commits_submitted": 0
+    },
+    "idle_expiry_without_next_mcp_call": {
+      "active_transactions": 0,
+      "rollbacks_finished": 3,
+      "commits_submitted": 0
+    },
+    "no_transaction_close_no_rollback": {
+      "active_transactions": 0,
+      "rollbacks_finished": 3,
+      "commits_submitted": 0
+    },
+    "stdio_eof": {
+      "active_transactions": 1,
+      "rollbacks_finished": 4,
+      "commits_submitted": 0
+    },
+    "disconnect_sibling_cleanup": {
+      "active_transactions": 0,
+      "rollbacks_finished": 5,
+      "commits_submitted": 0
+    },
+    "stale_handle_sql_audit": {
+      "valid_handle_submissions": 1,
+      "stale_handle_submissions": 0
+    }
+  },
+  "idle_ttl_seconds": 3,
+  "database_mutations": 0,
+  "not_claimed": [
+    "rollback of stored data",
+    "network failure during cleanup"
+  ]
+}

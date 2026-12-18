@@ -1,0 +1,450 @@
+{
+  "server_version": "484",
+  "test_image": "trinodb/trino:484",
+  "test_image_id": "sha256:0d22d9d4333a49dbb3194118d9a14e6726ed90f7eb76afdfe883df90a8b6ece1",
+  "source_commit": "408fac747f8263051b8c70f8b47f731ad877c9c5",
+  "versions": {
+    "ours": {
+      "python": "3.13.14",
+      "just-another-mcp-trino": "0.1.1",
+      "trino": "0.341.0",
+      "sqlglot": "30.40.0",
+      "mcp": "2.3.0"
+    },
+    "akko": {
+      "python": "3.13.14",
+      "akko-mcp-trino": "0.10.2",
+      "trino": "0.341.0",
+      "sqlglot": "30.40.0",
+      "mcp": "2.3.0"
+    }
+  },
+  "context": {
+    "catalog": "tpch",
+    "schema": null,
+    "timezone": "UTC"
+  },
+  "connection": {
+    "transport": "stdio",
+    "trino_http": "https",
+    "trino_auth": "basic",
+    "same_credentials": true,
+    "tls_verification": true
+  },
+  "limits": {
+    "rows": 10,
+    "nominal_bytes": 8192,
+    "query_timeout_s": 15,
+    "http_timeout_s": 10
+  },
+  "timing_measurements": 0,
+  "coordinator_sql_submissions_measured": false,
+  "trials": {
+    "ours": {
+      "tools_list_calls": 1,
+      "discovered_tools": [
+        "close_session",
+        "describe_table",
+        "execute",
+        "explain",
+        "get_capabilities",
+        "list_catalogs",
+        "list_schemas",
+        "list_tables",
+        "open_session",
+        "query"
+      ],
+      "mcp_tool_calls": 19,
+      "sql_tool_calls": 15,
+      "calls": [
+        {
+          "case": "select",
+          "tool": "query"
+        },
+        {
+          "case": "cte",
+          "tool": "query"
+        },
+        {
+          "case": "context",
+          "tool": "query"
+        },
+        {
+          "case": "numeric",
+          "tool": "query"
+        },
+        {
+          "case": "unicode_duplicate_names",
+          "tool": "query"
+        },
+        {
+          "case": "table_sample",
+          "tool": "query"
+        },
+        {
+          "case": "temporal",
+          "tool": "query"
+        },
+        {
+          "case": "temporal_text",
+          "tool": "query"
+        },
+        {
+          "case": "nested_temporal",
+          "tool": "query"
+        },
+        {
+          "case": "binary_integer_map",
+          "tool": "query"
+        },
+        {
+          "case": "row_limit",
+          "tool": "query"
+        },
+        {
+          "case": "byte_limit",
+          "tool": "query"
+        },
+        {
+          "case": "missing_table",
+          "tool": "query"
+        },
+        {
+          "case": "multiple_statements",
+          "tool": "query"
+        },
+        {
+          "case": "list_catalogs",
+          "tool": "list_catalogs"
+        },
+        {
+          "case": "list_schemas",
+          "tool": "list_schemas"
+        },
+        {
+          "case": "list_tables",
+          "tool": "list_tables"
+        },
+        {
+          "case": "describe_table",
+          "tool": "describe_table"
+        },
+        {
+          "case": "explain",
+          "tool": "explain"
+        }
+      ],
+      "checks_passed": 105,
+      "passed_checks": [
+        "query_tool.discovered",
+        "query_tool.output_schema",
+        "query_tool.read_only",
+        "select.success",
+        "select.shape",
+        "select.row_count",
+        "select.column_metadata",
+        "select.truncated",
+        "select.truncation_reason",
+        "select.values",
+        "cte.success",
+        "cte.shape",
+        "cte.row_count",
+        "cte.column_metadata",
+        "cte.truncated",
+        "cte.truncation_reason",
+        "cte.values",
+        "context.success",
+        "context.shape",
+        "context.row_count",
+        "context.column_metadata",
+        "context.truncated",
+        "context.truncation_reason",
+        "context.values",
+        "numeric.success",
+        "numeric.shape",
+        "numeric.row_count",
+        "numeric.column_metadata",
+        "numeric.truncated",
+        "numeric.truncation_reason",
+        "numeric.large_integer",
+        "numeric.decimal_scale_and_value",
+        "unicode_duplicate_names.success",
+        "unicode_duplicate_names.shape",
+        "unicode_duplicate_names.row_count",
+        "unicode_duplicate_names.column_metadata",
+        "unicode_duplicate_names.truncated",
+        "unicode_duplicate_names.truncation_reason",
+        "unicode_duplicate_names.column_positions",
+        "unicode_duplicate_names.values",
+        "table_sample.success",
+        "table_sample.shape",
+        "table_sample.row_count",
+        "table_sample.column_metadata",
+        "table_sample.truncated",
+        "table_sample.truncation_reason",
+        "table_sample.values",
+        "temporal.success",
+        "temporal.shape",
+        "temporal.row_count",
+        "temporal.column_metadata",
+        "temporal.truncated",
+        "temporal.truncation_reason",
+        "temporal.values",
+        "temporal_text.success",
+        "temporal_text.shape",
+        "temporal_text.row_count",
+        "temporal_text.column_metadata",
+        "temporal_text.truncated",
+        "temporal_text.truncation_reason",
+        "temporal_text.values",
+        "nested_temporal.success",
+        "nested_temporal.shape",
+        "nested_temporal.row_count",
+        "nested_temporal.column_metadata",
+        "nested_temporal.truncated",
+        "nested_temporal.truncation_reason",
+        "nested_temporal.values",
+        "binary_integer_map.success",
+        "binary_integer_map.shape",
+        "binary_integer_map.row_count",
+        "binary_integer_map.column_metadata",
+        "binary_integer_map.truncated",
+        "binary_integer_map.truncation_reason",
+        "binary_integer_map.values",
+        "row_limit.success",
+        "row_limit.shape",
+        "row_limit.row_count",
+        "row_limit.column_metadata",
+        "row_limit.truncated",
+        "row_limit.truncation_reason",
+        "row_limit.values",
+        "byte_limit.success",
+        "byte_limit.shape",
+        "byte_limit.row_count",
+        "byte_limit.column_metadata",
+        "byte_limit.truncated",
+        "byte_limit.truncation_reason",
+        "byte_limit.values",
+        "missing_table.mcp_error",
+        "missing_table.classification",
+        "multiple_statements.mcp_error",
+        "multiple_statements.classification",
+        "list_catalogs.success",
+        "list_catalogs.includes_fixture_value",
+        "list_catalogs.system_visibility",
+        "list_schemas.success",
+        "list_schemas.includes_fixture_value",
+        "list_tables.success",
+        "list_tables.includes_fixture_value",
+        "list_tables.table_types",
+        "describe_table.success",
+        "describe_table.typed_columns",
+        "explain.success",
+        "explain.plan"
+      ]
+    },
+    "akko": {
+      "tools_list_calls": 1,
+      "discovered_tools": [
+        "describe_schema",
+        "describe_table",
+        "execute_query",
+        "explain_query",
+        "list_catalogs",
+        "list_schemas",
+        "list_tables",
+        "profile_table",
+        "search_columns"
+      ],
+      "mcp_tool_calls": 19,
+      "sql_tool_calls": 15,
+      "calls": [
+        {
+          "case": "select",
+          "tool": "execute_query"
+        },
+        {
+          "case": "cte",
+          "tool": "execute_query"
+        },
+        {
+          "case": "context",
+          "tool": "execute_query"
+        },
+        {
+          "case": "numeric",
+          "tool": "execute_query"
+        },
+        {
+          "case": "unicode_duplicate_names",
+          "tool": "execute_query"
+        },
+        {
+          "case": "table_sample",
+          "tool": "execute_query"
+        },
+        {
+          "case": "temporal",
+          "tool": "execute_query"
+        },
+        {
+          "case": "temporal_text",
+          "tool": "execute_query"
+        },
+        {
+          "case": "nested_temporal",
+          "tool": "execute_query"
+        },
+        {
+          "case": "binary_integer_map",
+          "tool": "execute_query"
+        },
+        {
+          "case": "row_limit",
+          "tool": "execute_query"
+        },
+        {
+          "case": "byte_limit",
+          "tool": "execute_query"
+        },
+        {
+          "case": "missing_table",
+          "tool": "execute_query"
+        },
+        {
+          "case": "multiple_statements",
+          "tool": "execute_query"
+        },
+        {
+          "case": "list_catalogs",
+          "tool": "list_catalogs"
+        },
+        {
+          "case": "list_schemas",
+          "tool": "list_schemas"
+        },
+        {
+          "case": "list_tables",
+          "tool": "list_tables"
+        },
+        {
+          "case": "describe_table",
+          "tool": "describe_table"
+        },
+        {
+          "case": "explain",
+          "tool": "explain_query"
+        }
+      ],
+      "checks_passed": 106,
+      "passed_checks": [
+        "query_tool.discovered",
+        "query_tool.output_schema",
+        "query_tool.read_only",
+        "select.success",
+        "select.shape",
+        "select.row_count",
+        "select.column_metadata",
+        "select.truncated",
+        "select.truncation_reason",
+        "select.values",
+        "cte.success",
+        "cte.shape",
+        "cte.row_count",
+        "cte.column_metadata",
+        "cte.truncated",
+        "cte.truncation_reason",
+        "cte.values",
+        "context.success",
+        "context.shape",
+        "context.row_count",
+        "context.column_metadata",
+        "context.truncated",
+        "context.truncation_reason",
+        "context.values",
+        "numeric.success",
+        "numeric.shape",
+        "numeric.row_count",
+        "numeric.column_metadata",
+        "numeric.truncated",
+        "numeric.truncation_reason",
+        "numeric.large_integer",
+        "numeric.decimal_scale_and_value",
+        "unicode_duplicate_names.success",
+        "unicode_duplicate_names.shape",
+        "unicode_duplicate_names.row_count",
+        "unicode_duplicate_names.column_metadata",
+        "unicode_duplicate_names.truncated",
+        "unicode_duplicate_names.truncation_reason",
+        "unicode_duplicate_names.column_positions",
+        "unicode_duplicate_names.values",
+        "table_sample.success",
+        "table_sample.shape",
+        "table_sample.row_count",
+        "table_sample.column_metadata",
+        "table_sample.truncated",
+        "table_sample.truncation_reason",
+        "table_sample.values",
+        "temporal.success",
+        "temporal.shape",
+        "temporal.row_count",
+        "temporal.column_metadata",
+        "temporal.truncated",
+        "temporal.truncation_reason",
+        "temporal.values",
+        "temporal_text.success",
+        "temporal_text.shape",
+        "temporal_text.row_count",
+        "temporal_text.column_metadata",
+        "temporal_text.truncated",
+        "temporal_text.truncation_reason",
+        "temporal_text.values",
+        "nested_temporal.success",
+        "nested_temporal.shape",
+        "nested_temporal.row_count",
+        "nested_temporal.column_metadata",
+        "nested_temporal.truncated",
+        "nested_temporal.truncation_reason",
+        "nested_temporal.values",
+        "binary_integer_map.success",
+        "binary_integer_map.shape",
+        "binary_integer_map.row_count",
+        "binary_integer_map.column_metadata",
+        "binary_integer_map.truncated",
+        "binary_integer_map.truncation_reason",
+        "binary_integer_map.values",
+        "row_limit.success",
+        "row_limit.shape",
+        "row_limit.row_count",
+        "row_limit.column_metadata",
+        "row_limit.truncated",
+        "row_limit.truncation_reason",
+        "row_limit.values",
+        "byte_limit.success",
+        "byte_limit.shape",
+        "byte_limit.row_count",
+        "byte_limit.column_metadata",
+        "byte_limit.truncated",
+        "byte_limit.truncation_reason",
+        "byte_limit.values",
+        "missing_table.mcp_error_flag_unset",
+        "missing_table.classification",
+        "multiple_statements.mcp_error_flag_unset",
+        "multiple_statements.classification",
+        "list_catalogs.success",
+        "list_catalogs.includes_fixture_value",
+        "list_catalogs.system_visibility",
+        "list_schemas.success",
+        "list_schemas.includes_fixture_value",
+        "list_tables.success",
+        "list_tables.includes_fixture_value",
+        "list_tables.names_only",
+        "list_tables.pagination_field",
+        "describe_table.success",
+        "describe_table.typed_columns",
+        "explain.success",
+        "explain.plan"
+      ]
+    }
+  }
+}

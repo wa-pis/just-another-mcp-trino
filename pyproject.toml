@@ -4,18 +4,24 @@ build-backend = "hatchling.build"
 
 [project]
 name = "just-another-mcp-trino"
-version = "0.1.1"
-description = "A small, read-only MCP server for Trino with bounded, structured results."
+version = "0.2.0"
+description = "Trino MCP server with structured results and opt-in native SQL execution."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "anyio>=4.7,<5",
     "mcp>=2.3,<3",
     "pydantic>=2.11,<3",
     "pydantic-settings>=2.10,<3",
     "requests>=2.32,<3",
     "sqlglot>=30.12,<31",
     "trino>=0.341,<0.342",
+    "urllib3>=2.2,<3",
 ]
+
+[project.optional-dependencies]
+kerberos = ["trino[kerberos]>=0.341,<0.342"]
+gssapi = ["trino[gssapi]>=0.341,<0.342"]
 
 [project.scripts]
 just-another-mcp-trino = "just_another_mcp_trino.cli:main"
@@ -27,10 +33,14 @@ dev = [
     "ruff>=0.14,<1",
 ]
 
+[tool.hatch.build.targets.sdist]
+include = ["/src/just_another_mcp_trino", "/README.md", "/pyproject.toml"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/just_another_mcp_trino"]
 
 [tool.pytest.ini_options]
+pythonpath = ["."]
 testpaths = ["tests"]
 
 [tool.ruff]

@@ -1,0 +1,41 @@
+{
+  "trino_version": "484",
+  "trino_driver": "0.341.0",
+  "transport": "MCP stdio, verified HTTPS Basic",
+  "queue_hard_concurrency_limit": 0,
+  "sql_writes": 0,
+  "cases": {
+    "overall_query_budget": {
+      "request_timeout_seconds": 5,
+      "query_timeout_seconds": 2,
+      "mcp_wall_seconds": 2.02,
+      "mcp_error_name": "TRINO_QUERY_TIMEOUT",
+      "mcp_query_id_matches": true,
+      "coordinator_observed_queued": true,
+      "coordinator_queue_ms": 2011,
+      "coordinator_final_state": "FAILED",
+      "coordinator_error": "USER_CANCELED",
+      "coordinator_planning_ms": 0,
+      "terminal_backfilled_start_equals_end": true,
+      "submitted": 1,
+      "managed_lease": "retired",
+      "independent_control": "passed"
+    },
+    "per_http_request_budget": {
+      "request_timeout_seconds": 0.45,
+      "query_timeout_seconds": 6,
+      "mcp_wall_seconds": 0.479,
+      "mcp_error_name": "TRINO_REQUEST_TIMEOUT",
+      "mcp_query_id_matches": true,
+      "coordinator_observed_queued": true,
+      "coordinator_queue_ms": 471,
+      "coordinator_final_state": "FAILED",
+      "coordinator_error": "USER_CANCELED",
+      "coordinator_planning_ms": 0,
+      "terminal_backfilled_start_equals_end": true,
+      "submitted": 1,
+      "managed_lease": "retired",
+      "independent_control": "passed"
+    }
+  }
+}
