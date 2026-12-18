@@ -1,0 +1,57 @@
+{
+  "check": "CODEX-PYPI-SPOOL-MINIO-live",
+  "date": "2026-12-18",
+  "client": {
+    "codex_app_server": "0.179.0-alpha.5.1",
+    "method": "mcpServer/tool/call",
+    "transport": "stdio",
+    "mcp_sdk": "2.3.0",
+    "tool": "execute",
+    "package_version": "0.2.0",
+    "package_source_commit": "f74d1e76aa81e661aad142ceac57098d277be365",
+    "package_source": "PyPI wheel with SHA-256 verified against PyPI metadata",
+    "package_wheel_sha256": "e3475feb7cdc2c84bafdf3072693a8564c8bc6460e7062831f6db0de068d5ef2",
+    "python": "CPython 3.13.14",
+    "os": "macOS arm64",
+    "trino_python_driver": "0.341.0",
+    "access_mode": "read-only"
+  },
+  "fixture": {
+    "trino_version": "484",
+    "coordinator_protocol": "HTTPS with Basic authentication and CA verification",
+    "catalog_and_schema": "tpch.tiny",
+    "retrieval_mode": "COORDINATOR_PROXY",
+    "spooling_inlining_enabled": false,
+    "sse_c_enabled": false,
+    "storage": "MinIO RELEASE.2025-04-22T22-12-26Z",
+    "storage_image": "jcometki/minio:RELEASE.2025-04-22T22-12-26Z-multiarch@sha256:a1ea29fa28355559ef137d71fc570e508a214ec84ff8083e39bc5428980b015e",
+    "storage_reported_upstream_commit": "0d7408fc9969caf07de6a8c3a84f9fbb10a6739e"
+  },
+  "method": {
+    "sql": "SELECT orderkey, DATE '2024-02-29' AS leap_date, TIMESTAMP '2024-02-29 12:34:56.123456789012 UTC' AS picoseconds, DECIMAL '1234567890.123456789' AS precise, MAP(ARRAY[DATE '2024-02-29'], ARRAY[ARRAY[1, 2]]) AS nested, repeat('trino spool data ', 24) AS padding, current_timezone() AS zone FROM tpch.tiny.orders ORDER BY orderkey LIMIT 72",
+    "comparison": "Compared canonical JSON for the complete structured data and completion fields; excluded query IDs, statistics, and duration.",
+    "compared_fields": ["columns", "rows", "row_count", "truncated", "truncation_reason", "update_type", "update_count", "warnings", "completion"],
+    "coordinator_audit": "Confirmed queryDataEncoding (unset for direct), FINISHED, and disabled inlining.",
+    "storage_audit": "Compared MinIO request counters scoped to the isolated bucket before and after each sequential query."
+  },
+  "results": {
+    "rows": 72,
+    "columns": 7,
+    "truncated": false,
+    "timestamp_12_preserved": true,
+    "canonical_result_sha256": "c31fee956964edbba545fd9f49f2822f5cf7c5a50d24b5f87b23c145b1e84a36",
+    "per_mode": {
+      "direct": {"put": 0, "get": 0, "delete": 0, "storage_errors": 0},
+      "json": {"matches_direct": true, "put": 6, "get": 6, "delete": 6, "storage_errors": 0},
+      "json+lz4": {"matches_direct": true, "put": 6, "get": 6, "delete": 6, "storage_errors": 0},
+      "json+zstd": {"matches_direct": true, "put": 6, "get": 6, "delete": 6, "storage_errors": 0}
+    }
+  },
+  "scope": "A local coordinator fetched and served real MinIO segments. No direct client access to object storage, worker redirects, SSE-C, or performance benchmark.",
+  "cleanup": {
+    "disposable_trino_and_minio_removed": true,
+    "data_volumes_private_network_and_temporary_profiles_removed": true,
+    "existing_trino_local_unchanged": true,
+    "existing_trino_local_access_mode": "read-only"
+  }
+}

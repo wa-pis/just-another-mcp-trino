@@ -1,220 +1,236 @@
-# Публичное выполнение SQL через MCP
+# SQL execution over MCP
 
-`execute(sql, parameters?, session_id?, max_rows?)` и `get_capabilities`
-предоставляются поверх stdio. Шесть существующих инструментов чтения сохраняют
-входные и выходные поля, аннотации и ограничения. В режиме запуска
-`TRINO_ACCESS_MODE=full` новый инструмент принимает исходный SQL, разрешённый
-политикой сервера и ACL координатора. При отсутствии переменной применяется
-`read-only`: SELECT работает, изменяющий SQL отклоняется.
+`execute(sql, parameters?, session_id?, max_rows?)` and `get_capabilities`
+are available over stdio. The six existing read tools keep their input and
+output fields, annotations, and limits. With `TRINO_ACCESS_MODE=full`,
+`execute` accepts native SQL allowed by server policy and the coordinator's
+access controls. When the setting is absent, the server uses `read-only`:
+SELECT works and SQL that changes data is rejected.
 
-`execute` объявляет `readOnlyHint: false`, `destructiveHint: true`,
-`idempotentHint: false` и `openWorldHint: true` независимо от режима. Политика
-действует и для клиентов, которые не учитывают аннотации. Старый `query`
-остаётся инструментом чтения и в full mode. `get_capabilities` сообщает реальный
-режим, версии, семейства команд и ограничения. `supports_managed_sessions: true`
-означает, что `execute` может использовать подключение и начальный контекст
-из `open_session`. Семейство `session_context` в full mode означает поддержку
-`USE` и `SET`/`RESET`, а `prepared_statements` — поддержку `PREPARE`, именованного
-`EXECUTE`, `DESCRIBE INPUT` и `DESCRIBE OUTPUT` по имени и `DEALLOCATE PREPARE`.
-Семейство `transactions` включает `START TRANSACTION`, `COMMIT` и `ROLLBACK`.
-Для этих семейств нужен действительный `session_id` в режиме `full`. Без ID и
-в read-only эти команды отклоняются до SQL.
+`execute` declares `readOnlyHint: false`, `destructiveHint: true`,
+`idempotentHint: false`, and `openWorldHint: true` in both modes. The
+policy applies even if the client ignores the annotations. The existing
+`query` tool remains read-only in full mode. `get_capabilities` reports
+the active mode, versions, statement families, and limits.
 
-Лимит `max_rows` по умолчанию равен `min(100, TRINO_MAX_ROWS)`. Явное значение
-выше серверного лимита отклоняется до подключения. `get_capabilities` сообщает
-`tested_trino_version` для проверенной версии, без определения версии удалённого
-координатора. Пропущенный `session_id` или `null` означает одноразовое подключение.
-Переданный ID должен принадлежать этому MCP-соединению; чужой, неизвестный,
-закрытый или истёкший ID отклоняется до отправки SQL. Если сессия занята
-к моменту получения рабочего слота, новый вызов возвращает ошибку занятости.
-См. [контракт сессий](mcp-sessions.md).
+`supports_managed_sessions: true` means that `execute` can reuse the
+connection and initial context from `open_session`. In full mode,
+`session_context` covers `USE` and `SET`/`RESET`, while
+`prepared_statements` covers `PREPARE`, named `EXECUTE`,
+`DESCRIBE INPUT`, `DESCRIBE OUTPUT`, and `DEALLOCATE PREPARE`.
+The `transactions` family includes `START TRANSACTION`, `COMMIT`, and
+`ROLLBACK`. These families require a valid `session_id` in full mode.
+Without an ID, or in read-only mode, the server rejects these commands
+before sending SQL.
 
-`parameters` передаются драйверу отдельным JSON-массивом. Например, строковую
-дату можно привести к Trino DATE в самом запросе:
+The default `max_rows` is `min(100, TRINO_MAX_ROWS)`. A value above the
+server limit is rejected before connecting. `get_capabilities` reports
+`tested_trino_version` without identifying the remote coordinator version.
+Omitting `session_id` or passing `null` uses a fresh connection for the
+statement. A supplied session ID must belong to this MCP connection.
+Unknown, closed, expired, or foreign IDs are rejected before SQL submission.
+If the session is already busy when the call gets an execution slot, it
+returns a busy error. See the [managed session contract](mcp-sessions.md).
+
+`parameters` is passed to the driver as a separate JSON array. For example,
+you can cast a date string to Trino DATE in the query:
 
 ```json
 {"sql": "SELECT CAST(? AS DATE) AS event_date", "parameters": ["-2001-08-22"]}
 ```
 
-Именованные запросы используют SQL `EXECUTE name USING ...`. Например, после
-`PREPARE by_date FROM SELECT CAST(? AS DATE)` в той же сессии передайте:
+Named prepared statements use SQL `EXECUTE name USING ...`. For example,
+after `PREPARE by_date FROM SELECT CAST(? AS DATE)`, send this in the same
+session:
 
 ```json
 {"session_id": "…", "sql": "EXECUTE by_date USING DATE '2024-02-29'"}
 ```
 
-В этом вызове значения уже находятся в `USING`, поэтому поле `parameters`
-пропускается. Внешний массив `parameters` для `EXECUTE name USING ?` не
-поддерживается связкой Trino 484 и драйвера 0.341.0: в живой проверке координатор
-вернул `INVALID_PARAMETER_USAGE` (код 80). Обычное связывание параметров
-драйвером работает. См.
-[полный цикл подготовленного запроса](mcp-sessions.md#именованные-подготовленные-запросы).
+The values are already in `USING`, so omit `parameters`. Trino 484 with
+driver 0.341.0 does not support a separate `parameters` array for
+`EXECUTE name USING ?`: the coordinator returned
+`INVALID_PARAMETER_USAGE` (code 80) in the live test. Ordinary driver
+parameter binding works. See the
+[prepared statement lifecycle](mcp-sessions.md#named-prepared-statements).
 
-Успешный MCP-ответ содержит структурированный `StatementResult`, включая
-`update_type`, `update_count`, `warnings` и `completion`. `row_count` —
-число возвращённых строк, а не число затронутых.
+A successful MCP response includes a structured `StatementResult` with
+`update_type`, `update_count`, `warnings`, and `completion`. `row_count`
+counts returned rows; `update_count` counts affected rows when Trino
+provides it.
 
-`TRINO_MAX_RESULT_BYTES` ограничивает компактный JSON структурированного
-результата в UTF-8. В размер входят столбцы, статистика, предупреждения и
-метаданные завершения; обёртка MCP в этот лимит не входит. Если результат не
-помещается, сервер возвращает только целые строки в исходном порядке,
-с полями `truncated` и `truncation_reason`. Если первая строка слишком велика,
-`rows` может быть пустым. Метаданные сохраняются целиком или вызов возвращает
-ошибку размера.
+`TRINO_MAX_RESULT_BYTES` limits the compact UTF-8 JSON of the structured
+result. It includes columns, statistics, warnings, and completion metadata.
+The MCP envelope is outside the limit. To fit the limit, the server keeps
+only complete rows in their original order and sets `truncated` and
+`truncation_reason`. If the first row is too large, `rows` may be empty.
+Metadata is preserved in full or the call returns a size error.
 
-Передавайте опции `START TRANSACTION` в исходном SQL. Для транзакционных
-команд не передавайте отдельный массив `parameters`. Если смена состояния
-транзакции не подтверждена, ответ содержит `outcome: "outcome_unknown"` и
-известный `query_id`. Повторный `execute` с этим ID сессии не отправляет SQL.
-При явном закрытии незанятой сессии `close_session` пытается откатить известную
-открытую транзакцию. Если итог отката неизвестен, инструмент возвращает
-структурированную ошибку с `outcome: "outcome_unknown"`; ID всё равно становится
-недоступным. Если нужно зафиксировать изменения, сначала вызовите `COMMIT`.
-Подробнее см. [закрытие и очистку сессии](mcp-sessions.md#закрытие-и-очистка).
+Pass `START TRANSACTION` options in the SQL itself, and omit the separate
+`parameters` array for transaction commands. If a transaction state
+change cannot be confirmed, the response contains
+`outcome: "outcome_unknown"` and the query ID if known. A later `execute`
+with that session ID will not send SQL. When you close an idle session,
+`close_session` attempts to roll back any known open transaction. If the
+rollback outcome is unknown, the tool returns a structured error with
+`outcome: "outcome_unknown"` and still invalidates the session ID. To keep
+changes, call `COMMIT` first. See
+[closing and cleaning up sessions](mcp-sessions.md#closing-and-cleanup).
 
-## Ошибки выполнения
+<a name="ошибки-выполнения"></a>
 
-У ошибок `execute` есть `isError: true` и пять полей: `message`, `error_name`,
-`error_code`, `query_id`, `outcome`. Если координатор прислал нативную ошибку SQL,
-ответ сохраняет её имя, числовой код и известный query ID. Для локальных ошибок
-`error_code` равен `null`; у ошибки HTTP статус указан в безопасном `message`
-без тела HTTP-ответа. `query_id` равен `null`, если он неизвестен.
+## Execution errors
 
-| Ситуация | `error_name` | `outcome` |
+An `execute` error sets `isError: true` and returns five fields:
+`message`, `error_name`, `error_code`, `query_id`, and `outcome`.
+If the coordinator returns a native SQL error, the response preserves its
+name, numeric code, and query ID if known. For local errors, `error_code`
+is `null`. HTTP errors include the HTTP status in a sanitized `message`
+without the response body. `query_id` is `null` when unknown.
+
+| Situation | `error_name` | `outcome` |
 | --- | --- | --- |
-| Координатор сообщил нативную ошибку SQL | Имя Trino, например `SYNTAX_ERROR` | `null` |
-| Начальный HTTP-запрос явно отклонён, например HTTP 403 | `TRINO_HTTP_ERROR` (`TRINO_AUTHENTICATION_ERROR` для 401) | `null` |
-| Ошибка шлюза при отправке SQL (например, HTTP 502) или HTTP-ошибка при чтении страницы принятого запроса | `TRINO_HTTP_ERROR` (`TRINO_AUTHENTICATION_ERROR` для 401) | `"outcome_unknown"`, если возможны запись, изменение состояния или участие в открытой транзакции; иначе `null` |
-| Соединение не установлено, SQL точно не отправлен | `TRINO_CONNECTION_ERROR` | `null` |
-| Связь прервалась после возможной отправки SQL | `TRINO_RESPONSE_LOST` | `"outcome_unknown"`, если возможны запись, изменение состояния или участие в открытой транзакции; `null` для заведомо читающего запроса вне транзакции |
-| Лимит строк, байтов или метаданных достигнут до подтверждения завершения SQL | `TRINO_RESULT_INCOMPLETE` | `"outcome_unknown"`, в том числе для `execute` с SELECT |
-| SQL завершился, но одни метаданные ответа превышают лимит | `TRINO_RESULT_LIMIT` | `null`; результат недоступен, повтор SQL может применить изменение ещё раз |
+| The coordinator reports a native SQL error | Trino's error name, such as `SYNTAX_ERROR` | `null` |
+| The initial HTTP request is explicitly rejected, for example HTTP 403 | `TRINO_HTTP_ERROR` (`TRINO_AUTHENTICATION_ERROR` for 401) | `null` |
+| A gateway fails during SQL submission, for example HTTP 502, or an HTTP error occurs while reading a page for an accepted query | `TRINO_HTTP_ERROR` (`TRINO_AUTHENTICATION_ERROR` for 401) | `"outcome_unknown"` if the statement may write, change state, or be part of an open transaction; otherwise `null` |
+| The connection was not established and SQL was not sent | `TRINO_CONNECTION_ERROR` | `null` |
+| The connection is lost after SQL may have been sent | `TRINO_RESPONSE_LOST` | `"outcome_unknown"` if the statement may write, change state, or be part of an open transaction; `null` for a known read outside a transaction |
+| The row, byte, or metadata limit is reached before SQL completion can be confirmed | `TRINO_RESULT_INCOMPLETE` | `"outcome_unknown"`, including for SELECT through `execute` |
+| SQL completed but response metadata alone exceeds the limit | `TRINO_RESULT_LIMIT` | `null`; the result is unavailable and repeating the SQL could apply the change again |
 
-Категории `TRINO_REQUEST_TIMEOUT` и `TRINO_QUERY_TIMEOUT` различают таймаут HTTP
-и общий срок выполнения. Ошибка TLS имеет имя `TRINO_TLS_ERROR`. Если
-результат не удаётся представить без потерь или страница принадлежит другому
-query ID, сервер возвращает `RESULT_ENCODING_ERROR`. Нативный отказ при очистке
-служебного prepared statement даёт `TRINO_PREPARED_CLEANUP_ERROR`: ответ
-сохраняет ID и неопределённость исходного SQL.
+`TRINO_REQUEST_TIMEOUT` identifies an HTTP timeout and
+`TRINO_QUERY_TIMEOUT` identifies the overall execution deadline.
+TLS errors use `TRINO_TLS_ERROR`. If the result cannot be represented
+without loss or a page belongs to a different query ID, the server returns
+`RESULT_ENCODING_ERROR`. A native failure during cleanup of an internal
+prepared statement produces `TRINO_PREPARED_CLEANUP_ERROR`, preserving
+the query ID and the original statement's outcome uncertainty.
 
-При `"outcome_unknown"` сервер не может подтвердить итог операции. Он не
-повторяет SQL автоматически. Ни `null` в поле `outcome`, ни попытка отмены
-сами по себе не подтверждают откат или отсутствие изменений. Перед повтором
-операции, которая могла изменить данные, проверьте её фактический эффект.
+With `"outcome_unknown"`, the server cannot confirm what happened. It
+does not retry the SQL automatically. A `null` outcome or a cancellation
+attempt alone does not establish that the operation was rolled back or made
+no changes. Before retrying an operation that may have changed data, verify
+its actual effect.
 
-[Проверка на одноразовом Trino 484](evidence/ambiguous-write-trino-484.json)
-воспроизводит потерю успешных ответов на `INSERT` и `COMMIT`. Координатор
-выполнил каждую операцию один раз. Отдельное подключение подтвердило запись
-и видимость второй строки только после `COMMIT`. MCP получил обрыв вместо
-конечной страницы и в обоих случаях вернул `TRINO_RESPONSE_LOST` с
-`outcome_unknown` и известным query ID. Результат относится к Hive с
-локальным файловым metastore; другие коннекторы этот запуск не проверяет.
-Сценарий воспроизводится командами `up`, `verify` и `down` скрипта
+The [disposable Trino 484 test](evidence/ambiguous-write-trino-484.json)
+reproduces loss of successful `INSERT` and `COMMIT` responses. The
+coordinator ran each operation once. An independent connection verified
+the write and observed the second row only after `COMMIT`. MCP received
+a disconnect instead of the terminal page and returned
+`TRINO_RESPONSE_LOST` with `outcome_unknown` and the known query ID both
+times. This result is for Hive with a local file metastore. Reproduce the
+test with the `up`, `verify`, and `down` subcommands of
 [trino_mcp_ambiguous_write_smoke.py](../scripts/trino_mcp_ambiguous_write_smoke.py).
 
-## Параллельные операции, отмена и отключение клиента
+<a name="параллельные-операции-отмена-и-отключение-клиента"></a>
 
-Один сервер одновременно выполняет до 40 операций с Trino, включая прежние
-инструменты чтения, `execute` и открытие/закрытие сессий. Всего допускается
-до 80 выполняющихся и ожидающих операций. Эти значения доступны в
-`get_capabilities` как `max_concurrent_operations` и `max_admitted_operations`.
-Если места нет, сервер сразу отклоняет вызов; `execute`, `open_session` и
-`close_session` возвращают `TRINO_SERVER_BUSY`. Время в очереди входит в
-дедлайн. Discovery и сообщения MCP об отмене работают при заполненном SQL-пуле.
+## Concurrency, cancellation, and client disconnects
 
-MCP-уведомление [`notifications/cancelled`](https://modelcontextprotocol.io/specification/2025-11-25/basic/utilities/cancellation)
-с ID выполняющегося запроса или закрытие stdin останавливает дальнейший опрос
-и запускает [`DELETE` к `nextUri`](https://trino.io/docs/current/develop/client-protocol.html#http-methods)
-на координаторе, если адрес уже известен. Это работает для `execute` с
-сессией и без неё, а также для прежних инструментов чтения. При Basic Auth
-отмена может уйти, пока рабочий поток ждёт страницу. Kerberos и GSSAPI
-выполняют отмену через курсор с нативной аутентификацией после завершения
-текущего HTTP-обмена.
+One server runs up to 40 Trino operations concurrently, including legacy
+read tools, `execute`, and opening or closing sessions. Up to 80 operations
+can be running or queued in total. Check `max_concurrent_operations` and
+`max_admitted_operations` in `get_capabilities`. If capacity is exhausted,
+the server rejects the call immediately; `execute`, `open_session`, and
+`close_session` return `TRINO_SERVER_BUSY`. Time spent in the queue
+counts toward the deadline. Discovery and MCP cancellation still work
+when the SQL pool is full.
 
-Сервер освобождает курсор и инвалидирует прерванную управляемую сессию.
-Остальные сессии продолжают работать. Для отменённого MCP-вызова отдельный
-ответ не отправляется. Если DELETE отклонён или его ответ потерян, сервер
-пишет безопасное предупреждение в stderr, в том числе при очистке после
-таймаута запроса. При лимите результата до конца запроса в открытой
-транзакции сервер закрывает её управляемую сессию; COMMIT с прежним
-`session_id` отклоняется. Подтверждение отмены не устанавливает, были ли
-зафиксированы изменения SQL, поэтому автоматический повтор небезопасен.
+An MCP [`notifications/cancelled`](https://modelcontextprotocol.io/specification/2025-11-25/basic/utilities/cancellation)
+message with the running request ID, or EOF on stdin, stops further polling
+and sends [`DELETE` to `nextUri`](https://trino.io/docs/current/develop/client-protocol.html#http-methods)
+on the coordinator if the URI is known. This applies to `execute` with or
+without a session and to the legacy read tools. With Basic authentication,
+the server can send cancellation while the worker is waiting for a page.
+Kerberos and GSSAPI cancel through the cursor using native authentication
+after the current HTTP exchange finishes.
 
-При закрытии stdin ожидающие вызовы прекращаются без отправки SQL, а сервер
-дожидается очистки активных курсоров. Для известных открытых транзакций он
-пытается выполнить `ROLLBACK`, включая транзакции в простаивающих сессиях.
-Фоновая очистка обрабатывает до четырёх подключений параллельно; таймаут
-действует отдельно для каждого. Для штатного завершения закройте stdin и
-дождитесь выхода, продолжая читать stdout. Принудительное завершение процесса
-не даёт гарантии доставки отмены или отката.
+The server releases the cursor and invalidates the interrupted managed
+session. Other sessions continue. No separate reply is sent for a canceled
+MCP call. If DELETE is rejected or its response is lost, the server logs a
+sanitized warning on stderr, including during timeout cleanup. If a result
+limit is reached before a query in an open transaction completes, the server
+closes its managed session and rejects COMMIT with the old `session_id`.
+A cancellation acknowledgment does not establish whether SQL changes were
+committed, so retrying automatically is unsafe.
 
-[Отчёт живой проверки](evidence/statement-cancellation-trino-484.json)
-показывает пять отмен RUNNING read-only запросов на одноразовом Trino 484
-через HTTPS Basic. Для каждого координатор подтвердил `USER_CANCELED` до
-таймаута, а независимая сессия ответила до и после. Чтобы повторить,
-используйте команды `up --docker-host unix:///path/to/local.sock`,
-`verify` и `down` скрипта
+On stdin EOF, queued calls stop without sending SQL, and the server waits
+for active cursors to be cleaned up. It attempts to `ROLLBACK` known open
+transactions, including those in idle sessions. Background cleanup handles
+up to four connections at once, with a separate timeout per connection.
+For a graceful shutdown, close stdin and wait for exit while continuing to
+read stdout. Forcibly terminating the process does not guarantee delivery
+of cancellation or rollback.
+
+The [live cancellation report](evidence/statement-cancellation-trino-484.json)
+covers five running read-only queries canceled over HTTPS Basic on a
+disposable Trino 484 instance. The coordinator confirmed `USER_CANCELED`
+before the timeout in each case, and an independent session answered
+before and after cancellation. To reproduce it, run
+`up --docker-host unix:///path/to/local.sock`, `verify`, and `down` with
 [trino_mcp_cancellation_smoke.py](../scripts/trino_mcp_cancellation_smoke.py).
 
-## Живая проверка stateless execute на checkpoint `73e8d3e`
+## Live stateless execute test at checkpoint `73e8d3e`
 
-[Живой сценарий](../scripts/trino_mcp_execute_smoke.py) проверял stateless execute
-через два реальных MCP subprocess: явный `full` и режим по умолчанию.
-Оба используют только настройки проверенного одноразового Trino 484 с HTTPS,
-CA и Basic Auth. Сценарий создаёт свежую схему Memory и удаляет только
-собственные данные; отдельным драйвером проверяются эффекты и отсутствие схемы.
+The [live smoke test](../scripts/trino_mcp_execute_smoke.py) exercised
+stateless execute with two real MCP subprocesses: explicit `full` and the
+default mode. Both used the settings of a verified disposable Trino 484
+instance with HTTPS, a trusted CA, and Basic authentication. The test
+created a fresh Memory schema and removed only the data it owned. A
+separate driver connection verified the resulting changes and confirmed
+that the schema was gone.
 
-На Trino 484 с драйвером 0.341.0, MCP SDK 2.3.0 и Python 3.13.14 прошли
-**278 из 278 проверок в 29 случаях**. Оба процесса показали ровно восемь
-инструментов. На этом checkpoint `get_capabilities` вернул соответствующий
-режим, лимит 10 строк, 8192 байта и `supports_managed_sessions: false`.
-Временная схема удалена и проверена на отсутствие, а собственный запрос после
-CALL закрыт.
+On Trino 484 with driver 0.341.0, MCP SDK 2.3.0, and Python 3.13.14,
+**278 of 278 checks passed across 29 cases**. Both processes exposed
+exactly eight tools. At this checkpoint, `get_capabilities` returned the
+respective mode, a limit of 10 rows and 8192 bytes, and
+`supports_managed_sessions: false`. The test confirmed the temporary
+schema was removed and closed its own query after CALL.
 
-| Набор | Что проверяется |
+| Area | Coverage |
 | --- | --- |
-| Протокол | `tools/list`, прежние схемы и аннотации, structured content, реальные возможности и ограничения. |
-| Чтение | Старый `query`, новый SELECT в read-only, точные timestamp(12), DATE и VARBINARY, SHOW, DESCRIBE и EXPLAIN. |
-| DDL и DML | CREATE SCHEMA/TABLE, INSERT с нулём и двумя строками, CTAS, ADD COLUMN, TRUNCATE и DROP. |
-| Процедура | `CALL system.runtime.kill_query` с именованными параметрами только для собственного запроса, состояние проверяется независимо. |
-| Ограничения | Нативные ошибки Memory для UPDATE/DELETE/MERGE и неизменные строки, ошибка синтаксиса, запрет изменения в read-only и запрет stateful SQL без сессии. |
+| Protocol | `tools/list`, existing schemas and annotations, structured content, capabilities, and limits. |
+| Reads | Legacy `query`, SELECT through `execute` in read-only mode, exact timestamp(12), DATE, and VARBINARY, plus SHOW, DESCRIBE, and EXPLAIN. |
+| DDL and DML | CREATE SCHEMA/TABLE, INSERT of zero and two rows, CTAS, ADD COLUMN, TRUNCATE, and DROP. |
+| Procedure | `CALL system.runtime.kill_query` with named parameters, targeting only the test's own query. An independent connection verifies its state. |
+| Restrictions | Native Memory errors for UPDATE/DELETE/MERGE with unchanged rows, syntax errors, and rejection of writes in read-only mode and stateful SQL without a session. |
 
-INSERT вернул `update_count: 0` и `update_count: 2` при `row_count: 1`
-в обоих случаях. CTAS сообщил два затронутых ряда; ADD COLUMN сохранил строки и
-добавил nullable-столбец, TRUNCATE оставил пустую таблицу. CALL вернул пустые
-строки метрик со столбцами `metric_name varchar` и `metric_value bigint`;
-состояние собственного запроса стало `FAILED` после `RUNNING`.
+INSERT returned `update_count: 0` and `update_count: 2` with
+`row_count: 1` in both cases. CTAS reported two affected rows. ADD COLUMN
+preserved the rows and added a nullable column, and TRUNCATE emptied the
+table. CALL returned no metric rows and exposed the `metric_name varchar`
+and `metric_value bigint` columns. The test query moved from `RUNNING`
+to `FAILED`.
 
-Memory отклонил UPDATE, DELETE и MERGE с `NOT_SUPPORTED` (код 13), сохранив
-исходные строки. Неверный SQL вернул `SYNTAX_ERROR` (код 1). У этих ошибок был
-доступен query ID и выставлен `isError: true`. Запрещённая запись в read-only и
-команда `USE` без сессии также вернули ошибку, без query ID.
+Memory rejected UPDATE, DELETE, and MERGE with `NOT_SUPPORTED` (code 13)
+and left the original rows unchanged. Invalid SQL returned
+`SYNTAX_ERROR` (code 1). Those errors included a query ID and
+`isError: true`. A write in read-only mode and a `USE` without a session
+also returned errors, without query IDs.
 
-В отчёт попадают доступность query ID, коды ошибок и результаты проверок.
-Он не содержит настоящих query ID, сообщений об ошибках, адресов,
-учётных данных или сгенерированных имён. Текст плана EXPLAIN не сохраняется.
+The report records whether a query ID was available, error codes, and
+check results. It omits actual query IDs, error messages, addresses,
+credentials, and generated names. It does not record EXPLAIN plan text.
 
-Для повторения на checkout `73e8d3e` подготовьте [локальный стенд](local-trino.md),
-затем выполните:
+To reproduce the test at checkout `73e8d3e`, start a
+[local Trino fixture](local-trino.md), then run:
 
 ```sh
 .venv/bin/python scripts/trino_mcp_execute_smoke.py
 ```
 
-Обезличенный отчёт:
-[`evidence/mcp-execute-trino-484.json`](evidence/mcp-execute-trino-484.json).
-Подтверждение ограничено протестированными командами Trino 484 и коннекторами
-стенда. Оно не подтверждает управляемые сессии, транзакции, все процедуры,
-поведение других коннекторов, отмену MCP или нагрузочную производительность.
+See the [sanitized report](evidence/mcp-execute-trino-484.json).
+This evidence covers the tested statements and fixture connectors on
+Trino 484. It does not establish behavior for managed sessions, transactions,
+all procedures, other connectors, MCP cancellation, or performance under load.
 
-После добавления сессий в 4.1 обновлённый сценарий повторно прошёл 278 из 278
-проверок в 29 случаях с новым списком инструментов и
-`supports_managed_sessions: true`. Результат повторного запуска записан в
-[отчёт 4.1](evidence/managed-sessions-trino-484.json); исходный отчёт выше
-сохраняет результаты `73e8d3e`.
+After managed sessions were added in task 4.1, the updated test again
+passed 278 of 278 checks across 29 cases, with the new tool list and
+`supports_managed_sessions: true`. The [4.1 report](evidence/managed-sessions-trino-484.json)
+records that rerun. The earlier report retains the `73e8d3e` results.
 
-На этапе 4.2 тот же сценарий снова прошёл **278 из 278 проверок в 29 случаях**
-на одноразовом Trino 484. В обоих startup modes проверены четыре поля квот и
-сроков в `get_capabilities`. Это регрессия stateless API и discovery;
-квоты при конкуренции, истечение и освобождение подключения проверены отдельно
-[контрактными тестами сессий](mcp-sessions.md).
+In task 4.2, the same test passed **278 of 278 checks across 29 cases**
+again on a disposable Trino 484 instance. Both startup modes exposed the
+four quota and lifetime fields in `get_capabilities`. This was a
+stateless API and discovery regression test. Concurrent quotas, expiry,
+and connection cleanup are covered separately by
+[session contract tests](mcp-sessions.md).

@@ -1,15 +1,16 @@
-# Disposable Trino для integration tests
+# Disposable Trino for integration tests
 
-`scripts/local_trino.py` запускает отдельный Trino 484 с TPCH и writable Memory.
-Он генерирует собственные Basic credentials, self-signed CA, имя контейнера и
-namespace `mcp_compat_<random>`. SQL доступен только на случайном loopback HTTPS
-порту. Проверка TLS включена; без пароля и с неверным паролем SQL получает 401.
-Скрипт не читает `.env` или настройки внешней БД.
+`scripts/local_trino.py` starts a separate Trino 484 instance with TPCH and
+writable Memory. It generates its own Basic credentials, self-signed CA,
+container name, and `mcp_compat_<random>` namespace. SQL is available only
+over HTTPS on a randomly assigned loopback port. TLS verification is on.
+SQL requests with no password or the wrong password receive HTTP 401.
+The script doesn't read `.env` or external database settings.
 
-Нужны Docker с локальным Unix socket, Python окружение проекта (`uv sync`),
-`openssl` и `htpasswd` с bcrypt (`apache2-utils` в Debian/Ubuntu). Compose не нужен.
-Docker context не переключается. Перед первым запуском загрузите закреплённый
-образ в нужный daemon:
+You need Docker with a local Unix socket, the project's Python environment
+(`uv sync`), `openssl`, and `htpasswd` with bcrypt support (`apache2-utils` on
+Debian or Ubuntu). You don't need Compose. The script doesn't switch Docker
+contexts. Before the first run, pull the pinned image into the target daemon:
 
 ```sh
 docker --host unix:///var/run/docker.sock pull trinodb/trino:484
@@ -19,31 +20,36 @@ uv run python scripts/local_trino.py smoke
 uv run python scripts/local_trino.py down
 ```
 
-В Colima используйте Unix socket своего отдельного профиля, например
-`unix://$HOME/.colima/mcp-trino-compare/docker.sock`, вместо `/var/run/docker.sock`.
-Указывать следует уже запущенный профиль. Скрипт использует свой пустой Docker
-client config, поэтому не меняет global config и не требует credential helper
-при запуске уже загруженного public image. Образ запускается с `--pull=never`;
-координатор обязан вернуть версию `484`.
+With Colima, use the socket of your separate profile, for example
+`unix://$HOME/.colima/mcp-trino-compare/docker.sock`, instead of
+`/var/run/docker.sock`. Use a profile that is already running. The script
+uses its own empty Docker client config. It doesn't change your global
+settings or need a credential helper to start an already downloaded public
+image. Docker starts the image with `--pull=never`, and the coordinator
+must report version `484`.
 
-Runtime по умолчанию: `.local/compatibility-trino/` относительно checkout, уже
-исключённый `.gitignore`. Для второго экземпляра задайте `--runtime-dir` перед
-командой. `up --port 18444` задаёт фиксированный локальный порт, `0` выбирает
-свободный. Runtime имеет права 0700, файл состояния с паролем — 0600. Не публикуйте
-runtime, certificate private key или state.json. Отчёт `smoke-*.json` и stdout
-содержат только результаты с синтетическими данными, query IDs и коды ошибок.
-При ошибке запуска state сохраняется: исправьте причину или выполните `down`.
+The default runtime directory is `.local/compatibility-trino/` relative to
+the checkout. `.gitignore` already excludes it. For a second instance, pass
+`--runtime-dir` before the command. `up --port 18444` sets a fixed local
+port, while `0` selects a free port. The runtime has mode 0700 and the state
+file containing the password has mode 0600. Keep the runtime, certificate
+private key, and `state.json` private. The `smoke-*.json` report and stdout
+contain only synthetic results, query IDs, and error codes. If startup fails,
+the script keeps the state file so you can fix the cause or run `down`.
 
-`smoke` проверяет CREATE/INSERT/SELECT/DROP, отдельно UPDATE/DELETE/MERGE,
-`CALL system.runtime.kill_query` над собственным активным TPCH запросом,
-чтение в транзакции с commit/rollback и реальное поведение записи Memory в
-транзакции. Неподдерживаемая connector операция фиксируется как `not-available`
-с исходным кодом, а неожиданная ошибка завершает команду ненулевым кодом.
-Это probe драйвера и fixture, не доказательство поддержки новых MCP tools.
+`smoke` checks CREATE, INSERT, SELECT, and DROP. It also checks UPDATE,
+DELETE, and MERGE separately, `CALL system.runtime.kill_query` against its
+own active TPCH query, reads in a transaction with commit and rollback,
+and how Memory behaves when a transaction attempts to write. An unsupported
+connector operation is recorded as `not-available` with its original code.
+An unexpected error exits nonzero. This run checks the driver and fixture;
+it doesn't establish support for new MCP tools.
 
-Каждый smoke создаёт свежую схему; удаляет свои таблицы и схему и проверяет её
-отсутствие. Для незавершённых транзакций выполняет rollback, без implicit commit.
-`down` сверяет label и loopback publication, удаляет только свой контейнер и
-runtime. После `down` повторный `up` получает новые credentials и namespace.
-Память контейнера ограничена 1536 MiB, heap 768 MiB; данные Memory не переживают
-удаление контейнера. Другие контейнеры, volumes и Docker contexts не затрагиваются.
+Each smoke run creates a fresh schema, removes its tables and schema, and
+checks that the schema is gone. It rolls back any open transaction without
+an implicit commit. `down` checks the container label and loopback port
+binding, then removes only its own container and runtime. A subsequent
+`up` generates new credentials and a new namespace. The container memory
+limit is 1536 MiB and the JVM heap is 768 MiB. Memory data does not survive
+container removal. The script leaves other containers, volumes, and Docker
+contexts untouched.

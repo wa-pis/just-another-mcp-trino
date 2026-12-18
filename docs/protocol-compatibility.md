@@ -1,372 +1,407 @@
-# Контракт протокола Trino 484
+# Trino 484 protocol contract
 
-База проверки: официальный trino-python-client 0.341.0, Python 3.13,
-настоящий драйвер поверх локального HTTP fixture. Live-проверки используют
-Trino 484, проверяемый TLS и Basic через настоящий MCP stdio. Контрактные
-проверки не заменяют live-проверку конкретного connector.
+The test baseline uses the official trino-python-client 0.341.0 and
+Python 3.13, with the actual driver against a local HTTP fixture. Live checks
+use Trino 484, verified TLS, Basic authentication, and actual MCP stdio.
+Contract checks do not replace live verification of a specific connector.
 
-## Расширения через публичный HTTP session
+## Extensions through the public HTTP session
 
-Выбранный driver 0.341.0 не объявляет PARAMETRIC_INTERVAL, VARIANT_BINARY и PATH, не сохраняет
-SQL path и не обрабатывает X-Trino-Set-Path. Изолированные расширения в
-[protocol.py](../src/just_another_mcp_trino/protocol.py) используют публичный
-аргумент connect(http_session=...) и методы requests.Session. Глобальные классы
-и private API драйвера не изменяются; auth, TLS, polling, поддерживаемые headers
-и получение страниц остаются ответственностью официального драйвера.
+Driver 0.341.0 does not advertise PARAMETRIC_INTERVAL, VARIANT_BINARY, or PATH.
+It does not retain SQL path state or handle X-Trino-Set-Path. The isolated
+extensions in [protocol.py](../src/just_another_mcp_trino/protocol.py) use the
+public `connect(http_session=...)` argument and `requests.Session` methods.
+They do not change global driver classes or private APIs. Authentication, TLS,
+polling, supported headers, and result pagination remain the responsibility
+of the official driver.
 
-**ResultSession уже подключён к основной фабрике.** Он добавляет
-PARAMETRIC_INTERVAL и VARIANT_BINARY к statement-запросам своего coordinator. Это сохраняет
-qualifier/precision в metadata и полную дробь interval до передачи в raw codec.
-Без negotiation coordinator округляет day-time interval до миллисекунд, в том
-числе внутри ARRAY/ROW/MAP; преобразование готового Python-значения потерянные
-цифры не восстановит. VARIANT_BINARY сохраняет declared variant и точные base64
-metadata/value bytes для явного raw wrapper. VARIANT capability с JSON fallback
-не используется. Поддержка SQL state включается отдельно для managed full.
+**The main connection factory uses ResultSession.** It adds PARAMETRIC_INTERVAL
+and VARIANT_BINARY to statement requests for its coordinator. This preserves
+interval qualifier and precision metadata, as well as the full fractional
+value, before raw encoding. Without negotiation, the coordinator rounds
+day-time intervals to milliseconds even inside ARRAY, ROW, and MAP values.
+Converting the resulting Python value cannot recover the lost digits.
+VARIANT_BINARY preserves the declared variant type and exact base64 metadata
+and value bytes for the raw wrapper. The VARIANT capability with JSON fallback
+is not used. SQL state support is enabled separately for managed sessions in
+`full` mode.
 
-Публичный response hook успешных statement pages проверяет duplicate JSON field
-names до driver json.loads. MAP composite/opaque ключи могут иметь одинаковый
-Java object-to-string текст: их молчаливое объединение запрещено. Такие страницы
-дают representation error с доступным query ID/типом. Обычные bytes response
-остаются прежними; invalid/empty и HTTP error ответы обрабатывает driver.
-По умолчанию фабрика выбирает direct JSON: ResultSession удаляет
-`X-Trino-Query-Data-Encoding`, который driver 0.341.0 иначе может объявить даже
-при `encoding=None`. Незапрошенные сегменты отклоняются до декодирования и
-сетевого запроса. В 5.5 добавлен явный `TRINO_RESULT_ENCODING`:
-`direct`, `json`, `json+lz4` или `json+zstd`.
+The public response hook checks successful statement pages for duplicate JSON
+field names before the driver calls `json.loads`. Composite or opaque MAP
+keys can have the same Java object-to-string representation. The hook rejects
+these pages with a representation error rather than merging their entries.
+The error includes the query ID and type when available. It leaves ordinary
+response bytes unchanged; the driver handles invalid or empty responses and
+HTTP errors. By default, the factory selects direct JSON. ResultSession removes
+`X-Trino-Query-Data-Encoding`, which driver 0.341.0 may otherwise advertise
+even with `encoding=None`. It rejects unsolicited segments before decoding
+or fetching them. Task 5.5 added `TRINO_RESULT_ENCODING`, which accepts
+`direct`, `json`, `json+lz4`, or `json+zstd`.
 
-При выбранном spooling ответ может содержать прямые строки, если coordinator
-не включил spooling. Явная кодировка в response header и в envelope должна
-совпадать с запрошенной. Декодер проверяет объявленные размеры, число строк
-при его наличии, JSON и дублирующиеся ключи, в том числе внутри MAP в inline
-и загруженных сегментах. Значения из корректных сегментов передаются драйверу
-как raw JSON rows того же query page. Заголовки обновления сессии, ID,
-предупреждения, ошибки coordinator и типы колонок идут по обычному тракту.
-Отказ согласования или доступа к сегменту не вызывает повтор SQL.
+With spooling selected, the response can still contain direct rows if the
+coordinator does not spool the result. Any explicit encoding in the response
+header or envelope must match the request. The decoder validates advertised
+sizes, any supplied row count, JSON, and duplicate keys, including within MAP
+values in both inline and downloaded segments. It passes valid segment values
+to the driver as raw JSON rows in the same query page. Session update headers,
+IDs, warnings, coordinator errors, and column types follow the normal path.
+Negotiation or segment access failures do not retry SQL.
 
-Сегменты загружаются отдельной HTTP-сессией без SQL credentials, cookies,
-`.netrc` и клиентского сертификата. Обычные download/ack маршруты coordinator
-разрешены автоматически; внешний storage и его разрешённые redirects требуют
-точного HTTPS origin из `TRINO_SPOOLING_ALLOWED_ORIGINS`. Проверяется тот же
-CA; используются только допустимые заголовки из сегмента. Пределы — 32 MiB
-на один segment до и после распаковки, 64 MiB суммарно и 64 сегмента на
-страницу. Подтверждение GET отправляется после проверки страницы; при его
-сетевом сбое coordinator очищает сегмент по TTL. Проверка не имитирует
-доставку результата, если сегмент не прочитан.
+The server downloads segments through a separate HTTP session without SQL
+credentials, cookies, `.netrc`, or the client certificate. It automatically
+allows the coordinator's standard download and acknowledgment routes.
+External storage and redirects to approved external storage require an exact
+HTTPS origin from `TRINO_SPOOLING_ALLOWED_ORIGINS`. Downloads use the same CA
+verification and send only allowed segment headers. Limits are 32 MiB for
+each segment before and after decompression, 64 MiB total per page, and 64
+segments per page. The server sends a GET acknowledgment after validating the
+page. If that request fails at the network layer, the coordinator removes the
+segment after its TTL. An unread segment never counts as a delivered result.
 
-[Контракт MCP/stdio](../tests/test_mcp_spooled_results.py) проверяет
-сравнение direct и всех трёх кодировок, управляемые заголовки, ошибки
-согласования и сетевые границы. [Live-отчёт Trino 484](evidence/spooling-trino-484.json)
-отдельно подтверждает inline и `COORDINATOR_PROXY` на локальном S3-совместимом
-хранилище. Внешний облачный storage, реальный worker redirect и SSE-C
-на этом стенде не проверялись.
+The [MCP stdio contract tests](../tests/test_mcp_spooled_results.py) compare
+direct and all three spooling encodings, managed headers, negotiation errors,
+and network boundaries. The [Trino 484 live report](evidence/spooling-trino-484.json)
+separately verifies inline results and `COORDINATOR_PROXY` on local
+S3-compatible storage. The
+[Codex MinIO run](evidence/codex-pypi-020-spooling-minio-trino-484.json) used
+the PyPI 0.2.0 package against local Trino 484. Results for all three spooling
+encodings matched direct results; MinIO counters confirmed real segment
+writes and reads through `COORDINATOR_PROXY`. These live checks did not cover
+direct client access to object storage, worker redirects, external cloud
+storage, or SSE-C.
 
-Каждый connection получает отдельный ResultSession. Фабрика явно переносит
-проверку TLS в session.verify: официальный driver не применяет connect(verify=...)
-к переданному http_session. Проверены verify=true, путь к частному CA и cleanup
-при ошибке создания/закрытия connection. Session освобождается в finally;
-max_attempts=1 не допускает автоматического повторного submission драйвером.
+Each connection has its own ResultSession. The factory explicitly sets TLS
+verification on `session.verify`: the official driver does not apply
+`connect(verify=...)` to a supplied `http_session`. Tests cover
+`verify=true`, a private CA path, and cleanup when opening or closing a
+connection fails. A `finally` block releases the session. With
+`max_attempts=1`, the driver does not automatically resubmit failed requests.
 
-Capabilities добавляются только на /v1/statement и дочерние endpoints своего
-origin. Redirect за эту границу удаляет добавленные capabilities; для managed
-full дополнительно удаляются все X-Trino-* headers. Scoped IPv6 с исходным `%en0` и URL-формой `%25en0`
-сопоставляется по одному RFC 6874 delimiter; произвольный URL не unquote-ится,
-другой интерфейс остаётся другим origin. Проверки не требуют внешнего адреса.
+The session adds capabilities only to `/v1/statement` and its child endpoints
+on the same origin. Redirects outside that boundary remove the added
+capabilities. Managed `full` mode also removes all X-Trino-* headers.
+The original scoped IPv6 form `%en0` and the URL form `%25en0` match by a
+single RFC 6874 delimiter. The session does not unquote arbitrary URLs, and
+an address on another interface remains a different origin. These checks do
+not require external addresses.
 
-**В managed full ResultSession сохраняет состояние контекста.** Он объявляет PATH
-вместе с другими capabilities, хранит SQL path как непрозрачный текст и передаёт
-X-Trino-Path на следующие запросы той же сессии. Catalog, schema, session
-properties, roles и authorization updates сначала собираются по query ID.
-После успешной последней страницы adapter передаёт поддерживаемые headers
-драйверу и сохраняет PATH и Original-Roles. Ошибка, недействительный ответ и
-отмена до подтверждения не применяют отложенное состояние. При одновременных
-SET и CLEAR одного свойства применяется CLEAR; смена или сброс authorization
-user очищает прежние роли, а сброс удаляет Original-User и Original-Roles.
-Original-Roles передаётся только пока действует смена пользователя.
-Эти headers не передаются за пределы statement endpoints того же origin.
-У read-only, stateless и старых read tools прежний контракт. Отдельный
-SqlPathSession остаётся в исходных wire-проверках.
+**In managed `full` mode, ResultSession retains context state.** It advertises
+PATH with the other capabilities, stores SQL path as opaque text, and sends
+X-Trino-Path with subsequent requests in the same session. It first collects
+catalog, schema, session property, role, and authorization updates by query
+ID. After a successful final page, the adapter passes supported headers to
+the driver and stores PATH and Original-Roles. An error, invalid response, or
+cancellation before confirmation does not apply pending state. If the same
+property is both set and cleared, CLEAR wins. Changing or resetting the
+authorization user clears previous roles, and resetting removes Original-User
+and Original-Roles. Original-Roles is sent only while the user override is
+active. These headers stay within same-origin statement endpoints. Read-only,
+stateless, and legacy read tools retain their existing contract. The original
+wire tests still exercise the separate SqlPathSession.
 
-## Аутентификация и TLS
+## Authentication and TLS
 
-Сервер выбирает один режим при запуске. Для Basic, JWT и сертификата он
-передаёт в `connect` соответствующий объект из
-[официального драйвера 0.341.0](https://github.com/trinodb/trino-python-client/blob/0.341.0/trino/auth.py):
-`BasicAuthentication`, `JWTAuthentication` или `CertificateAuthentication`.
-OAuth2 использует обёртку, которая создаёт `OAuth2Authentication` при первом
-реальном запросе в рамках подключения.
-`TRINO_AUTH_USER` задаёт логин Basic, а `TRINO_USER` — пользователя запроса
-Trino. В режиме `none` адаптер аутентификации не создаётся. Если режим не
-задан, наличие `TRINO_PASSWORD` выбирает `basic`, отсутствие — `none`.
+The server selects one authentication mode at startup. For Basic, JWT, and
+certificate authentication it passes the corresponding object from the
+[official driver 0.341.0](https://github.com/trinodb/trino-python-client/blob/0.341.0/trino/auth.py)
+to `connect`: `BasicAuthentication`, `JWTAuthentication`, or
+`CertificateAuthentication`. OAuth2 uses a wrapper that creates
+`OAuth2Authentication` on the first actual request of each connection.
+`TRINO_AUTH_USER` supplies the Basic login, while `TRINO_USER` supplies the
+Trino query user. `none` creates no authentication adapter. If no mode is
+specified, setting `TRINO_PASSWORD` selects `basic`; otherwise the server
+selects `none`.
 
-Аутентификация и дополнительные учётные данные требуют HTTPS. При проверке
-сертификата координатора используется доверенный CA по умолчанию или явно
-настроенный `TRINO_CA_BUNDLE`. В режиме `certificate` файлы
-`TRINO_CLIENT_CERT` и `TRINO_CLIENT_KEY` задают отдельную клиентскую пару в
-формате PEM с незашифрованным ключом. Пара проверяется при запуске.
-Отсутствующие параметры и сочетания разных методов отклоняются до обращения
-к Trino. `.netrc` не подменяет выбранный метод. Authorization и клиентский
-сертификат не передаются на другой origin при redirect или nextUri.
-Ответ 401, для которого нет поддерживаемого способа входа, выдаёт безопасную
-ошибку аутентификации. Настройки перечислены в [руководстве по настройке](configuration.md#способ-входа-и-доверие-tls).
+Authentication and extra credentials require HTTPS. The server verifies the
+coordinator certificate against the default trusted CA bundle or
+`TRINO_CA_BUNDLE`. In `certificate` mode, `TRINO_CLIENT_CERT` and
+`TRINO_CLIENT_KEY` identify a separate PEM client certificate and unencrypted
+private key. The server validates the pair at startup. It rejects missing
+settings or mixed authentication methods before contacting Trino. `.netrc`
+does not override the selected mode. Authorization and client certificates
+are not forwarded to a different origin through redirects or nextUri.
+An HTTP 401 without a supported authentication path produces a sanitized
+authentication error. See the [configuration guide](configuration.md#authentication-and-tls-trust)
+for settings.
 
-OAuth2 включается явно через `TRINO_AUTH_MODE=oauth2`. Сервер использует
-[интерактивный flow Trino](https://trino.io/docs/current/security/oauth2.html#authorization-code-flow)
-через официальный драйвер и не запрашивает вход при старте или `tools/list`.
-URL открытия браузера и получения токена должны указывать на HTTPS origin
-координатора. При разрешённом входе координатор перенаправляет браузер на
-страницу провайдера. Браузер может открыться только в ответ на запрос входа
-от координатора и при `TRINO_OAUTH2_OPEN_BROWSER=true`. Если нужен вход без
-такого разрешения, сервер возвращает инструкцию без URL и токена.
+Enable OAuth2 explicitly with `TRINO_AUTH_MODE=oauth2`. The server uses
+[Trino's interactive flow](https://trino.io/docs/current/security/oauth2.html#authorization-code-flow)
+through the official driver. Startup and `tools/list` do not require login.
+Both the browser launch URL and the token acquisition URL must belong to the
+coordinator's HTTPS origin. When login is allowed, the coordinator redirects
+the browser to the provider. The browser opens only in response to a
+coordinator login challenge and with `TRINO_OAUTH2_OPEN_BROWSER=true`. If
+login is needed but not allowed, the server returns instructions without the
+URL or token.
 
-После поддерживаемого HTTP 401 драйвер может один раз повторить тот же запрос
-с новым токеном. При 403, сетевом сбое или иной ошибке OAuth2 не повторяет SQL.
-Получение и повторный опрос token endpoint ограничены временем запроса и
-HTTPS origin координатора; redirect на этих HTTP-вызовах отклоняется.
-В стандартной установке токены кэшируются в памяти адаптера одного
-подключения с учётом имени хоста и пользователя. Если доступен отдельно установленный системный keyring,
-драйвер может сохранять токены между запусками. Режим не принимает client ID
-и secret для client credentials flow. Живая проверка с внешним провайдером
-OAuth2 пока не проводилась.
+On a supported HTTP 401 challenge, the driver can repeat the same request
+once with a new token. An HTTP 403, network failure, or other OAuth2 error
+does not retry the SQL. Token acquisition and polling are limited by the
+request timeout and the coordinator's HTTPS origin; those HTTP requests
+reject redirects. A standard installation caches tokens in the connection's
+adapter memory by host and user. If a separate system keyring is available,
+the driver may persist tokens across runs. This mode does not accept a client
+ID or secret for the client credentials flow. An external OAuth2 provider
+has not been verified live.
 
-Режимы `kerberos` и `gssapi` используют `KerberosAuthentication` и
-`GSSAPIAuthentication` официального драйвера с одноимёнными extras пакета.
-Они требуют HTTPS и координатор с
-[настроенным Kerberos](https://trino.io/docs/current/security/kerberos.html).
-Отдельные зависимости и действующий билет проверяются при первом подключении
-к Trino, до отправки SQL. `tools/list` работает независимо от этих проверок.
+`kerberos` and `gssapi` use the official driver's
+`KerberosAuthentication` and `GSSAPIAuthentication` adapters and the matching
+package extras. They require HTTPS and a coordinator with
+[Kerberos configured](https://trino.io/docs/current/security/kerberos.html).
+The server checks the optional dependencies and a valid ticket on the first
+Trino connection, before SQL submission. `tools/list` works independently
+of those checks.
 
-Билет получают заранее через `kinit`. Нативная библиотека читает конфигурацию
-`KRB5_CONFIG` и кеш `KRB5CCNAME` из окружения процесса. При необходимости
-`TRINO_KERBEROS_PRINCIPAL` выбирает клиентский principal, а имя сервиса и хост
-задают principal координатора. Сервис по умолчанию — `HTTP`, а GSSAPI
-берёт хост из `TRINO_KERBEROS_HOSTNAME_OVERRIDE` или `TRINO_HOST`.
-По умолчанию взаимная аутентификация проверяет токен, если он есть.
-[Координатор Trino 484](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/server/security/KerberosAuthenticator.java#L152-L165)
-не возвращает завершающий Negotiate token; проверка TLS остаётся обязательной.
-Отправка токена до challenge и делегирование выключены. Настройки не принимают содержимое keytab;
-при отсутствии нужных зависимостей или билета сервер объясняет причину и
-не пробует другой метод входа. Оба адаптера проверены на Trino 484
-с локальным MIT KDC; внешний realm в
-[этот прогон](evidence/codex-pypi-020-auth-trino-484.json) не входил.
+Obtain a ticket in advance with `kinit`. The native library reads its
+`KRB5_CONFIG` configuration and `KRB5CCNAME` cache from the process
+environment. When needed, `TRINO_KERBEROS_PRINCIPAL` selects the client
+principal. The service name and host identify the coordinator principal.
+The default service is `HTTP`; GSSAPI takes the host from
+`TRINO_KERBEROS_HOSTNAME_OVERRIDE` or `TRINO_HOST`. By default, mutual
+authentication checks the token if present. The
+[Trino 484 coordinator](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/server/security/KerberosAuthenticator.java#L152-L165)
+does not return a final Negotiate token, so TLS verification remains required.
+Sending a token before a challenge and delegation are disabled. The settings
+do not accept keytab contents. If dependencies or a ticket are missing, the
+server explains the cause without trying another authentication method.
+[Both adapters were verified](evidence/codex-pypi-020-auth-trino-484.json) on
+Trino 484 with a local MIT KDC. That run did not use an external realm.
 
-## Инвентаризация headers и capabilities
+## Headers and capabilities
 
-Настройки запуска передаются в параметры официального драйвера. Он отправляет
-`TRINO_SOURCE` как `X-Trino-Source`, `TRINO_CLIENT_TAGS` как
-`X-Trino-Client-Tags`, `TRINO_ROLES` как `X-Trino-Role`,
-`TRINO_SESSION_PROPERTIES` как `X-Trino-Session`, `TRINO_TIMEZONE` как
-`X-Trino-Time-Zone` и `TRINO_EXTRA_CREDENTIALS` как
-`X-Trino-Extra-Credential`. Свойства и дополнительные учётные данные передаются
-парами имя–значение; драйвер экранирует значения. Именованную роль указывают
-без обёртки `ROLE{…}`. Семантику заголовков определяет
-[протокол Trino](https://trino.io/docs/current/develop/client-protocol.html#client-request-headers).
+Startup settings are passed to the official driver. It sends `TRINO_SOURCE`
+as `X-Trino-Source`, `TRINO_CLIENT_TAGS` as `X-Trino-Client-Tags`,
+`TRINO_ROLES` as `X-Trino-Role`, `TRINO_SESSION_PROPERTIES` as
+`X-Trino-Session`, `TRINO_TIMEZONE` as `X-Trino-Time-Zone`, and
+`TRINO_EXTRA_CREDENTIALS` as `X-Trino-Extra-Credential`. Properties and
+extra credentials are sent as name-value pairs, with the driver escaping
+the values. Specify a named role without the `ROLE{…}` wrapper. The
+[Trino protocol](https://trino.io/docs/current/develop/client-protocol.html#client-request-headers)
+defines the header semantics.
 
-Заголовок `X-Trino-Extra-Credential` содержит секреты для коннектора и требует
-HTTPS. Настройки не предоставляют произвольных HTTP-заголовков. Managed и
-stateless вызовы получают одинаковую исходную конфигурацию; `open_session`
-может переопределить начальные каталог, схему, часовой пояс и отдельные
-свойства сессии. См. [начальный контекст](mcp-sessions.md#начальный-контекст).
+`X-Trino-Extra-Credential` contains connector secrets and requires HTTPS.
+Configuration does not accept arbitrary HTTP headers. Managed and stateless
+calls get the same startup configuration. `open_session` can override the
+initial catalog, schema, time zone, or individual session properties. See
+[initial context](mcp-sessions.md#initial-context).
 
-| Контракт Trino 484 | Драйвер 0.341.0 | Доказательство / следующая задача |
+| Trino 484 contract | Driver 0.341.0 | Evidence / next task |
 | --- | --- | --- |
-| Catalog/schema set headers | Применяет | Managed full: wire и Trino 484, обновление после успешной последней страницы |
-| Set/Clear-Session | Применяет | Wire: URL-кодирование, приоритет CLEAR и отсутствие обновления после отказа; SET/RESET подтверждены на Trino 484 |
-| SET TIME ZONE / LOCAL | Через Set/Clear-Session time_zone_id | Wire-проверка обновления и сброса; отдельного Set-Time-Zone header нет |
-| Set-Role | Применяет | Wire: передача и очистка при смене пользователя. Trino 484: NONE/ALL без grants; catalog-specific Memory role не поддерживается |
-| Added/Deallocated-Prepare | Применяет, имена хранит в закодированном виде | Managed full: обновления после успешной последней страницы, очистка устаревшего HTTP-заголовка после удаления |
-| Set/Reset-Authorization-User, Original-User | Применяет для текущего request | Managed full: переключение и возврат проверены wire через новые cursor'ы. Trino 484: отказ impersonation без изменения пользователя |
-| Set-Original-Roles / Original-Roles | Не обрабатывает | Managed full adapter передаёт строку SelectedRole и очищает при RESET; подтверждено wire, не успешным live impersonation |
-| Path / Set-Path и capability PATH | Не обрабатывает | Managed full adapter включает PATH и передаёт обновление; wire и Trino 484 подтверждают изоляцию и замену path |
-| Started/Clear-Transaction при ручном SQL | Не обновляет состояние автоматически | Managed full: ResultSession сохраняет ID и учитывает CLEAR даже при нативной ошибке завершения |
-| NUMBER, PARAMETRIC_DATETIME, SESSION_AUTHORIZATION | Объявляет | Проверен фактический request header; это не сертификация всех значений NUMBER |
-| PARAMETRIC_INTERVAL | Не объявляет сам | Production ResultSession добавляет capability; negotiation-off/on wire proof и точные raw interval(12) |
-| VARIANT / VARIANT_BINARY | Не объявляет сам | Production ResultSession включает только VARIANT_BINARY; точный parquet-variant raw wrapper, nested/null и scoped redirects проверены в 2.4 |
+| Catalog/schema set headers | Applies updates | Managed `full`: wire and Trino 484 checks confirm updates after the successful final page |
+| Set/Clear-Session | Applies updates | Wire: URL encoding, CLEAR precedence, and no update after failure; SET/RESET verified on Trino 484 |
+| SET TIME ZONE / LOCAL | Uses Set/Clear-Session time_zone_id | Wire checks cover update and reset; there is no separate Set-Time-Zone header |
+| Set-Role | Applies updates | Wire: forwarding and clearing on a user change. Trino 484: NONE/ALL without grants; catalog-specific Memory roles are unsupported |
+| Added/Deallocated-Prepare | Applies updates and retains encoded names | Managed `full`: updates after the successful final page and removal of the stale HTTP header after deallocation |
+| Set/Reset-Authorization-User, Original-User | Applies updates to the current request | Managed `full`: wire checks verify switching and resetting across new cursors. Trino 484 rejects impersonation without changing the user |
+| Set-Original-Roles / Original-Roles | Does not handle | Managed `full` adapter forwards the SelectedRole string and clears it on RESET. Wire-verified; successful live impersonation was not tested |
+| Path / Set-Path and PATH capability | Does not handle | Managed `full` adapter enables PATH and forwards the update; wire and Trino 484 checks verify path isolation and replacement |
+| Started/Clear-Transaction for manual SQL | Does not update state automatically | Managed `full`: ResultSession retains the ID and honors CLEAR even on a native completion error |
+| NUMBER, PARAMETRIC_DATETIME, SESSION_AUTHORIZATION | Advertises | The actual request header was verified; this does not establish support for all NUMBER values |
+| PARAMETRIC_INTERVAL | Does not advertise itself | Production ResultSession adds the capability; wire checks cover negotiation off/on and exact raw interval(12) |
+| VARIANT / VARIANT_BINARY | Does not advertise itself | Production ResultSession enables only VARIANT_BINARY. Task 2.4 verified the exact parquet-variant raw wrapper, nested values, nulls, and scoped redirects |
 
-Драйвер хранит карту подготовленных запросов в DBAPI-соединении. Trino 484
-кодирует имена и значения в `X-Trino-Added-Prepare` и имена в
-`X-Trino-Deallocated-Prepare`; значение может содержать сжатое представление
-`$zstd:…`. В managed full ResultSession собирает добавления и удаления по ID
-запроса и передаёт заголовки драйверу после успешной последней страницы. Имена
-остаются закодированными, значения передаются драйверу без распаковки, удаления
-применяются после добавлений. Ошибка или потерянный ответ не применяют
-отложенные изменения. Карта остаётся у драйвера.
+The driver stores its prepared statement map in the DBAPI connection. Trino
+484 encodes names and values in `X-Trino-Added-Prepare` and names in
+`X-Trino-Deallocated-Prepare`; a value may contain a compressed `$zstd:…`
+representation. In managed `full` mode, ResultSession collects additions
+and removals by query ID and passes the headers to the driver after the
+successful final page. Names stay encoded, values pass to the driver
+without decompressing, and removals are applied after additions. An error
+or lost response leaves pending changes unapplied. The driver retains the map.
 
-При создании курсора драйвер копирует `X-Trino-Prepared-Statement` в заголовки
-по умолчанию `requests.Session`. После удаления последнего имени следующий
-запрос драйвера не заполняет этот заголовок и мог унаследовать устаревшее
-значение. Поэтому после подтверждённого удаления ResultSession убирает только
-значение по умолчанию; оставшиеся имена драйвер передаёт сам. Та же обработка
-действует для служебных prepared statements драйвера в managed full при
-привязке параметров через его прежний путь PREPARE/EXECUTE/DEALLOCATE.
+When opening a cursor, the driver copies `X-Trino-Prepared-Statement` into
+the default headers on `requests.Session`. After the last name is removed,
+the driver's next request does not set that header and could inherit an old
+value. ResultSession removes just the default header value after a confirmed
+removal; the driver sends any remaining names itself. The same handling
+applies to the driver's internal PREPARE/EXECUTE/DEALLOCATE parameter binding
+path in managed `full` mode.
 
-SET TIME ZONE использует обычное свойство time_zone_id. Coordinator отдаёт
-Set-Session либо Clear-Session; Session.getTimeZoneKey отдаёт этому свойству
-приоритет над исходным X-Trino-Time-Zone. Неизменный исходный header UTC
-не означает потерю нового timezone; дополнительный adapter здесь не нужен.
+SET TIME ZONE uses the ordinary time_zone_id property. The coordinator sends
+Set-Session or Clear-Session; Session.getTimeZoneKey gives the property
+precedence over the initial X-Trino-Time-Zone. An unchanged initial UTC
+header does not indicate that the new time zone was lost. This path does not
+need another adapter.
 
-В 0.341.0 публичный `connection.start_transaction()` и ручной
-`cursor.execute("START TRANSACTION ...")` имеют разные контракты. Для ручного
-SQL драйвер не обновляет ID. Managed full использует публичный HTTP hook и
-сохраняет нативный SQL, включая опции изоляции и доступа. Нет обращения к
-внутреннему состоянию драйвера или к контекстному менеджеру DBAPI.
+In 0.341.0, the public `connection.start_transaction()` and manual
+`cursor.execute("START TRANSACTION ...")` have different contracts. The
+driver does not update the ID for manual SQL. Managed `full` mode uses the
+public HTTP hook and preserves the native SQL, including isolation and access
+options. It does not use driver internals or the DBAPI context manager.
 
-На statement endpoints своего origin ResultSession передаёт
-`X-Trino-Transaction-Id` с `NONE` до начала или после очистки. Присутствие
-заголовка сообщает [Trino 484](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/server/HttpRequestSessionContextFactory.java),
-что клиент поддерживает транзакции. Значения `X-Trino-Started-Transaction-Id`
-и `X-Trino-Clear-Transaction-Id` собираются по query ID. Новый ID применяется
-только после успешной последней страницы. Координатор выставляет `CLEAR`
-до завершения [COMMIT](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/execution/CommitTask.java)
-или [ROLLBACK](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/execution/RollbackTask.java),
-поэтому `CLEAR` в подтверждённом ответе с ошибкой очищает ID и сохраняет
-нативную ошибку. Ошибка без `CLEAR` оставляет прежний ID.
+For statement endpoints on its own origin, ResultSession sends
+`X-Trino-Transaction-Id` with `NONE` before a transaction starts or after
+the ID is cleared. The header tells
+[Trino 484](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/server/HttpRequestSessionContextFactory.java)
+the client supports transactions. The session collects values from
+`X-Trino-Started-Transaction-Id` and `X-Trino-Clear-Transaction-Id` by query
+ID. A new ID takes effect only after a successful final page. The coordinator
+sets `CLEAR` before
+[COMMIT](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/execution/CommitTask.java)
+or [ROLLBACK](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/execution/RollbackTask.java)
+finishes. Therefore, a confirmed error response with `CLEAR` clears the ID
+and preserves the native error. An error without `CLEAR` leaves the previous
+ID in place.
 
-При потере подтверждения MCP возвращает `outcome_unknown` и больше не
-отправляет SQL по этому ID сессии. Драйвер работает с `max_attempts=1`;
-автоматического повтора SQL или COMMIT нет. Если обработчик завершает
-сессию с известным активным ID, он один раз выполняет нативный `ROLLBACK`
-через курсор на том же подключении. Подтверждение требует успешной последней
-страницы с `X-Trino-Clear-Transaction-Id`. При потере ответа локальные ресурсы
-всё равно освобождаются, и сессия не восстанавливается с новым подключением.
+If confirmation is lost, MCP returns `outcome_unknown` and stops sending SQL
+under that session ID. The driver uses `max_attempts=1`, without automatically
+retrying SQL or COMMIT. If a handler closes a session with a known active
+transaction ID, it issues a single native `ROLLBACK` using a cursor on the
+same connection. Confirmation requires a successful final page with
+`X-Trino-Clear-Transaction-Id`. If the response is lost, the server still
+releases local resources and does not restore the session on a new connection.
 
-Если входной поток MCP закрывается во время запроса, HTTP-запрос, который
-уже начался, успевает вернуть ответ или ошибку. Дальнейший опрос прекращается;
-`cursor.close()` в потоке выполнения отменяет запрос по известному `nextUri`.
-Затем освобождается аренда подключения и становится возможен откат. Отмена
-курсора и сам откат — разные HTTP-операции; ответ на отмену не подтверждает
-откат. При истечении срока активная операция сохраняет свою аренду до
-завершения. См. [контракт очистки](mcp-sessions.md#закрытие-и-очистка).
+If the MCP input stream closes during a query, a pending HTTP request can
+return a response or an error. The server stops polling further. On the
+execution thread, `cursor.close()` cancels the query using the last known
+`nextUri`. The connection lease is then released, allowing rollback.
+Cursor cancellation and rollback are separate HTTP operations; a cancellation
+response does not confirm rollback. At expiry, an active operation keeps
+its lease until it finishes. See the
+[cleanup contract](mcp-sessions.md#closing-and-cleanup).
 
-## Проверки и воспроизведение
+## Verification and reproduction
 
     .venv/bin/python -m pytest -q tests/test_protocol_contract.py tests/test_interval_protocol.py tests/test_result_session_client.py
     .venv/bin/python -m pytest -q tests/test_read_literal_precision.py tests/test_sql.py
     .venv/bin/python scripts/trino_scalar_smoke.py
     .venv/bin/python scripts/trino_recursive_smoke.py
 
-Первая команда: **47 passed** — 23 исходных protocol cases, 20 interval cases,
-включая два scoped IPv6, и 4 проверки production session/TLS/cleanup. Interval
-fixtures проверяют negotiation off/on, metadata, 12 цифр в scalar/ARRAY/ROW/MAP,
-отрицательные scalar/NULL, страницы, errors без повторного SQL и redirects.
-Это точные wire-контракты; они не сертифицируют полный набор MAP-ключей.
+The first command produced **47 passing tests**: 23 original protocol cases,
+20 interval cases including two scoped IPv6 cases, and 4 production session,
+TLS, and cleanup checks. Interval fixtures cover negotiation off and on,
+metadata, 12 fractional digits in scalar, ARRAY, ROW, and MAP values, negative
+scalars and NULL, pagination, errors without SQL resubmission, and redirects.
+These are exact wire contracts. They do not establish support for every MAP
+key type.
 
-Read-only policy продолжает проверять AST по allowlist, затем отправляет исходный
-проверенный token span без внешних комментариев и завершающих `;`. Это сохраняет
-DECIMAL literal и его scale: генерация SQLGlot через `.sql()` могла заменить
-DECIMAL '1.23' на CAST с default scale=0. Семь regression cases и общий policy
-corpus проверяют сохранение текста и отказ небезопасному SQL. Неизвестная новая
-грамматика interval CAST по-прежнему получает отказ до сети; native full SQL
-относится к 3.2, разрешения read-only не расширены.
+The read-only policy still checks the AST against an allowlist and then sends
+the validated span of original tokens without surrounding comments or
+trailing `;`. This preserves DECIMAL literals and their scale. SQLGlot
+generation with `.sql()` could replace `DECIMAL '1.23'` with a CAST that
+defaults to scale 0. Seven regression cases and the overall policy corpus
+cover literal text and rejection of unsafe SQL. Unrecognized interval CAST
+grammar remains rejected before the network call. Native SQL in `full` mode
+was addressed in 3.2 and did not expand read-only permissions.
 
-[Scalar live report](evidence/scalar-trino-484.json): **30/30 MCP-вызовов**,
-15 групп × 2 профиля, 150 scalar columns на профиль, всего 300 значений.
-Проверены четыре temporal семейства при каждом P=0..12, точный DECIMAL scale,
-scalar границы/NULL и все 13 interval qualifiers. Отдельный stock-driver запрос
-подтверждает legacy bare interval metadata и округление до миллисекунд;
-production MCP сохраняет qualifier и 12 цифр. Все результаты помещаются как
-в cap 100 rows / 100000 bytes, так и в 1 row / 8192 bytes. Это не benchmark
-и не доказательство spooled equivalence; отдельные MAP/opaque probes приведены ниже.
-Два [scalar wire tests](../tests/test_scalar_contract.py) проверяют 38 columns
-с values и typed NULL через две страницы и настоящий MCP subprocess.
+The [scalar live report](evidence/scalar-trino-484.json) shows **30/30 MCP calls**:
+15 groups across 2 profiles, with 150 scalar columns per profile and 300
+values overall. It covers the four temporal families at every P=0..12, exact
+DECIMAL scale, scalar boundaries and NULL, and all 13 interval qualifiers.
+A separate stock-driver query confirms legacy unqualified interval metadata
+and rounding to milliseconds. The production MCP path preserves the qualifier
+and all 12 fractional digits. All results fit both the 100-row/100000-byte
+limit and the 1-row/8192-byte limit. This was not a benchmark or a spooling
+equivalence check; separate MAP and opaque probes appear below. Two
+[scalar wire tests](../tests/test_scalar_contract.py) cover 38 columns with
+values and typed NULL over two pages and an actual MCP subprocess.
 
-[Recursive live report](evidence/recursive-trino-484.json): 5 SELECT cases,
-31/31 проверок через direct driver и MCP. ARRAY/ROW сохраняют порядок, duplicate,
-quoted/unnamed fields, NULL, пустые массивы и timestamp(12). Настоящий qdigest
-остаётся raw base64 рядом с корректно преобразованными VARBINARY/timestamp;
-семантический sketch decoder не заявлен.
+The [recursive live report](evidence/recursive-trino-484.json) records 5
+SELECT cases and 31/31 checks through the direct driver and MCP. ARRAY and
+ROW preserve ordering, duplicate fields, quoted and unnamed fields, NULL,
+empty arrays, and timestamp(12). A real qdigest stays raw base64 alongside
+correctly converted VARBINARY and timestamp values. This does not claim
+semantic sketch decoding.
 
-[Managed full wire tests](../tests/test_mcp_session_state.py) проверяют SQL и
-следующие HTTP headers через subprocess MCP и официальный драйвер.
-[Четыре HTTP/DBAPI-сценария](../tests/test_managed_protocol.py) проверяют
-отложенное применение headers, приоритет CLEAR, ошибки протокола и redirect.
-[Live report](evidence/managed-session-state-trino-484.json) подтверждает 114
-проверок с Trino 484, включая USE, SET/RESET, TIME ZONE LOCAL, замену SQL path,
-изоляцию и нативный отказ impersonation. Успешная смена authorization user
-и передача Original-Roles проверены только на wire fixture.
+[Managed `full` wire tests](../tests/test_mcp_session_state.py) check SQL and
+subsequent HTTP headers using an MCP subprocess and the official driver. Four
+[HTTP/DBAPI cases](../tests/test_managed_protocol.py) verify deferred header
+updates, CLEAR precedence, protocol errors, and redirects. A
+[live report](evidence/managed-session-state-trino-484.json) confirms 114
+checks on Trino 484, including USE, SET/RESET, TIME ZONE LOCAL, replacing SQL
+path, isolation, and native impersonation rejection. Successful authorization
+user changes and Original-Roles forwarding were verified only on a wire fixture.
 
-[MCP/wire сценарии подготовленных запросов](../tests/test_mcp_prepared.py) и
-[сценарий на Trino 484](../scripts/trino_mcp_prepared_smoke.py) относятся к 4.4;
-область и порядок воспроизведения описаны в [контракте сессий](mcp-sessions.md).
+The [MCP prepared statement wire cases](../tests/test_mcp_prepared.py) and the
+[Trino 484 test](../scripts/trino_mcp_prepared_smoke.py) belong to 4.4. The
+[session contract](mcp-sessions.md) describes the scope and reproduction steps.
 
-[MCP/wire сценарии транзакций](../tests/test_mcp_transactions.py) проверяют
-точный SQL, идентификаторы до и после подтверждения, ошибку с CLEAR и отсутствие
-повторной отправки. Отдельный [сценарий на Trino 484](../scripts/trino_mcp_transactions_smoke.py)
-описан в [контракте транзакций](mcp-sessions.md#транзакции).
+The [MCP transaction wire cases](../tests/test_mcp_transactions.py) verify
+exact SQL, IDs before and after confirmation, a native error with CLEAR,
+and no resubmission. The separate
+[Trino 484 test](../scripts/trino_mcp_transactions_smoke.py) is described in the
+[transaction contract](mcp-sessions.md#transactions).
 
-[MCP/wire сценарии очистки](../tests/test_mcp_session_cleanup.py) и
-[сценарий на Trino 484](../scripts/trino_mcp_session_cleanup_smoke.py) относятся
-к 4.6: освобождение подключений, нативный `ROLLBACK` и отказ при неизвестном
-исходе очистки.
+The [MCP cleanup wire cases](../tests/test_mcp_session_cleanup.py) and the
+[Trino 484 test](../scripts/trino_mcp_session_cleanup_smoke.py) belong to 4.6:
+releasing connections, native `ROLLBACK`, and rejection when cleanup has
+an unknown outcome.
 
-Fixtures tests/support/wire.py строят страницы, headers, QueryError, raw-ответы
-и разрыв соединения с записью запросов. tests/support/mcp.py запускает настоящий
-MCP-клиент, удаляя внешние TRINO_* настройки перед локальным подключением.
-Существующие end-to-end тесты не переписаны.
+The fixtures in `tests/support/wire.py` build pages, headers, QueryError
+objects, raw responses, and disconnects while recording requests.
+`tests/support/mcp.py` starts an actual MCP client and removes external
+TRINO_* settings before connecting locally. The existing end-to-end tests
+were not rewritten.
 
-## Источники
+## Sources
 
-- [ProtocolHeaders Trino 484](https://github.com/trinodb/trino/blob/484/client/trino-client/src/main/java/io/trino/client/ProtocolHeaders.java)
-- [StatementClientV1 Trino 484](https://github.com/trinodb/trino/blob/484/client/trino-client/src/main/java/io/trino/client/StatementClientV1.java)
-- [Применение обновлений в JDBC 484](https://github.com/trinodb/trino/blob/484/client/trino-jdbc/src/main/java/io/trino/jdbc/TrinoConnection.java)
-- [SET SESSION AUTHORIZATION task 484](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/execution/SetSessionAuthorizationTask.java)
-- [Заголовки prepared statements в Trino 484](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/server/protocol/ExecutingStatementResource.java)
-- [PreparedStatementEncoder Trino 484](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/server/protocol/PreparedStatementEncoder.java)
-- [Client protocol Trino 484](https://github.com/trinodb/trino/blob/484/docs/src/main/sphinx/develop/client-protocol.md)
-- [Interval metadata negotiation 484](https://github.com/trinodb/trino/blob/484/core/trino-main/src/test/java/io/trino/server/protocol/TestProtocolUtil.java)
-- [Interval serialization 484](https://github.com/trinodb/trino/blob/484/core/trino-main/src/test/java/io/trino/server/protocol/TestJsonEncodingUtils.java)
-- [Python driver constants 0.341.0](https://github.com/trinodb/trino-python-client/blob/0.341.0/trino/constants.py)
-- [Python driver processing 0.341.0](https://github.com/trinodb/trino-python-client/blob/0.341.0/trino/client.py)
+- [ProtocolHeaders in Trino 484](https://github.com/trinodb/trino/blob/484/client/trino-client/src/main/java/io/trino/client/ProtocolHeaders.java)
+- [StatementClientV1 in Trino 484](https://github.com/trinodb/trino/blob/484/client/trino-client/src/main/java/io/trino/client/StatementClientV1.java)
+- [Applying updates in JDBC 484](https://github.com/trinodb/trino/blob/484/client/trino-jdbc/src/main/java/io/trino/jdbc/TrinoConnection.java)
+- [SET SESSION AUTHORIZATION task in 484](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/execution/SetSessionAuthorizationTask.java)
+- [Prepared statement headers in Trino 484](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/server/protocol/ExecutingStatementResource.java)
+- [PreparedStatementEncoder in Trino 484](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/server/protocol/PreparedStatementEncoder.java)
+- [Client protocol in Trino 484](https://github.com/trinodb/trino/blob/484/docs/src/main/sphinx/develop/client-protocol.md)
+- [Interval metadata negotiation in 484](https://github.com/trinodb/trino/blob/484/core/trino-main/src/test/java/io/trino/server/protocol/TestProtocolUtil.java)
+- [Interval serialization in 484](https://github.com/trinodb/trino/blob/484/core/trino-main/src/test/java/io/trino/server/protocol/TestJsonEncodingUtils.java)
+- [Python driver constants in 0.341.0](https://github.com/trinodb/trino-python-client/blob/0.341.0/trino/constants.py)
+- [Python driver processing in 0.341.0](https://github.com/trinodb/trino-python-client/blob/0.341.0/trino/client.py)
 - [Public requests.Session hook](https://github.com/trinodb/trino-python-client/blob/0.341.0/README.md#custom-requests-session)
-- [SET TIME ZONE task 484](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/execution/SetTimeZoneTask.java)
-- [Session timezone precedence 484](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/Session.java)
+- [SET TIME ZONE task in 484](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/execution/SetTimeZoneTask.java)
+- [Session time zone precedence in 484](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/Session.java)
 
-## MAP и VARIANT negotiation, checkpoint 2.3–2.4
+## MAP and VARIANT negotiation, checkpoint 2.3–2.4
 
-[MAP report](evidence/map-trino-484.json) содержит 92/92 MCP calls в двух profiles
-и 14 raw probes, включая четыре доказанных wire collisions ARRAY/ROW/MAP/VARIANT.
-[MAP wire tests](../tests/test_map_contract.py) проверяют 14 типов колонок и NULL,
-а также duplicate errors на первой/поздней странице, в том числе nested MAP.
-[Response guard tests](../tests/test_result_protocol.py) проверяют escaped duplicate
-keys, неизменность valid bytes, JSON text, scope/status, privacy и query context.
+The [MAP report](evidence/map-trino-484.json) contains 92/92 MCP calls across
+two profiles and 14 raw probes, including four demonstrated ARRAY, ROW, MAP,
+and VARIANT wire collisions. The [MAP wire tests](../tests/test_map_contract.py)
+cover 14 column types and NULL, as well as duplicate-name errors on the first
+and later pages, including nested MAP. The
+[response guard tests](../tests/test_result_protocol.py) cover escaped
+duplicate keys, unchanged valid bytes, JSON text, scope and status, privacy,
+and query context.
 
-[Opaque report и протокол VARIANT](opaque-compatibility.md) описывают base64/WKT/JSON
-encodings, NUMBER и точный raw Parquet Variant. Контрактные проверки
-[test_opaque_results.py](../tests/test_opaque_results.py) подтверждают negotiation
-VARIANT_BINARY без VARIANT, scoped origin/redirects, nested SQL NULL/variant-null
-и явный отказ неверному declared VARIANT format. Семантический decoder и полная
-spooled/compressed equivalence этим checkpoint не заявляются.
+The [opaque report and VARIANT protocol](opaque-compatibility.md) describe
+base64, WKT, and JSON encodings; NUMBER; and exact raw Parquet Variant.
+[Contract checks](../tests/test_opaque_results.py) verify VARIANT_BINARY
+negotiation without VARIANT, scoped origins and redirects, nested SQL NULL
+and variant null, and explicit rejection of invalid formats for declared
+VARIANT. This checkpoint does not establish semantic decoding or full
+spooled/compressed equivalence.
 
+## Metadata and completion proof, checkpoint 2.5
 
-## Metadata и terminal proof, checkpoint 2.5
+The internal `TrinoClient.execute_statement` attaches a separate optional
+collector to the same public ResultSession response hook. The lossless
+guard runs first, then the collector retains only metadata by query ID.
+It does not keep SQL, headers, or nextUri. The legacy read path does not use
+this collector and retains the original QueryResult and output schema. See
+the [statement results contract](statement-results.md) for the new StatementResult.
 
-Для внутреннего `TrinoClient.execute_statement` подключён отдельный optional
-collector к тому же публичному ResultSession response hook. Сначала проходит
-lossless guard, затем сохраняются только metadata по query ID; SQL, headers и
-nextUri не удерживаются. Legacy read path не включает этот collector и оставляет
-прежний QueryResult/output schema. Новый StatementResult описан в
-[контракте результатов операторов](statement-results.md).
+Driver 0.341.0 exposes cursor.update_type, rowcount, warnings, and query_id,
+but _update_state replaces update metadata with None when a page omits it,
+and warnings are populated only from the initial POST. There is no public
+cursor.finished. The collector retains the last present update_type and
+count, including null and 0, merges warningCode/code/name/message in order
+of first appearance, and records completion only on a successful page
+without nextUri. It does not access cursor._query. With parameters, PREPARE,
+EXECUTE, and DEALLOCATE have different IDs. The collector selects the result
+by the public cursor.query_id without mixing helper metadata into the user
+response. It retains up to 32 IDs. Unknown or evicted IDs are always not_confirmed.
 
-В driver 0.341.0 доступны cursor.update_type, rowcount, warnings и query_id,
-но _update_state заменяет update metadata значением None на странице без поля,
-а warnings устанавливаются только из исходного POST. Публичного cursor.finished
-нет. Collector сохраняет last-present update_type/count (в том числе null/0),
-объединяет warningCode/code/name/message в порядке первого появления и фиксирует
-успех только успешной страницей без nextUri. Доступ через cursor._query не нужен.
-При параметрах PREPARE/EXECUTE/DEALLOCATE получают разные IDs: результат выбирается
-по публичному cursor.query_id, а helper metadata не смешиваются с пользовательскими.
-Хранилище ограничено 32 IDs; неизвестный/вытесненный ID всегда not_confirmed.
+[38 metadata cases](../tests/test_execution_metadata.py) and
+[22 driver/wire cases](../tests/test_statement_results.py) cover nullable
+counts, GET warnings, late QueryError, an empty final page, helper ID
+isolation, redaction, and the byte budget. The driver can prefetch the final
+page before it emits the first row; row truncation and completion are
+therefore separate facts. With completion proof, a bounded statement
+returns completed. Before proof, the internal raw path returns
+outcome_unknown and cleanup attempts cancellation without guaranteeing rollback.
 
-[38 metadata cases](../tests/test_execution_metadata.py) и
-[22 driver/wire cases](../tests/test_statement_results.py) подтверждают nullable
-count, GET warnings, late QueryError, empty terminal, helper-ID isolation,
-redaction и byte budget. Driver может prefetch terminal до выдачи первой строки:
-поэтому truncation rows и completion — отдельные факты. При terminal proof
-bounded statement возвращает completed; до proof внутренний raw path даёт
-outcome_unknown и cleanup предпринимает cancel без гарантии rollback.
-
-[Live report](evidence/statement-trino-484.json): 8 internal cases / 94 checks,
-Memory CREATE/INSERT0/INSERT2/DROP, точные temporal/binary SELECT и controlled
-CALL собственного запроса. CALL metric columns не превращаются в affected count.
-Публичного execute tool на этом этапе ещё нет; live warnings были пусты.
-Общая сетевая error taxonomy/cancellation lifecycle и spool equivalence остаются
-отдельными tasks 6.x/5.5.
+The [live report](evidence/statement-trino-484.json) records 8 internal cases
+and 94 checks: Memory CREATE/INSERT0/INSERT2/DROP, exact temporal and binary
+SELECT results, and a controlled CALL against the run's own query. CALL metric
+columns do not become an affected row count. The public execute tool did not
+exist at this checkpoint, and the live responses had no warnings. Broader
+network error classification, cancellation lifecycle, and spooling equivalence
+were tracked separately in tasks 6.x and 5.5.

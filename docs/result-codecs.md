@@ -1,132 +1,129 @@
-# Представление результатов Trino
+# Trino result encoding
 
-Контракт проверен на Trino 484 и драйвере 0.341.0. Успешные инструменты чтения
-и `execute` возвращают структурированный результат MCP. Объекты в `columns`
-содержат `name` и объявленный Trino-тип `type`. Каждая строка в `rows` —
-позиционный массив: связывайте значения со столбцами по индексу, чтобы
-сохранить повторяющиеся имена. Преобразование определяется типом, даже когда
-обычная строка выглядит как дата, число или base64. Статусы и границы проверок —
-в [матрице](compatibility-matrix.md).
+The contract was verified on Trino 484 with driver 0.341.0. Successful read tools
+and `execute` return structured MCP results. Each object in `columns` contains a
+`name` and the declared Trino `type`. Each row in `rows` is a positional array:
+match values to columns by index so duplicate column names remain distinct.
+The declared type determines the conversion, even if an ordinary string looks
+like a date, number, or base64. See the [compatibility matrix](compatibility-matrix.md)
+for verification status and scope.
 
-| Семейство | JSON-представление |
+| Family | JSON representation |
 | --- | --- |
 | BOOLEAN | `true` / `false` |
-| TINYINT, SMALLINT, INTEGER, BIGINT | Точное целое JSON-число, включая `9007199254740993` |
-| REAL, DOUBLE | Конечное JSON-число; специальные значения — строки `NaN`, `Infinity`, `-Infinity` |
-| DECIMAL, NUMBER | Точная строка от координатора, без преобразования в число с плавающей точкой; границы точности и масштаба NUMBER задаёт Trino |
-| VARCHAR, CHAR | Текст от координатора, включая пустую строку, Unicode и пробелы дополнения CHAR |
-| JSON | Текст JSON от координатора; сервер не превращает его во вложенный объект |
-| UUID, IPADDRESS | Текст от координатора; нормализация адреса самим Trino сохраняется |
-| VARBINARY | Объект `{"base64":"..."}`; пустая последовательность байтов — `{"base64":""}` |
-| DATE, TIME(P), TIME(P) WITH TIME ZONE | Точная строка протокола, без преобразования в даты и время Python |
-| TIMESTAMP(P), TIMESTAMP(P) WITH TIME ZONE | Строка протокола с `T` вместо первого разделителя даты и времени |
-| INTERVAL | Точная строка протокола со знаком и переданными дробными цифрами; квалификатор сохраняется в типе колонки |
-| NULL любого типа | JSON `null`, отдельно от пустой строки, строки JSON `null` и пустого VARBINARY |
-| ARRAY, ROW | Позиционные массивы с рекурсивным преобразованием вложенных значений; имена полей не объединяются |
-| MAP(CHAR/VARCHAR, T) | JSON-объект со строковыми ключами и преобразованными значениями |
-| MAP с другими ключами | `{"entries":[[key,value],...]}`; скалярные ключи типизированы, составные и непрозрачные передаются с тегом исходного представления |
-| Скетчи, геометрия, непрозрачные типы плагинов | Исходное значение JSON, текст или base64. Тип хранится в `columns[].type` |
-| VARIANT | `{"trino_type":"variant","encoding":"parquet-variant","value":{"metadata":"...","value":"..."}}` с двумя base64-последовательностями |
+| TINYINT, SMALLINT, INTEGER, BIGINT | Exact JSON integer, including `9007199254740993` |
+| REAL, DOUBLE | Finite JSON number; special values are the strings `NaN`, `Infinity`, and `-Infinity` |
+| DECIMAL, NUMBER | Exact string supplied by the coordinator, without conversion to floating point; Trino sets the precision and scale limits for NUMBER |
+| VARCHAR, CHAR | Text supplied by the coordinator, including empty strings, Unicode, and CHAR padding |
+| JSON | JSON text from the coordinator, retained as a string |
+| UUID, IPADDRESS | Text supplied by the coordinator, including any address normalization performed by Trino |
+| VARBINARY | Object `{"base64":"..."}`; an empty byte sequence is `{"base64":""}` |
+| DATE, TIME(P), TIME(P) WITH TIME ZONE | Exact protocol string, without conversion to Python dates or times |
+| TIMESTAMP(P), TIMESTAMP(P) WITH TIME ZONE | Protocol string with `T` replacing the first separator between date and time |
+| INTERVAL | Exact protocol string, including the sign and supplied fractional digits; the column type retains the qualifier |
+| NULL of any type | JSON `null`, distinct from an empty string, the JSON text `null`, and empty VARBINARY |
+| ARRAY, ROW | Positional arrays with recursive conversion; field names are not merged |
+| MAP(CHAR/VARCHAR, T) | JSON object with string keys and converted values |
+| MAP with other key types | `{"entries":[[key,value],...]}`; scalar keys are typed, while composite and opaque keys carry a tag for the original representation |
+| Sketches, geometry, opaque plugin types | Original JSON value, text, or base64. The type stays in `columns[].type` |
+| VARIANT | `{"trino_type":"variant","encoding":"parquet-variant","value":{"metadata":"...","value":"..."}}` with two base64 sequences |
 
-Точность JSON-числа BIGINT сохраняется в переданном JSON-тексте. Потребитель,
-который разбирает его как JavaScript `Number`, может самостоятельно потерять цифры
-после 2^53: для таких значений нужен разбор JSON с поддержкой больших целых.
+The JSON text preserves BIGINT precision. A consumer that reads it as a
+JavaScript `Number` may lose digits beyond 2^53. Use a JSON parser that supports
+large integers for these values.
 
-Временные значения не проходят через Python `datetime` или `timedelta`.
-Сохраняются даты до года 1 и после 9999, ведущий `+` у расширенного
-положительного года и все 12 дробных цифр у `TIME(12)` и `TIMESTAMP(12)`.
-Например, `9999-12-31 23:59:59.999999999999` становится
-`9999-12-31T23:59:59.999999999999`. У `TIMESTAMP(3)` переданная Trino дробь
-`.123` остаётся `.123`. Суффиксы ` UTC`, ` Europe/Paris` и ` +01:00`
-сохранены в формате Trino. Если клиент ожидает строгий ISO 8601 или RFC 3339,
-понадобится отдельное преобразование. VARCHAR с таким же текстом остаётся прежним.
+Temporal values bypass Python `datetime` and `timedelta`. This preserves dates
+before year 1 and after 9999, the leading `+` on an extended positive year,
+and all 12 fractional digits in `TIME(12)` and `TIMESTAMP(12)`. For example,
+`9999-12-31 23:59:59.999999999999` becomes
+`9999-12-31T23:59:59.999999999999`. When Trino returns `.123` for
+`TIMESTAMP(3)`, it stays `.123`. The suffixes ` UTC`, ` Europe/Paris`, and
+` +01:00` retain Trino's format. Clients that need strict ISO 8601 or RFC 3339
+must convert these values separately. VARCHAR text with the same contents
+remains unchanged.
 
-Для интервалов Trino 484 объявление возможности `PARAMETRIC_INTERVAL`
-нужно ещё до получения результата. Без него координатор может округлить
-дробь до миллисекунд и убрать квалификатор из типа. Сервер сохраняет
-переданную координатором строку и объявленный тип. Подробнее —
-в [описании протокола](protocol-compatibility.md).
+Trino 484 requires clients to advertise `PARAMETRIC_INTERVAL` before receiving
+interval results. Without it, the coordinator can round the fraction to
+milliseconds and omit the qualifier from the type. The server preserves the
+coordinator's interval string and declared type. See the
+[protocol documentation](protocol-compatibility.md).
 
-Политика read-only пропускает только распознанный синтаксис чтения и
-сохраняет литералы исходного SQL. Например, `DECIMAL '1.23'` доходит до
-координатора с тем же масштабом. Некоторые явные CAST к параметризованным
-интервалам прежний синтаксический анализатор не принимает. Проверенный
-вариант типизированного NULL:
-`IF(false, INTERVAL '1.123456789012' SECOND, NULL)`. В режиме `full`
-инструмент `execute` передаёт нативный SQL координатору, который проверяет
-синтаксис. Это различие в приёме SQL; представление значения после
-получения результата одинаково.
+The read-only policy accepts recognized read syntax and preserves literals in
+the original SQL. For example, `DECIMAL '1.23'` reaches the coordinator with the
+same scale. The legacy parser rejects some explicit casts to parametric
+intervals. A verified typed NULL expression is
+`IF(false, INTERVAL '1.123456789012' SECOND, NULL)`. In `full` mode, `execute`
+forwards native SQL to the coordinator for syntax checking. This affects which
+SQL the tool accepts; the result encoding is the same once it receives a value.
 
-Для MAP целые, вещественные и логические ключи преобразуются в соответствующие
-значения JSON. DECIMAL, NUMBER и временные ключи сохраняются строками,
-VARBINARY — объектом с полем `base64`. Два ключа `TIMESTAMP(12)`,
-отличающиеся на одну пикосекунду, остаются различными. Значения вложенных
-MAP преобразуются рекурсивно, порядок полученных пар сохраняется.
+For MAP, integer, floating-point, and boolean keys become the corresponding
+JSON values. DECIMAL, NUMBER, and temporal keys remain strings; VARBINARY keys
+become objects with a `base64` field. Two `TIMESTAMP(12)` keys that differ by
+one picosecond remain distinct. The server recursively converts nested MAP
+values and preserves the order of the pairs it receives.
 
-В прямом JSON Trino 484 составные ключи кодируются Java `Object.toString()`.
-Например, ARRAY из одной строки `a, b` и ARRAY из двух строк `a`, `b` оба дают
-поле `[a, b]`. Восстанавливать ARRAY/ROW/MAP из этого текста неоднозначно.
-Такое исходное представление помечается тегом для составных и непрозрачных ключей:
+In direct JSON, Trino 484 serializes composite keys with Java `Object.toString()`.
+For example, an ARRAY containing the single string `a, b` and an ARRAY with
+two strings `a` and `b` both produce the field name `[a, b]`. The text cannot
+unambiguously reconstruct an ARRAY, ROW, or MAP. Composite and opaque keys
+carry a tag identifying this original representation:
 
 ```json
 {"entries":[[{"trino_type":"array(varchar)","encoding":"trino-object-value-to-string","value":"[a, b]"},1]]}
 ```
 
-Если два ключа уже получили одинаковое имя в JSON координатора, сервер
-отклоняет результат до разбора драйвером. Непрозрачный ключ с тегом передаёт
-доступный текст Trino; из него нельзя однозначно восстановить исходный
-ARRAY, ROW или MAP. В `execute` ошибка называется `RESULT_ENCODING_ERROR`.
-Тип и query ID передаются в диагностике, когда известны. Старый `query`
-помечает ошибку флагом MCP и возвращает текст. [Корпус MAP](evidence/map-trino-484.json)
-показывает случаи совпадающих имён на уровне протокола.
+If two keys already have the same field name in the coordinator's JSON, the
+server rejects the result before the driver parses it. A tagged opaque key
+preserves the available Trino text; reconstructing the original ARRAY, ROW,
+or MAP from that text is ambiguous. In `execute`, the error name is
+`RESULT_ENCODING_ERROR`. Diagnostics include the type and query ID when
+available. Legacy `query` sets the MCP error flag and returns text.
+The [MAP corpus](evidence/map-trino-484.json) shows protocol-level collisions.
 
-По умолчанию используется `TRINO_RESULT_ENCODING=direct`. При поддержке
-координатором можно явно выбрать `json`, `json+lz4` или `json+zstd`.
-Сегменты проходят проверку JSON и повторяющихся имён перед
-преобразованием значений. Допустимые адреса хранилища и границы живой
-проверки см. в [описании протокола](protocol-compatibility.md).
+The default is `TRINO_RESULT_ENCODING=direct`. When the coordinator supports
+spooling, you can explicitly select `json`, `json+lz4`, or `json+zstd`.
+The server validates JSON and checks for duplicate names in each segment before
+converting values. See the [protocol documentation](protocol-compatibility.md)
+for permitted storage addresses and the scope of live verification.
 
-Для скетчей, геометрии и некоторых типов плагинов сохранён контракт 0.1.1:
-base64, WKT и JSON передаются в исходном виде, с объявленным типом колонки.
-[Реестр форматов и примеры проверок](opaque-compatibility.md) описывают это
-представление. Значения неизвестных типов коннектора также сохраняют исходный
-JSON. Соседние поля известного типа, например TIMESTAMP или VARBINARY,
-по-прежнему преобразуются по своим правилам.
+Sketches, geometry, and some plugin types retain the 0.1.1 contract: base64,
+WKT, or JSON passes through with the declared column type. The
+[format registry and verification examples](opaque-compatibility.md) describe
+these representations. Values of unknown connector types retain their original
+JSON. Adjacent fields of known types, such as TIMESTAMP or VARBINARY, still use
+their normal conversion rules.
 
-Для VARIANT сервер объявляет `VARIANT_BINARY`. Объект-обёртка сохраняет
-байты метаданных и значения Parquet Variant, включая значения внутри ARRAY
-и ROW. SQL NULL остаётся `null`; внутренний Variant-null имеет непустую
-обёртку. Обычный JSON может не различать, например, binary и строку; если
-Trino возвращает для объявленного VARIANT неожиданный формат, сервер
-выдаёт ошибку кодирования. Семантически значение не декодируется.
-Клиент также не восстанавливает точность, которую координатор уже отбросил
-при CAST временного значения в VARIANT.
+For VARIANT, the server advertises `VARIANT_BINARY`. The wrapper preserves
+Parquet Variant metadata and value bytes, including VARIANT values inside ARRAY
+and ROW. SQL NULL stays `null`; an internal Variant null has a nonempty wrapper.
+Ordinary JSON can lose distinctions, for example between binary and string
+values. An unexpected representation for a declared VARIANT causes an encoding
+error. The server does not decode the semantic value or recover precision the
+coordinator already discarded when casting a temporal value to VARIANT.
 
-## Лимиты и подтверждение завершения
+## Limits and completion
 
-`TRINO_MAX_RESULT_BYTES` ограничивает компактный JSON результата в UTF-8,
-включая метаданные. Размер внешней обёртки MCP в этот лимит не входит.
-Сервер сохраняет только начальную последовательность целых строк: не
-обрезает base64, Unicode или вложенное значение. Если первая строка слишком
-велика, `rows` может быть пустым. При усечении `truncated` равен `true`,
-а `truncation_reason` — `row_limit` или `byte_limit`.
+`TRINO_MAX_RESULT_BYTES` caps the compact UTF-8 JSON result, including metadata.
+The outer MCP envelope does not count toward the limit. The server retains a
+prefix of whole rows and never cuts base64, Unicode, or nested values. If the
+first row is too large, `rows` can be empty. On truncation, `truncated` is
+`true` and `truncation_reason` is `row_limit` or `byte_limit`.
 
-У прежних инструментов чтения нет поля `completion`. Успешный `execute`
-содержит `completion: "completed"` даже при усечении, если координатор
-подтвердил конец запроса. `row_count` — число возвращённых строк;
-`update_count` — отдельное, необязательное значение от Trino, где `0`
-отличается от `null`. В ответ также входят `update_type` и `warnings`.
+Legacy read tools do not return a `completion` field. A successful `execute`
+returns `completion: "completed"` even with truncation, provided the
+coordinator confirmed the query ended. `row_count` counts returned rows.
+`update_count` is a separate, optional Trino value, where `0` and `null`
+are distinct. The response also includes `update_type` and `warnings`.
 
-Если лимит достигнут раньше подтверждения завершения, `execute`
-возвращает ошибку `TRINO_RESULT_INCOMPLETE` с
-`outcome: "outcome_unknown"`, включая случаи с SELECT. Если Trino
-подтвердил завершение, но одни метаданные превышают лимит, сервер
-возвращает `TRINO_RESULT_LIMIT` и указывает `query_id`, если он известен. Операция могла
-успешно изменить данные без возвращённого результата. Отмена запроса
-или усечение ответа не подтверждают откат. Подробнее —
-[ошибки выполнения](mcp-execution.md#ошибки-выполнения) и
-[переход на новый интерфейс](migration.md).
+If a limit is reached before the coordinator confirms completion, `execute`
+returns `TRINO_RESULT_INCOMPLETE` with `outcome: "outcome_unknown"`, including
+for SELECT. If Trino confirms completion but metadata alone exceeds the limit,
+the server returns `TRINO_RESULT_LIMIT` and includes `query_id` when known.
+An operation may have changed data successfully without returning a result.
+Neither cancellation nor result truncation confirms rollback. See
+[execution errors](mcp-execution.md#execution-errors) and the
+[migration guide](migration.md).
 
-Источники: [типы Trino 484](https://github.com/trinodb/trino/blob/484/docs/src/main/sphinx/language/types.md),
-[протокол и capabilities](https://github.com/trinodb/trino/blob/484/docs/src/main/sphinx/develop/client-protocol.md),
-[coordinator interval serialization](https://github.com/trinodb/trino/blob/484/core/trino-main/src/test/java/io/trino/server/protocol/TestJsonEncodingUtils.java).
+Sources: [Trino 484 types](https://github.com/trinodb/trino/blob/484/docs/src/main/sphinx/language/types.md),
+[protocol and capabilities](https://github.com/trinodb/trino/blob/484/docs/src/main/sphinx/develop/client-protocol.md),
+and [coordinator interval serialization](https://github.com/trinodb/trino/blob/484/core/trino-main/src/test/java/io/trino/server/protocol/TestJsonEncodingUtils.java).

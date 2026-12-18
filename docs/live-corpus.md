@@ -1,19 +1,19 @@
-# Повторный прогон совместимости с Trino 484
+# Rerun the Trino 484 compatibility corpus
 
-[Итоговый отчёт](evidence/live-corpus-trino-484.json) связывает проверки задачи
-7.1 с текущей реализацией. В отчёте отдельно считаются проверки, сценарии и
-вызовы MCP; их нельзя складывать в число запросов к координатору. Матрица
-[совместимости](compatibility-matrix.md) различает поведение на живом стенде,
-контрактные тесты и ограничения координатора, коннектора и протокола.
+The [corpus report](evidence/live-corpus-trino-484.json) records the checks for
+task 7.1 against the current implementation. It counts assertions, scenarios,
+and MCP calls separately. Do not add these up as coordinator requests. The
+[compatibility matrix](compatibility-matrix.md) distinguishes live behavior,
+contract tests, and limits imposed by the coordinator, connector, or protocol.
 
-Для прогона нужен [одноразовый локальный стенд](local-trino.md), подготовленное
-окружение Python, образ `trinodb/trino:484` и закреплённый образ SeaweedFS для
-спулинга. `DOCKER_SOCKET` ниже — явный адрес сокета уже работающего локального
-daemon. Скрипты используют уникальные схемы и проверяют принадлежность ресурсов.
-Глобальный Docker context, `.env` и внешняя БД не используются. Выполняйте
-профили последовательно, если память локального daemon ограничена.
+The corpus needs a [disposable local fixture](local-trino.md), a prepared
+Python environment, the `trinodb/trino:484` image, and a pinned SeaweedFS image
+for spooling. Set `DOCKER_SOCKET` to an explicit socket for a running local
+Docker daemon. The scripts use unique schemas and verify resource ownership.
+They do not use the global Docker context, `.env`, or an external database.
+Run profiles sequentially if the daemon has limited memory.
 
-В корне checkout:
+From the checkout root:
 
 ```sh
 export DOCKER_SOCKET=unix:///var/run/docker.sock
@@ -38,11 +38,10 @@ done
 "$py" scripts/local_trino.py --runtime-dir "$run_dir/core" down > "$evidence/core-stop.json"
 ```
 
-Остальные профили тоже запускаются только на локальном daemon. Сценарий Hive
-использует собственный каталог с файловым metastore на `tmpfs` и тот же
-принадлежащий прогону контейнер, что и проверка потери ответа. Для каждой
-команды `up` выполните `down` даже в случае ошибки `verify`; сохранившийся
-runtime нужен для проверки принадлежности ресурсов и безопасной очистки.
+The remaining profiles also run only on the local daemon. The Hive scenario
+uses its own catalog with a file metastore on `tmpfs`, in the same container
+as the lost-response scenario. Run `down` for every `up`, even if `verify` fails.
+The runtime directory lets the scripts verify ownership and clean up safely.
 
 ```sh
 "$py" scripts/trino_mcp_auth_profiles_smoke.py --docker-host "$DOCKER_SOCKET" \
@@ -60,11 +59,13 @@ for probe in spooling deadline cancellation ambiguous_write; do
 done
 ```
 
-`core-start.json`, `foundation.json` и локальные результаты могут содержать
-endpoint, имена экземпляров или query ID. В Git публикуется сводка из проверенных
-счётчиков и статусов, без runtime, сертификатов, адресов и идентификаторов
-тестовых ресурсов. Успешные JWT, mTLS, OAuth2 и Kerberos/GSSAPI логины на внешнем
-Trino не проверялись. Результаты спулинга относятся к `COORDINATOR_PROXY` на
-частном локальном хранилище; они не подтверждают внешнее хранилище, worker
-redirect или SSE-C. Сравнение с Akko и чистые установки на других версиях
-Python проверяются отдельно.
+`core-start.json`, `foundation.json`, and other local results may contain
+endpoints, instance names, or query IDs. Commit only a summary of verified
+counts and statuses. Keep runtime files, certificates, addresses, and test
+resource IDs out of Git. These checks do not cover successful JWT, mTLS,
+OAuth2, or Kerberos/GSSAPI sign-in on an external Trino deployment. Spooling
+results cover `COORDINATOR_PROXY` on private local storage. Direct client
+access to external storage, worker redirects, and SSE-C are outside the
+scope. The Akko comparison and clean installations across Python versions
+are tested separately. The [Codex run with MinIO](evidence/codex-pypi-020-spooling-minio-trino-484.json)
+is separate from this corpus and does not change these reproduction commands.

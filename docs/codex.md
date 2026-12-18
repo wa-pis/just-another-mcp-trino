@@ -1,17 +1,19 @@
-# Trino в Codex: вход, запись и транзакции
+# Trino in Codex: authentication, writes, and transactions
 
-Установите сервер и настройте подключение для чтения по
-[руководству быстрого старта](getting-started.md). Профили входа ниже работают
-в режиме `read-only`. Для записи настройте отдельное
-[подключение `full`](#подключение-full-в-codex).
+Install the server and set up a read connection with the
+[quickstart](getting-started.md). The authentication profiles below use
+`read-only` mode. For writes, set up a separate
+[`full` connection](#connect-in-full-mode).
 
-## Подключите JWT или mTLS
+<a name="подключите-jwt-или-mtls"></a>
 
-Для JWT используйте HTTPS-координатор Trino с
-[настроенной проверкой JWT](https://trino.io/docs/current/security/jwt.html).
-Создайте `trino-jwt.env` вне репозитория и укажите действующий токен,
-выданный для этого координатора. Вставьте только сам токен, без префикса
-`Bearer`. `TRINO_USER` — имя пользователя после сопоставления в Trino.
+## Connect with JWT or mTLS
+
+For JWT, use a Trino HTTPS coordinator configured for
+[JWT validation](https://trino.io/docs/current/security/jwt.html).
+Create `trino-jwt.env` outside the repository and enter a valid token
+issued for that coordinator. Paste the token without the `Bearer` prefix.
+Set `TRINO_USER` to the username after Trino's user mapping.
 
 ```dotenv
 TRINO_HOST=trino-jwt.example.com
@@ -24,11 +26,11 @@ TRINO_ACCESS_MODE=read-only
 # TRINO_CA_BUNDLE=/absolute/path/to/trino-server-ca.pem
 ```
 
-Для mTLS используйте HTTPS-координатор с
-[настроенным входом по клиентскому сертификату](https://trino.io/docs/current/security/certificate.html).
-Создайте `trino-mtls.env`. Укажите отдельные PEM-файлы клиентского сертификата
-и соответствующего незашифрованного ключа. Координатор должен доверять CA
-клиентского сертификата и сопоставлять его с указанным `TRINO_USER`.
+For mTLS, use a Trino HTTPS coordinator configured for
+[client certificate authentication](https://trino.io/docs/current/security/certificate.html).
+Create `trino-mtls.env` and specify separate PEM files for the client certificate
+and its unencrypted key. The coordinator must trust the client certificate's CA
+and map the certificate to the specified `TRINO_USER`.
 
 ```dotenv
 TRINO_HOST=trino-mtls.example.com
@@ -42,15 +44,15 @@ TRINO_ACCESS_MODE=read-only
 # TRINO_CA_BUNDLE=/absolute/path/to/trino-server-ca.pem
 ```
 
-В обоих профилях `TRINO_CA_BUNDLE` нужен, если стандартный набор CA
-не доверяет сертификату **координатора**. Это отдельная настройка
-от доверия координатора к клиентскому сертификату. Храните JWT и приватный
-ключ в файлах с доступом только для вашего пользователя.
+In either profile, set `TRINO_CA_BUNDLE` if the default CA bundle doesn't
+trust the **coordinator's** certificate. The coordinator's trust in the
+client certificate is configured separately. Store the JWT and private key
+in files accessible only to your user.
 
-Добавьте нужный профиль или оба в
-[конфигурацию Codex](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#configure-with-configtoml)
-(`~/.codex/config.toml`). Подставьте абсолютные пути к установленному серверу
-и файлам профилей.
+Add one or both profiles to the
+[Codex configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#configure-with-configtoml)
+at `~/.codex/config.toml`. Substitute absolute paths to the installed server
+and profile files.
 
 ```toml
 [mcp_servers.trino-jwt]
@@ -62,26 +64,27 @@ command = "/absolute/path/to/just-another-mcp-trino"
 args = ["--env-file", "/absolute/path/to/trino-mtls.env"]
 ```
 
-Перезапустите Codex и вызовите `query` на выбранном профиле:
+Restart Codex and call `query` on the profile you set up:
 
 ```json
 {"sql":"SELECT current_user, version()"}
 ```
 
-Проверьте, что `current_user` совпадает с ожидаемым пользователем Trino.
-`get_capabilities` проверяет запуск MCP-сервера без подключения к Trino.
-Для замены истёкшего JWT получите новый токен, обновите файл и перезапустите
-Codex: профиль JWT использует токен из настроек процесса.
-См. [результаты проверки на Trino 484](evidence/codex-pypi-020-jwt-mtls-trino-484.json).
+Check that `current_user` matches the expected Trino user. `get_capabilities`
+checks that the MCP server starts without making a Trino connection.
+To replace an expired JWT, obtain a new token, update the file, and restart
+Codex. The JWT profile reads the token from the process configuration.
+See the [Trino 484 test results](evidence/codex-pypi-020-jwt-mtls-trino-484.json).
 
-## Подключите OAuth2
+<a name="подключите-oauth2"></a>
 
-Используйте HTTPS-координатор Trino с
-[настроенным OAuth2](https://trino.io/docs/current/security/oauth2.html) и
-потоком authorization code. Создайте `trino-oauth.env` вне репозитория.
-Укажите хост, порт и имя пользователя Trino после сопоставления учётной записи
-провайдера. Строка `TRINO_CA_BUNDLE` нужна, если CA координатора не входит в
-стандартный набор доверенных CA.
+## Connect with OAuth2
+
+Use a Trino HTTPS coordinator configured for the
+[OAuth2 authorization code flow](https://trino.io/docs/current/security/oauth2.html).
+Create `trino-oauth.env` outside the repository. Set the host, port, and Trino
+username after mapping the identity provider's account. Set `TRINO_CA_BUNDLE`
+if the coordinator's CA is outside the default set of trusted CAs.
 
 ```dotenv
 TRINO_HOST=trino.example.com
@@ -94,9 +97,10 @@ TRINO_ACCESS_MODE=read-only
 # TRINO_CA_BUNDLE=/absolute/path/to/ca-bundle.pem
 ```
 
-Добавьте профиль в [конфигурацию Codex](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#configure-with-configtoml)
-(`~/.codex/config.toml`). Подставьте абсолютные пути к установленному
-`just-another-mcp-trino` и файлу профиля.
+Add the profile to the
+[Codex configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#configure-with-configtoml)
+at `~/.codex/config.toml`. Substitute absolute paths to
+`just-another-mcp-trino` and the profile file.
 
 ```toml
 [mcp_servers.trino-oauth]
@@ -105,48 +109,47 @@ args = ["--env-file", "/absolute/path/to/trino-oauth.env"]
 tool_timeout_sec = 150
 ```
 
-Перезапустите Codex. При первом SQL-запросе, который требует входа, сервер
-откроет браузер на той же машине. Это вход в Trino; `codex mcp login`
-для этого профиля не нужен. Если входу нужно больше времени, увеличьте
-`TRINO_REQUEST_TIMEOUT_SECONDS` и
-`TRINO_QUERY_TIMEOUT_SECONDS` в профиле. Установите `tool_timeout_sec`
-в Codex больше этих значений.
+Restart Codex. The first SQL request that requires authentication opens a
+browser on the same machine. This is a Trino login, so this profile doesn't
+need `codex mcp login`. If you need more time to sign in, increase
+`TRINO_REQUEST_TIMEOUT_SECONDS` and `TRINO_QUERY_TIMEOUT_SECONDS` in the
+profile. Set `tool_timeout_sec` in Codex higher than both values.
 
-### Выполните два запроса с одним входом
+### Run two queries with one login
 
-1. Вызовите `open_session` на `trino-oauth` с
-   `{"catalog":"system","schema":"runtime"}`. Сохраните `session_id`.
-2. Вызовите `execute` с аргументами ниже. Подставьте ID сессии, войдите в
-   браузере и дождитесь результата. `current_user` должен совпасть
-   с именем пользователя Trino.
+1. Call `open_session` on `trino-oauth` with
+   `{"catalog":"system","schema":"runtime"}`. Save the `session_id`.
+2. Call `execute` with the arguments below. Substitute the session ID,
+   sign in in the browser, and wait for the result. `current_user` should
+   match the Trino username.
 
    ```json
    {"sql":"SELECT current_user, version()","session_id":"<session_id>"}
    ```
 
-3. Вызовите `execute` ещё раз с тем же ID. Пока токен действителен, второй
-   запрос в этой сессии использует тот же вход.
+3. Call `execute` again with the same ID. As long as the token remains
+   valid, the second query in the session uses the same login.
 
    ```json
    {"sql":"SELECT current_user, current_schema","session_id":"<session_id>"}
    ```
 
-4. Вызовите `close_session` с `{"session_id":"<session_id>"}`. Ожидается
-   `{"closed":true}`.
+4. Call `close_session` with `{"session_id":"<session_id>"}`.
+   Expect `{"closed":true}`.
 
-Передавайте ID именно в `execute`: `query` не принимает `session_id`.
-В [локальном прогоне](evidence/codex-pypi-020-auth-trino-484.json) два отдельных
-вызова `query` запросили вход дважды, а два чтения в одной управляемой сессии
-потребовали одного входа. Если убрать `TRINO_OAUTH2_OPEN_BROWSER=true`, свежий
-профиль без токена вернёт сообщение о необходимости входа.
+Pass the ID to `execute`. The `query` tool doesn't accept `session_id`.
+In the [local run](evidence/codex-pypi-020-auth-trino-484.json), two separate
+`query` calls prompted twice, while two reads in one managed session required
+one login. If you remove `TRINO_OAUTH2_OPEN_BROWSER=true`, a fresh profile
+without a token returns a message saying that login is required.
 
-## Подключите Kerberos или GSSAPI
+## Connect with Kerberos or GSSAPI
 
-Используйте HTTPS-координатор Trino с
-[настроенным Kerberos](https://trino.io/docs/current/security/kerberos.html)
-и нативную библиотеку Kerberos/GSSAPI на машине, где работает Codex.
-Установите extras версии 0.2.0 в отдельное окружение, чтобы сохранить
-обычную установку сервера для других профилей:
+Use a Trino HTTPS coordinator configured for
+[Kerberos](https://trino.io/docs/current/security/kerberos.html), and install
+a native Kerberos/GSSAPI library on the machine running Codex. Install
+the 0.2.0 extras in a separate environment so your other profiles can keep
+using the regular installation:
 
 ```sh
 auth_venv="$HOME/.local/share/just-another-mcp-trino/codex-negotiate-0.2.0"
@@ -157,8 +160,9 @@ uv pip install --python "$auth_venv/bin/python" \
 printf '%s\n' "$auth_venv/bin/just-another-mcp-trino"
 ```
 
-Укажите путь к конфигурации realm и получите билет в отдельный FILE-кеш,
-доступный процессу Codex. Подставьте свои абсолютные пути и principal:
+Set the path to your realm configuration and obtain a ticket in a separate
+`FILE` cache the Codex process can access. Substitute your absolute paths
+and principal:
 
 ```sh
 umask 077
@@ -168,10 +172,10 @@ kinit analyst@EXAMPLE.COM
 klist
 ```
 
-Создайте `trino-kerberos.env`. Укажите DNS-имя координатора, которое
-соответствует TLS-сертификату и имени сервиса Kerberos (обычно
-`HTTP/<hostname>@<REALM>`). `TRINO_USER` — сопоставленное имя пользователя
-Trino; `TRINO_KERBEROS_PRINCIPAL` — principal полученного билета.
+Create `trino-kerberos.env`. Set the coordinator DNS name to match its TLS
+certificate and Kerberos service principal (usually
+`HTTP/<hostname>@<REALM>`). Set `TRINO_USER` to the mapped Trino username and
+`TRINO_KERBEROS_PRINCIPAL` to the principal in the ticket.
 
 ```dotenv
 TRINO_HOST=trino.example.com
@@ -184,10 +188,10 @@ TRINO_ACCESS_MODE=read-only
 # TRINO_CA_BUNDLE=/absolute/path/to/ca-bundle.pem
 ```
 
-Для GSSAPI скопируйте файл в `trino-gssapi.env` и замените
-`TRINO_AUTH_MODE=kerberos` на `TRINO_AUTH_MODE=gssapi`. В Codex добавьте нужный
-профиль или оба. Подставьте путь к исполняемому файлу из отдельного окружения,
-а в `env` — те же пути, с которыми запускали `kinit`.
+For GSSAPI, copy the file to `trino-gssapi.env` and replace
+`TRINO_AUTH_MODE=kerberos` with `TRINO_AUTH_MODE=gssapi`. Add one or both
+profiles in Codex. Use the executable from the separate environment, and
+set the same paths in `env` that you used with `kinit`.
 
 ```toml
 [mcp_servers.trino-kerberos]
@@ -201,23 +205,56 @@ args = ["--env-file", "/absolute/path/to/trino-gssapi.env"]
 env = { KRB5_CONFIG = "/absolute/path/to/krb5.conf", KRB5CCNAME = "FILE:/absolute/path/to/krb5-cache" }
 ```
 
-Перезапустите Codex и вызовите `query` с
-`{"sql":"SELECT current_user, version()"}` на выбранном профиле.
-`get_capabilities` проверяет запуск сервера, но для проверки билета нужен
-SQL-запрос. Если кеш пуст или билет истёк, повторите `kinit` с тем же
-`KRB5CCNAME`. См. [другие настройки сервиса Kerberos](configuration.md#способ-входа-и-доверие-tls).
+Restart Codex and call `query` with
+`{"sql":"SELECT current_user, version()"}` on the chosen profile.
+`get_capabilities` checks that the server starts, but you need a SQL request
+to verify the ticket. If the cache is empty or the ticket expired, run
+`kinit` again with the same `KRB5CCNAME`. See the
+[other Kerberos settings](configuration.md#authentication-and-tls-trust).
 
-## Запись через отдельное подключение
+## Compare direct and spooled results
 
-`query` и `explain` сохраняют политику чтения даже в режиме `full`.
-Для изменений используйте `execute`. Доступные операции зависят от коннектора,
-а фактические права проверяет Trino. Выдавайте подключению только нужные права.
+Create two read-only Codex profiles for the same Trino coordinator. Reuse an
+existing read-only environment file for that coordinator and override only
+`TRINO_RESULT_ENCODING` in each profile:
 
-## Поднимите одноразовый стенд Hive
+```toml
+[mcp_servers.trino-direct]
+command = "/absolute/path/to/just-another-mcp-trino"
+args = ["--env-file", "/absolute/path/to/trino-read.env"]
+env = { TRINO_RESULT_ENCODING = "direct" }
 
-Для примеров нужен локальный Docker с образом `trinodb/trino:484`. Выполните
-команды в корне checkout. Для Colima укажите сокет своего локального профиля,
-как в [руководстве по стенду](local-trino.md).
+[mcp_servers.trino-spooled]
+command = "/absolute/path/to/just-another-mcp-trino"
+args = ["--env-file", "/absolute/path/to/trino-read.env"]
+env = { TRINO_RESULT_ENCODING = "json+zstd" }
+```
+
+You can also use `json` or `json+lz4` for the spooled profile. To compare the
+results, run the same read query with a deterministic `ORDER BY` in both
+profiles. Results can match even when Trino falls back to direct delivery.
+To prove spooling, use a fixture that produces stored segments and check
+the storage operations.
+
+The [local Codex run](evidence/codex-pypi-020-spooling-minio-trino-484.json) used
+package 0.2.0 from PyPI, Trino 484, and MinIO. All three spooled encodings
+matched the direct result of 72 rows and seven columns, including
+`TIMESTAMP(12)`. Every spooled query stored, read, and deleted six segments
+through `COORDINATOR_PROXY`. The direct query didn't touch MinIO. This run
+didn't test direct client access to MinIO or SSE-C.
+
+## Use a separate connection for writes
+
+`query` and `explain` enforce the read-only policy in `full` mode too.
+Use `execute` to make changes. The connector determines which operations
+it can support, and Trino checks the user's permissions. Grant only the
+permissions the connection needs.
+
+## Start a disposable Hive fixture
+
+These examples need a local Docker daemon and the `trinodb/trino:484` image.
+Run the commands from the root of the checkout. For Colima, use the socket
+of your local profile as shown in the [fixture guide](local-trino.md).
 
 ```sh
 uv sync --locked
@@ -230,17 +267,21 @@ docker_host=unix:///var/run/docker.sock
 .venv/bin/python scripts/codex_hive_fixture.py --runtime-dir "$runtime" env
 ```
 
-Последняя команда напечатает абсолютный путь к `$runtime/trino-full.env`.
-Она переносит `host`, `port`, `user`, `password` и `ca_bundle` из приватного
-`state.json` в `TRINO_HOST`, `TRINO_PORT`, `TRINO_USER`, `TRINO_PASSWORD`
-и `TRINO_CA_BUNDLE` соответственно, задаёт HTTPS, Basic и `full`. Файл
-создаётся с правами `0600`; значения не выводятся. Передайте этот путь
-в `--env-file`. Параметры `TRINO_*` в окружении процесса имеют приоритет
-над файлом: для тестового подключения уберите посторонние переопределения.
+The last command prints the absolute path to `$runtime/trino-full.env`.
+It copies `host`, `port`, `user`, `password`, and `ca_bundle` from the private
+`state.json` into `TRINO_HOST`, `TRINO_PORT`, `TRINO_USER`, `TRINO_PASSWORD`,
+and `TRINO_CA_BUNDLE`, respectively, and selects HTTPS, Basic, and `full`.
+The command creates the file with mode `0600` and prints none of the values.
+Pass this path to `--env-file`. `TRINO_*` environment variables override the
+file, so clear unrelated overrides before using the test connection.
 
-## Подключение `full` в Codex
+<a name="подключение-full-в-codex"></a>
 
-Добавьте отдельный MCP-сервер в [конфигурацию Codex](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#configure-with-configtoml) (`~/.codex/config.toml`):
+## Connect in full mode
+
+Add a separate MCP server to the
+[Codex configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#configure-with-configtoml)
+at `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.trino-full]
@@ -251,17 +292,17 @@ args = ["--env-file", "/absolute/path/to/trino-full.env"]
 TRINO_ACCESS_MODE = "full"
 ```
 
-Если пакет установлен через `uv tool install`, каталог для `command` покажет
-`uv tool dir --bin`. Используйте созданный выше `trino-full.env` или
-укажите [параметры другого тестового Trino](configuration.md).
-Существующее подключение для чтения можно оставить как есть.
-Перезапустите Codex и вызовите `get_capabilities` у `trino-full`: поле
-`access_mode` должно быть `full`. Для записи, DDL и `CALL` используйте `execute`.
+If you installed the package with `uv tool install`, run `uv tool dir --bin` to
+find the directory containing the executable. Use the `trino-full.env` file
+created above or enter the [settings for another test Trino](configuration.md).
+You can keep your existing read connection unchanged. Restart Codex and call
+`get_capabilities` on `trino-full`: `access_mode` should be `full`.
+Use `execute` for writes, DDL, and `CALL`.
 
-## Первая запись на локальном Trino
+## Make your first write on local Trino
 
-В каталоге `memory` замените `docs_example` на имя новой тестовой схемы.
-Выполните каждую строку отдельным вызовом `execute` без `session_id`:
+In the `memory` catalog, replace `docs_example` with the name of a new test
+schema. Run each line in a separate `execute` call without a `session_id`:
 
 ```sql
 CREATE SCHEMA memory.docs_example
@@ -272,26 +313,28 @@ DROP TABLE memory.docs_example.mcp_demo
 DROP SCHEMA memory.docs_example
 ```
 
-В этом примере `INSERT` сообщает `update_count: 1`, а `SELECT` возвращает
-`[[42]]`.
+In this example, `INSERT` reports `update_count: 1` and `SELECT`
+returns `[[42]]`.
 
-## Запись в транзакции через Codex
+<a name="запись-в-транзакции-через-codex"></a>
 
-Если хотите сначала проверить работу сессии, начните с
-[транзакции чтения на TPCH](migration.md#когда-нужен-session_id).
+## Write in a transaction through Codex
 
-Для записи используйте `trino-full` на поднятом стенде Hive. В этом профиле
-запись в многооператорной транзакции включена настройкой
-`hive.single-statement-writes=false`. Замените `docs_tx_example` на имя своей
-новой тестовой схемы и выполните два отдельных вызова `execute` без `session_id`:
+To try a session first, start with the
+[read transaction on TPCH](migration.md#when-to-use-session_id).
+
+For writes, use `trino-full` on the running Hive fixture. This profile
+allows writes in transactions with multiple statements because it sets
+`hive.single-statement-writes=false`. Replace `docs_tx_example` with the name of
+a new test schema, then run two separate `execute` calls without a `session_id`:
 
 ```sql
 CREATE SCHEMA hive.docs_tx_example
 CREATE TABLE hive.docs_tx_example.events (id bigint)
 ```
 
-Вызовите `open_session` с `{"catalog": "hive", "schema": "docs_tx_example"}`.
-Передавайте полученный `session_id` в каждый отдельный вызов `execute`:
+Call `open_session` with `{"catalog": "hive", "schema": "docs_tx_example"}`.
+Pass the returned `session_id` to each separate `execute` call:
 
 ```sql
 START TRANSACTION
@@ -299,8 +342,8 @@ INSERT INTO hive.docs_tx_example.events VALUES (1)
 COMMIT
 ```
 
-Закройте сессию через `close_session`. Для проверки отката откройте новую
-сессию с теми же аргументами и выполните три вызова `execute` с её ID:
+Close the session with `close_session`. To check rollback, open a new session
+with the same arguments and make three `execute` calls with its ID:
 
 ```sql
 START TRANSACTION
@@ -308,43 +351,45 @@ INSERT INTO hive.docs_tx_example.events VALUES (2)
 ROLLBACK
 ```
 
-В каждом сценарии проверьте видимость строки до и после завершающей команды.
-Для этого вызовите `query` без `session_id`:
+In each scenario, check whether the row is visible before and after the
+final statement. Call `query` without a `session_id`:
 
 ```json
 {"sql": "SELECT id FROM hive.docs_tx_example.events ORDER BY id"}
 ```
 
-До `COMMIT` чтение возвращает `[]`, а после — `[[1]]`. До и после `ROLLBACK`
-результат остаётся `[[1]]`: строка `2` не сохранилась. Закройте вторую сессию.
+The read returns `[]` before `COMMIT` and `[[1]]` afterward.
+Before and after `ROLLBACK`, the result stays `[[1]]`: row `2` was not
+persisted. Close the second session.
 
-### Откат при закрытии сессии
+### Roll back when closing a session
 
-Откройте третью сессию с теми же аргументами. С её `session_id` выполните
-два отдельных вызова `execute`:
+Open a third session with the same arguments. Use its `session_id` for two
+separate `execute` calls:
 
 ```sql
 START TRANSACTION
 INSERT INTO hive.docs_tx_example.events VALUES (3)
 ```
 
-Оставьте транзакцию открытой и вызовите `close_session` с ID третьей сессии:
+Leave the transaction open and call `close_session` with the third session's
+ID:
 
 ```json
-{"session_id": "<ID из open_session>"}
+{"session_id": "<ID from open_session>"}
 ```
 
-При подтверждённом откате ответ — `{"closed": true}`. Повторите `query`
-без `session_id`: он по-прежнему вернёт `[[1]]`, без строки `3`. ID закрытой
-сессии больше не принимается. Подробнее — в разделе
-[«Закрытие и очистка»](mcp-sessions.md#закрытие-и-очистка).
+Once rollback is confirmed, the response is `{"closed": true}`. Repeat
+`query` without a `session_id`. It still returns `[[1]]`, without row `3`.
+The server no longer accepts the closed session's ID. See
+[Closing and cleanup](mcp-sessions.md#closing-and-cleanup) for details.
 
-### Откат при разрыве MCP-соединения
+### Roll back when the MCP connection closes
 
-Добавьте **второй** тестовый MCP-сервер в `~/.codex/config.toml`.
-В `command` укажите абсолютный путь к `.venv/bin/python` из checkout;
-в аргументах — абсолютные пути к скрипту, `$runtime` и установленному
-из PyPI `just-another-mcp-trino`, который использует `trino-full`.
+Add a **second** test MCP server to `~/.codex/config.toml`.
+For `command`, use the absolute path to `.venv/bin/python` in your checkout.
+For the arguments, use absolute paths to the script, `$runtime`, and the same
+PyPI-installed `just-another-mcp-trino` executable used by `trino-full`.
 
 ```toml
 [mcp_servers.trino-hive-eof]
@@ -356,33 +401,35 @@ args = [
 ]
 ```
 
-Перезапустите Codex и вызовите `get_capabilities` у `trino-hive-eof`: ожидаются
-`access_mode: full` и `server_version: 0.2.0`. Обёртка передаёт MCP-сообщения
-установленному пакету и берёт настройки соединения только из состояния Hive.
-Оставьте `trino-full` доступным для независимого чтения.
+Restart Codex and call `get_capabilities` on `trino-hive-eof`. Expect
+`access_mode: full` and `server_version: 0.2.0`. The wrapper forwards MCP
+messages to the installed package and reads connection settings only from
+the Hive fixture state. Keep `trino-full` available for independent reads.
 
-На `trino-hive-eof` откройте сессию с теми же аргументами и выполните команды
-отдельными вызовами `execute` с её `session_id`:
+On `trino-hive-eof`, open a session with the same arguments and run each
+statement in a separate `execute` call with its `session_id`:
 
 ```sql
 START TRANSACTION
 INSERT INTO hive.docs_tx_example.events VALUES (4)
 ```
 
-Дождитесь `update_count: 1`. Не отправляйте `close_session`, `COMMIT` или
-`ROLLBACK`. Пока транзакция открыта, в терминале с тем же `$runtime` выполните:
+Wait for `update_count: 1`. Don't send `close_session`, `COMMIT`, or
+`ROLLBACK`. While the transaction is open, run the following in a terminal
+with the same `$runtime`:
 
 ```sh
 .venv/bin/python scripts/codex_hive_fixture.py --runtime-dir "$runtime" eof
 ```
 
-Команда закроет `stdin` запущенного MCP-процесса и дождётся его выхода.
-В JSON ожидаются `stdin_eof: true`, `mcp_exit_code: 0` и `close_session_calls: 0`.
-Прогон одноразовый: для повторения создайте новый стенд.
+The command closes `stdin` on the running MCP process and waits for it to
+exit. Expect the JSON to contain `stdin_eof: true`, `mcp_exit_code: 0`,
+and `close_session_calls: 0`. The test can only run once per fixture.
+Create a new fixture to repeat it.
 
-На `trino-full` повторите `query` без `session_id`: результат `[[1]]`
-подтверждает, что строка `4` не сохранилась. Для проверки координатора
-подставьте `trino_source` из JSON и выполните на `trino-full`:
+On `trino-full`, repeat `query` without a `session_id`. A result of `[[1]]`
+confirms that row `4` was not persisted. To check the coordinator, substitute
+`trino_source` from the JSON and run this query on `trino-full`:
 
 ```sql
 SELECT query, state
@@ -390,22 +437,23 @@ FROM system.runtime.queries
 WHERE source = '<trino_source>' AND query IN ('COMMIT', 'ROLLBACK')
 ```
 
-Ожидается одна строка `['ROLLBACK', 'FINISHED']`. В
-[прогоне на Hive](evidence/codex-pypi-020-hive-eof-trino-484.json) именно EOF
-запустил откат. Штатное закрытие приложения Codex и завершение сигналом
-не входят в этот сценарий.
+Expect one row: `['ROLLBACK', 'FINISHED']`. In the
+[Hive run](evidence/codex-pypi-020-hive-eof-trino-484.json), EOF triggered the
+rollback. This scenario did not test a normal Codex app exit or termination
+by signal.
 
-## Удалите тестовые ресурсы
+## Remove test resources
 
-На `trino-full` удалите объекты отдельными вызовами `execute` без `session_id`:
+On `trino-full`, remove the objects in separate `execute` calls without a
+`session_id`:
 
 ```sql
 DROP TABLE hive.docs_tx_example.events
 DROP SCHEMA hive.docs_tx_example
 ```
 
-Затем остановите стенд; `down` удалит его приватный runtime. В Codex удалите
-временные записи `trino-full` и `trino-hive-eof`.
+Then stop the fixture. The `down` command removes its private runtime files.
+Remove the temporary `trino-full` and `trino-hive-eof` profiles from Codex.
 
 ```sh
 .venv/bin/python scripts/trino_mcp_ambiguous_write_smoke.py --runtime-dir "$runtime" down

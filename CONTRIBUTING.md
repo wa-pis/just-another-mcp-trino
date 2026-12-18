@@ -1,9 +1,9 @@
-# Разработка
+# Contributing
 
-Для работы с исходниками установите [uv](https://docs.astral.sh/uv/getting-started/installation/)
-и выполните `uv sync --locked` в корне репозитория.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run
+`uv sync --locked` from the repository root.
 
-## Проверки
+## Run the checks
 
 ```sh
 uv run --locked pytest
@@ -12,23 +12,23 @@ uv run --locked ruff format --check .
 uv run --locked mypy
 ```
 
-Базовые тесты используют локальные протокольные fixtures. Для live-проверок
-записи используйте только [одноразовый Trino](docs/local-trino.md).
+The unit and integration tests use local protocol fixtures. For live tests
+that write data, use a [disposable Trino instance](docs/local-trino.md).
 
-## Сборка пакета
+## Build the package
 
-Соберите пакет и проверьте чистую установку на одной версии Python:
+Build the package and test a clean installation on one Python version:
 
 ```sh
 uv build --no-sources
 sh scripts/check_package_artifacts.sh 3.13.14
 ```
 
-Первая команда помещает wheel и sdist в `dist/`. Вторая независимо
-устанавливает каждый формат во временное окружение и запускает установленную
-команду `just-another-mcp-trino` через stdio. В CI та же проверка
-выполняется на Python 3.11–3.14.
+The first command puts the wheel and source distribution in `dist/`. The
+second installs each artifact in its own temporary environment and runs the
+installed `just-another-mcp-trino` command over stdio. CI runs the same check
+on Python 3.11–3.14.
 
-См. [живой корпус Trino 484](docs/live-corpus.md),
-[сравнение с Akko](docs/comparison.md) и
-[задачи OpenSpec](openspec/changes/enable-full-trino-compatibility/tasks.md).
+See the [Trino 484 live test corpus](docs/live-corpus.md),
+[Akko comparison](docs/comparison.md), and
+[OpenSpec tasks](openspec/changes/enable-full-trino-compatibility/tasks.md).

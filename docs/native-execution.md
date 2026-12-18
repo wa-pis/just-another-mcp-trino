@@ -1,135 +1,140 @@
-# Передача native SQL и параметров
+# Forwarding native SQL and parameters
 
 `StatementExecutor(settings).execute(sql, parameters=None, session_id=None,
-max_rows=None)` — внутренний сервис, проверенный в задачах 3.2–3.3.
-Публичный [MCP-инструмент execute](mcp-execution.md) использует этот сервис;
-прежние инструменты чтения сохраняют свой контракт.
+max_rows=None)` is the internal service verified in tasks 3.2–3.3. The public
+MCP [execute tool](mcp-execution.md) uses it. Existing read tools retain their
+contract.
 
-Передача произвольного native SQL требует явного `TRINO_ACCESS_MODE=full`. Исходный SQL передаётся
-официальному драйверу без SQLGlot round-trip, разбиения по точкам с запятой и
-самостоятельного связывания параметров. Грамматику и права проверяет Trino.
-Один вызов не превращается в последовательность SQL-команд.
+Forwarding arbitrary native SQL requires explicitly setting
+`TRINO_ACCESS_MODE=full`. The service passes the original SQL to the official
+driver without a SQLGlot round trip, splitting on semicolons, or binding
+parameters itself. Trino validates grammar and permissions. One call does not
+become a sequence of SQL statements.
 
-[Живой сценарий](../scripts/trino_native_smoke.py) использует только настройки
-созданного локального стенда после проверки его ownership, HTTPS, CA, Basic Auth
-и версии Trino 484. Он создаёт свежую схему Memory, отказывается использовать
-существующую и удаляет собственные объекты после проверки.
+The [live test](../scripts/trino_native_smoke.py) uses only settings from its
+local fixture, after verifying ownership, HTTPS, the CA, Basic authentication,
+and Trino 484. It creates a new Memory schema, refuses to use an existing one,
+and removes its own objects after the run.
 
-На Trino 484, драйвере 0.341.0 и Python 3.13.14 прошли **107 из 107 проверок
-в 12 случаях**. Восемь успешных ответов имеют `completion: "completed"`,
-`truncated: false` и пустой список предупреждений. Три проверки политики
-не отправили ни одного SQL POST. Неверный batch был передан одним неизменённым
-POST и отклонён координатором с `SYNTAX_ERROR`, кодом 1 и доступным query ID;
-первая таблица не появилась. После DROP отсутствие собственной схемы проверено.
+On Trino 484, driver 0.341.0, and Python 3.13.14, **107 checks passed across
+12 cases**. Eight successful responses contained `completion: "completed"`,
+`truncated: false`, and an empty warning list. Three policy checks sent no
+SQL POST. The invalid batch was forwarded unchanged in a single POST and
+the coordinator rejected it with `SYNTAX_ERROR`, code 1, and an available
+query ID; the first table did not appear. After DROP, the test verified that
+the schema it owned no longer existed.
 
-| Проверка | Наблюдаемое поведение |
+| Check | Observed behavior |
 | --- | --- |
-| Native SQL UDF | Тело `BEGIN ...; ...; END`, кириллица в комментарии и CRLF доходят без изменения; функция возвращает 42. |
-| Точные литералы | `timestamp(12)` сохраняет 12 знаков; `DECIMAL(38,18)` сохраняет исходное значение. |
-| Несколько верхнеуровневых команд | Координатор отвечает `SYNTAX_ERROR`; первая CREATE не создаёт таблицу. |
-| Параметры драйвера | BIGINT выше точного диапазона JavaScript, DOUBLE, DECIMAL, отрицательная и верхняя даты через CAST, Python date, кавычки и NULL возвращаются точно. |
-| Изменение с параметрами | INSERT сохраняет SQL-подобный текст как данные; целевая таблица существует и содержит ровно вставленную строку. |
-| Stateless EXECUTE IMMEDIATE | Прямой `EXECUTE IMMEDIATE 'SELECT ? AS answer' USING 42` работает без сессии. |
-| Read-only | CREATE и изменяющий EXECUTE IMMEDIATE отклоняются до отправки SQL; таблица отсутствует. |
-| Stateful SQL без сессии | `USE` отклоняется до отправки SQL. |
+| Native SQL UDF | The `BEGIN ...; ...; END` body, a Cyrillic comment, and CRLF reach Trino unchanged; the function returns 42. |
+| Exact literals | `timestamp(12)` preserves 12 fractional digits; `DECIMAL(38,18)` preserves the original value. |
+| Multiple top-level statements | The coordinator returns `SYNTAX_ERROR`; the first CREATE does not create a table. |
+| Driver parameters | BIGINT above JavaScript's exact integer range, DOUBLE, DECIMAL, a negative and an upper-bound date via CAST, a Python date, quotes, and NULL are returned exactly. |
+| Mutation with parameters | INSERT stores SQL-like text as data. The target table exists and contains exactly the inserted row. |
+| Stateless EXECUTE IMMEDIATE | Direct `EXECUTE IMMEDIATE 'SELECT ? AS answer' USING 42` works without a session. |
+| Read-only | CREATE and a mutating EXECUTE IMMEDIATE are rejected before SQL is sent, and the table is absent. |
+| Stateful SQL without a session | `USE` is rejected before SQL is sent. |
 
-Передача без параметров наблюдается прозрачной обёрткой публичного
-`requests.adapters.HTTPAdapter.send`. Она сравнивает тело POST с исходным
-`sql.encode("utf-8")` и считает отправки. Сам запрос передаётся прежнему адаптеру
-без изменения. В отчёт попадают только результаты сравнения и счётчики;
-заголовки, адреса и тела с генерируемыми идентификаторами не сохраняются.
+A transparent wrapper around the public `requests.adapters.HTTPAdapter.send`
+observes forwarding without parameters. The wrapper compares the POST body
+against the original `sql.encode("utf-8")` and counts submissions. The request
+passes to the original adapter unchanged. The report retains only comparison
+results and counters; it does not save headers, addresses, or bodies with
+generated identifiers.
 
-Фактические точные значения: `2024-01-02T03:04:05.123456789012` и
-`12345678901234567890.123456789012345678`. Связанные параметры сохранили
-`9007199254740993`, `1.25`, даты `-2001-08-22`, `9999-12-31` и
-`2024-02-29`, строку с кавычкой и SQL-подобным текстом, а также `NULL`.
+The exact observed values were `2024-01-02T03:04:05.123456789012` and
+`12345678901234567890.123456789012345678`. Bound parameters preserved
+`9007199254740993`, `1.25`, the dates `-2001-08-22`, `9999-12-31`, and
+`2024-02-29`, a string containing a quote and SQL-like text, and `NULL`.
 
-При внешнем `parameters` официальный драйвер создаёт
-`EXECUTE IMMEDIATE ... USING ...`. Сценарий проверяет одну отправку прикладного
-оператора и допускает отдельный служебный probe драйвера
-`EXECUTE IMMEDIATE 'SELECT 1'`. INSERT дополнительно проверяется независимым
-чтением Memory. В обоих связанных вызовах наблюдалась ровно одна прикладная
-отправка; дополнительных probe не было, поскольку проверочные запросы стенда
-уже заполнили кеш возможностей драйвера. Проверка не подменяет методы драйвера
-и не интерполирует
-параметры в исполняемый SQL.
+When given a separate `parameters` argument, the official driver builds
+`EXECUTE IMMEDIATE ... USING ...`. The test checks for one application
+statement submission and allows a separate driver probe,
+`EXECUTE IMMEDIATE 'SELECT 1'`. An independent Memory read also verifies
+INSERT. Both bound calls produced exactly one application submission. No
+additional probes occurred because earlier fixture queries had populated the
+driver's capability cache. The test does not replace driver methods or
+interpolate values into executable SQL.
 
-Прямой EXECUTE IMMEDIATE и обычный SELECT с внешними параметрами — независимые
-пути. Вложенная обёртка EXECUTE IMMEDIATE при передаче внешнего `parameters`
-уже такому SQL здесь не заявляется. Изменяющие контекст команды требуют
-[управляемой сессии](mcp-sessions.md); этот сценарий проверял только отказ
-для одноразового вызова.
+Direct EXECUTE IMMEDIATE and ordinary SELECT with a separate parameter array
+are independent paths. This test makes no claim about layering an EXECUTE
+IMMEDIATE wrapper by also supplying `parameters` to an EXECUTE IMMEDIATE
+statement. Context-changing statements require a
+[managed session](mcp-sessions.md); this test covered only the rejection of a
+one-off call.
 
-Для повторения подготовьте [локальный стенд](local-trino.md), затем выполните:
+To reproduce the test, start the [local fixture](local-trino.md), then run:
 
 ```sh
 .venv/bin/python scripts/trino_native_smoke.py
 ```
 
-Обезличенный результат сохраняется в
+The sanitized result is in
 [`evidence/native-trino-484.json`](evidence/native-trino-484.json).
-Он относится к внутреннему сервису, проверенным типам параметров, Memory и
-Trino 484. Публичный MCP-доступ к записи, все коннекторы, сетевые повторы,
-транзакции и производительность этим сценарием не подтверждаются.
+It covers the internal service, the tested parameter types, Memory, and Trino
+484. The test does not establish public MCP write support or cover every
+connector, network retries, transactions, or performance.
 
+## Input policy and sessions
 
-## Входная политика и сессия
-
-Сервис ограничивает исходный SQL через `TRINO_MAX_SQL_LENGTH`: по умолчанию
-100000 символов, допустимо 1–100000. Пустой текст и текст только из whitespace
-или завершённых комментариев отклоняются до подключения. В full не удаляются
-даже внешние пробелы, комментарии или завершающий semicolon. Trino
+`TRINO_MAX_SQL_LENGTH` limits the original SQL to 100000 characters by
+default, with a permitted range of 1–100000. Empty text and text made only of
+whitespace or complete comments are rejected before connecting. In `full`
+mode, whitespace around the SQL, comments, and a trailing semicolon are all
+preserved. Trino's
 [`singleStatement: statement EOF`](https://github.com/trinodb/trino/blob/484/core/trino-grammar/src/main/antlr4/io/trino/grammar/sql/SqlBase.g4#L30-L32)
-проверяет весь текст; внутренние semicolons SQL UDF сохраняются.
+rule validates the whole input, and semicolons inside a SQL UDF are preserved.
 
-В `read-only` новый сервис допускает прежние SELECT/CTE/VALUES/set operations,
-ограниченные SHOW CATALOGS/SCHEMAS/TABLES/COLUMNS/FUNCTIONS/SESSION и DESCRIBE/DESC,
-а также неисполняющий EXPLAIN с известными TYPE/FORMAT options над разрешённым
-чтением. Нераспознанные metadata forms и запросы с passthrough отклоняются.
-Прежние MCP `query`/`explain` используют свой исходный guard; их API не расширен.
+In `read-only`, the service allows existing SELECT, CTE, VALUES, and set
+operations; a restricted set of SHOW CATALOGS/SCHEMAS/TABLES/COLUMNS/FUNCTIONS/SESSION
+and DESCRIBE/DESC statements; and non-executing EXPLAIN with known TYPE and
+FORMAT options over allowed reads. It rejects unrecognized metadata forms and
+passthrough queries. Existing MCP `query` and `explain` use their original
+guards and retain the same API.
 
-USE, SET/RESET, роли/авторизация, prepared statements и START/COMMIT/ROLLBACK
-требуют управляемой сессии. В режиме full действительный ID разрешает
-USE/SET/RESET, включая часовой пояс, PATH, роли и авторизацию, именованные
-подготовленные запросы и нативные команды транзакций. Сервер передаёт
-`START TRANSACTION` и его опции без переписывания. Значение
-`query_max_run_time` остаётся настройкой сервера. Сервер проверяет префикс
-тела `PREPARE ... FROM` до сохранения: команды управления транзакциями и
-изменения `query_max_run_time` нельзя сохранить под именем. Неизвестный, чужой,
-закрытый или истёкший ID отклоняется до SQL. Подробнее см.
-[контракт сессий](mcp-sessions.md).
-`DESCRIBE OUTPUT (query)` является самостоятельной native формой, а
-`DESCRIBE INPUT/OUTPUT prepared_name` требует сессии.
-`EXECUTE IMMEDIATE` с literal SQL классифицируется по его содержимому:
-в Trino [QueryPreparer](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/execution/QueryPreparer.java#L61-L89)
-разбирает и исполняет внутренний statement, поэтому обёртка вокруг SET/USE/COMMIT
-не делает команду stateless. IMMEDIATE без string literal может быть именем
-prepared statement и также требует сессии. Управление транзакцией через
-literal SQL в `EXECUTE IMMEDIATE` учитывается так же, как прямая команда.
+USE, SET/RESET, roles and authorization, prepared statements, and
+START/COMMIT/ROLLBACK require a managed session. In `full` mode, a valid ID
+permits USE and SET/RESET for time zone, PATH, roles, and authorization, as
+well as named prepared statements and native transaction commands. The server
+forwards `START TRANSACTION` and its options unchanged. The server still owns
+`query_max_run_time`. Before storing a `PREPARE ... FROM` body, it checks the
+statement prefix: transaction commands and changes to `query_max_run_time`
+cannot be stored under a name. Unknown, foreign, closed, and expired IDs are
+rejected before SQL submission. See the [session contract](mcp-sessions.md).
 
-Это проверка только префикса, без полного SQL parser. Она использует ASCII
-keywords/whitespace, CR/LF boundaries, ненаслоенные block comments и точное
-декодирование normal/U& literals с UESCAPE из
-[грамматики Trino 484](https://github.com/trinodb/trino/blob/484/core/trino-grammar/src/main/antlr4/io/trino/grammar/sql/SqlBase.g4)
-и [AstBuilder](https://github.com/trinodb/trino/blob/484/core/trino-parser/src/main/java/io/trino/sql/parser/AstBuilder.java#L4554-L4632).
-Неизвестный full-mode синтаксис остаётся для coordinator; BOM/Unicode whitespace
-не переписываются в другой SQL. Вложенные dynamic wrappers не поддерживаются
-coordinator 484 и дополнительно ограничены локальным сканированием в 16 уровней.
-Для обычного SQL массив `parameters` передаётся через публичный
-`cursor.execute(sql, parameters)`. При необходимости сам драйвер выполняет
-служебные PREPARE/EXECUTE/DEALLOCATE со своим именем. Для пользовательского
-именованного `EXECUTE` передавайте значения через нативный `USING` в SQL.
-MCP не подставляет значения вместо `?` и не переписывает prepared statements.
-Транзакционные команды отклоняют непустой массив `parameters`, чтобы драйвер
-не оборачивал команду автоматически. Ошибки локальной проверки не включают
-исходный SQL или значения.
+`DESCRIBE OUTPUT (query)` is a standalone native form, whereas
+`DESCRIBE INPUT/OUTPUT prepared_name` requires a session.
+`EXECUTE IMMEDIATE` with a SQL string literal is classified by its contents.
+Trino's [QueryPreparer](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/execution/QueryPreparer.java#L61-L89)
+parses and executes the inner statement, so wrapping SET, USE, or COMMIT does
+not make it stateless. IMMEDIATE without a string literal can refer to a
+prepared statement name and also requires a session. A transaction command
+inside an `EXECUTE IMMEDIATE` literal is tracked like a direct command.
 
-[Wire tests](../tests/test_native_execution.py) отдельно проверяют новый сервис
-с настоящим драйвером: exact forwarding, native errors, stateful pre-wire отказ,
-оба режима driver binding и единственную отправку мутации после disconnect/503.
-[Граничные проверки](../tests/test_statement_policy.py) подтверждают lexer,
-Unicode literals, read-only wrappers и отсутствие вызовов SQLGlot в full.
-Потеря подтверждения транзакционной команды блокирует дальнейший SQL по ID
-сессии и даёт `outcome_unknown`. Общая диагностика сетевых ошибок остаётся
-задачей 6.3; отсутствие повторной отправки не доказывает отсутствие эффекта
-записи.
+This is a prefix check, with no full SQL parser. It recognizes ASCII keywords
+and whitespace, CR/LF boundaries, non-nested block comments, and the exact
+decoding of regular and U& literals with UESCAPE from the
+[Trino 484 grammar](https://github.com/trinodb/trino/blob/484/core/trino-grammar/src/main/antlr4/io/trino/grammar/sql/SqlBase.g4)
+and [AstBuilder](https://github.com/trinodb/trino/blob/484/core/trino-parser/src/main/java/io/trino/sql/parser/AstBuilder.java#L4554-L4632).
+The coordinator validates unrecognized `full` mode syntax. The server does
+not rewrite BOM or Unicode whitespace into different SQL. Trino 484 does not
+support nested dynamic wrappers, and the local scanner also enforces a
+16-level limit.
+
+For ordinary SQL, the service passes the `parameters` array to the public
+`cursor.execute(sql, parameters)` API. The driver can issue its own internal
+PREPARE, EXECUTE, and DEALLOCATE statements under a driver-generated name.
+For a named user `EXECUTE`, pass values in the native `USING` clause.
+MCP does not substitute values for `?` or rewrite prepared statements.
+Transaction commands reject a nonempty `parameters` array so the driver does
+not wrap them automatically. Local validation errors omit raw SQL and values.
+
+[Wire tests](../tests/test_native_execution.py) exercise the service with the
+actual driver: exact forwarding, native errors, stateful statements rejected
+before submission, both driver binding paths, and a single mutation submission
+after a disconnect or HTTP 503. [Boundary tests](../tests/test_statement_policy.py)
+cover the lexer, Unicode literals, read-only wrappers, and the absence of
+SQLGlot calls in `full` mode. Losing confirmation of a transaction command
+blocks further SQL for that session ID and returns `outcome_unknown`. Broader
+network error classification was tracked in task 6.3. The absence of a retry
+does not establish that a write had no effect.

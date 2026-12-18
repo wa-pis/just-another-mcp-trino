@@ -1,61 +1,61 @@
-# Переход на новый интерфейс MCP
+# Migrate to the new MCP interface
 
-Если вы только читаете Trino, при обновлении менять вызовы не нужно.
-`list_catalogs`, `list_schemas`, `list_tables`, `describe_table`,
-`query` и `explain` сохраняют аргументы и поля результатов.
-`query` и `explain` продолжают применять политику чтения даже при
-`TRINO_ACCESS_MODE=full`. Дополнительные инструменты обнаруживаются через
-`tools/list`; для проверки текущего режима и лимитов вызовите
-`get_capabilities`.
+If you only read from Trino, you can upgrade without changing your tool calls.
+`list_catalogs`, `list_schemas`, `list_tables`, `describe_table`, `query`, and
+`explain` keep their arguments and result fields. `query` and `explain` still
+apply the read-only policy when `TRINO_ACCESS_MODE=full`. Use `tools/list` to
+discover additional tools, and call `get_capabilities` to check the current
+mode and limits.
 
-Настройки подключения прежние: если `TRINO_AUTH_MODE` не задан,
-наличие `TRINO_PASSWORD` выбирает Basic, отсутствие — соединение без
-аутентификации. Для Basic требуется HTTPS, а для частного центра
-сертификации укажите `TRINO_CA_BUNDLE`. `TRINO_ACCESS_MODE` по умолчанию
-равен `read-only`, кодирование результата — `direct`. См. [подключение и
-настройки](getting-started.md).
+Connection settings still work as before. If you omit `TRINO_AUTH_MODE`,
+`TRINO_PASSWORD` selects Basic when set and no authentication when absent.
+Basic requires HTTPS; set `TRINO_CA_BUNDLE` for a private CA.
+`TRINO_ACCESS_MODE` defaults to `read-only` and result encoding to `direct`.
+See [connection and setup instructions](getting-started.md).
 
-## Когда переходить с `query` на `execute`
+## When to switch from query to execute
 
-Используйте `execute(sql, parameters?, session_id?, max_rows?)`, когда
-нужны параметры, подтверждение завершения, предупреждения, число
-затронутых строк или управляемая сессия. Параметры передаются драйверу
-отдельным JSON-массивом:
+Use `execute(sql, parameters?, session_id?, max_rows?)` when you need
+parameters, confirmation that execution completed, warnings, the number
+of affected rows, or a managed session. The server passes parameters
+to the driver as a separate JSON array:
 
 ```json
 {"sql":"SELECT CAST(? AS DATE) AS event_date","parameters":["-2001-08-22"]}
 ```
 
-Этот вызов работает и в режиме `read-only`. Для нативных DML, DDL, CALL
-или команд управления сессией задайте `TRINO_ACCESS_MODE=full` при запуске
-процесса. Например, из checkout с подготовленным окружением:
+This call also works in `read-only` mode. For native DML, DDL, CALL, or
+session control, set `TRINO_ACCESS_MODE=full` at process startup. For example,
+from a checkout with the environment set up:
 
 ```sh
 TRINO_ACCESS_MODE=full uv run --locked just-another-mcp-trino --env-file .env
 ```
 
-Режим фиксируется на весь процесс; переключателя в аргументах MCP нет.
-Разрешения и поддержку команд по-прежнему проверяют координатор и коннектор.
-В режиме full `execute` передаёт исходный SQL координатору как один
-оператор, без разбиения пачки на отдельные запросы. Аннотация инструмента
-допускает побочные эффекты в обоих режимах, поэтому узнавайте режим через
-`get_capabilities`.
+The mode remains fixed for the life of the process. You can't switch it
+through MCP arguments. The coordinator and connector still check permissions
+and statement support. In `full` mode, `execute` sends the original SQL to the
+coordinator as a single statement. It doesn't split batches into individual
+queries. The tool annotation allows side effects in both modes, so call
+`get_capabilities` to see which mode applies.
 
-## Когда нужен `session_id`
+<a name="когда-нужен-session_id"></a>
 
-Обычный вызов без ID использует одноразовое подключение. Если необходимо
-перенести состояние между запросами, вызовите `open_session` и передавайте
-полученный `session_id` в каждый относящийся к нему `execute`. Например,
-аргументы открытия сессии для TPCH:
+## When to use session_id
+
+An ordinary call without an ID uses a one-off connection. To carry state
+between queries, call `open_session` and pass the returned `session_id`
+to each `execute` call that belongs to the session. For example, open a
+session for TPCH with these arguments:
 
 ```json
 {"catalog":"tpch","schema":"tiny","timezone":"UTC"}
 ```
 
-Начальный контекст доступен и в read-only. В режиме full действительный ID
-обязателен для `USE`, изменений сессионных настроек, именованных
-подготовленных запросов и транзакций. Например, передайте следующие
-операторы отдельными вызовами `execute` с одним ID:
+Initial context is available in `read-only` mode too. In `full` mode, `USE`,
+changes to session settings, named prepared statements, and transactions
+require a valid ID. For example, send the following statements in separate
+`execute` calls with the same ID:
 
 ```sql
 START TRANSACTION READ ONLY
@@ -63,51 +63,51 @@ SELECT count(*) FROM nation
 COMMIT
 ```
 
-Вызовите `close_session` с этим ID, когда закончите. Закрытие, истечение
-срока и нормальное отключение клиента запускают попытку `ROLLBACK` известной
-открытой транзакции. Они не фиксируют изменения и не устанавливают исход
-утраченного ответа на `COMMIT`. Один ID принадлежит текущему соединению
-MCP; параллельный вызов для занятого ID может получить ошибку занятости.
-Закрытый, недействительный или истёкший ID не заменяется новым подключением
-автоматически. См. [контракт сессий](mcp-sessions.md).
+Call `close_session` with that ID when you finish. Closing, expiry, and a
+normal client disconnect trigger a `ROLLBACK` attempt for a known open
+transaction. These events don't commit changes or establish the outcome
+of a lost `COMMIT` response. An ID belongs to the current MCP connection.
+A concurrent call with a busy ID can return a busy error. The server doesn't
+automatically replace a closed, invalid, or expired ID with a new connection.
+See the [session contract](mcp-sessions.md).
 
-## Что проверить в обработчике результата
+## What to check in your result handler
 
-- В успешном ответе считывайте `structuredContent` (`structured_content`
-  в Python SDK). Сопоставляйте ячейки с `columns` по позиции.
-- `row_count` считает возвращённые строки. Для DML смотрите
-  `update_count`: нулевое значение означает известный ноль, `null` —
-  координатор не сообщил число. DDL или CALL может завершиться без строк.
-- `truncated: true` означает, что клиент получил только начало результата.
-  Успешный `execute` с `completion: "completed"` подтверждает завершение
-  оператора, но при усечении строки всё равно неполные. Если завершение
-  не подтверждено, `execute` возвращает ошибку вместо успешного префикса.
-- Для ошибки сначала проверяйте MCP `isError`. У прежнего `query` ошибка
-  представлена текстом; у `execute` есть структурированные
-  `message`, `error_name`, `error_code`, `query_id`, `outcome`.
-  Нативные ошибки сохраняют код Trino, если он получен. Локальная ошибка
-  может не иметь ни кода, ни ID.
-- Разбирайте типы по [контракту результатов](result-codecs.md). В частности,
-  храните DECIMAL, NUMBER и точные временные значения без округления.
-  MAP с нестроковыми SQL-ключами использует `entries`: ключ с тегом
-  `trino-object-value-to-string` — непрозрачный текст, а не разобранная
-  структура. У VARBINARY и VARIANT разные обёртки.
+- On success, read `structuredContent` (`structured_content` in the Python
+  SDK). Match cells to `columns` by position.
+- `row_count` counts returned rows. For DML, check `update_count`: zero is
+  a known count of zero; `null` means the coordinator didn't report a count.
+  DDL or CALL can complete without returning rows.
+- `truncated: true` means the client received only the beginning of the
+  result. A successful `execute` with `completion: "completed"` confirms
+  that the statement completed, even when the row list is incomplete.
+  If completion isn't confirmed, `execute` returns an error instead of
+  a successful partial result.
+- For errors, check MCP `isError` first. The legacy `query` tool reports an
+  error as text; `execute` returns structured `message`, `error_name`,
+  `error_code`, `query_id`, and `outcome`. Native errors preserve the Trino
+  error code if received. A local error may lack both a code and an ID.
+- Decode values using the [result contract](result-codecs.md). Preserve
+  DECIMAL, NUMBER, and exact temporal values without rounding. A MAP with
+  non-string SQL keys uses `entries`; a key tagged
+  `trino-object-value-to-string` contains opaque text rather than a parsed
+  structure. VARBINARY and VARIANT use different wrappers.
 
-При `outcome: "outcome_unknown"` не повторяйте запись, CALL или `COMMIT`
-вслепую. Сервер не переотправляет потенциально выполненный SQL после
-сетевой ошибки. Проверьте фактический эффект отдельным чтением, по
-известному `query_id` или по журналу операции в вашей системе.
-Отсутствие ID не доказывает, что запрос не дошёл. Даже
-`TRINO_RESULT_LIMIT` без неопределённости может означать, что оператор
-завершился, а ответ не поместился. Категории ошибок и примеры —
-в [контракте выполнения](mcp-execution.md#ошибки-выполнения).
+If `outcome: "outcome_unknown"`, verify the result before retrying a write,
+CALL, or `COMMIT`. The server doesn't automatically resubmit potentially
+executed SQL after a network error. Check the actual effect with a separate
+read, a known `query_id`, or your operation log. The absence of an ID doesn't
+prove the request never reached Trino. Even `TRINO_RESULT_LIMIT` without an
+unknown outcome can mean the statement completed and the response exceeded
+the limit. See the [execution contract](mcp-execution.md#execution-errors)
+for error categories and examples.
 
-## Если вы переходите с Akko
+## If you are switching from Akko
 
-Для чтения замените `execute_query` на `query`, а `explain_query` — на
-`explain`. При использовании собственного CA путь из Akko `TRINO_VERIFY`
-переносится в `TRINO_CA_BUNDLE`. Измените обработчик JSON из текстового
-блока на `structuredContent` для успешного ответа и проверку MCP
-`isError`. Сверьте формы пагинации метаданных, кодирование binary/MAP
-и поля усечения: они различаются. См. [сопоставимые сценарии на Trino
+For reads, replace `execute_query` with `query` and `explain_query` with
+`explain`. If you use a custom CA, copy the path from Akko's `TRINO_VERIFY`
+to `TRINO_CA_BUNDLE`. Change your handler to read `structuredContent`
+instead of extracting JSON from a text block on success, and check MCP
+`isError`. Compare metadata pagination, binary and MAP encoding, and
+truncation fields, as they differ. See [comparable scenarios on Trino
 484](comparison.md).

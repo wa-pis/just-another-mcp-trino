@@ -1,104 +1,105 @@
-# Результаты выполнения SQL-операторов
+# SQL statement results
 
-`TrinoClient.execute_statement` — внутренний слой выполнения. Отчёт этого
-этапа проверяет его напрямую. Публичный [MCP execute](mcp-execution.md) возвращает
-`StatementResult` через отдельную проверку режима; шесть прежних инструментов
-сохраняют свой `QueryResult`.
+`TrinoClient.execute_statement` is the internal execution layer. The report
+on this page tests it directly. The public [MCP execute](mcp-execution.md)
+tool returns a `StatementResult` after a separate access check. The six
+existing read tools still return `QueryResult`.
 
-Внутренний результат дополняет прежние столбцы, строки и ограничения размера:
+The internal result extends the existing columns, rows, and size limits:
 
-| Поле | Значение |
+| Field | Meaning |
 | --- | --- |
-| `row_count` | Число возвращённых строк, сохранённых в ответе. |
-| `update_type` | Классификация оператора от координатора либо `null`. |
-| `update_count` | Число затронутых строк от координатора, включая ноль, либо `null`. |
-| `warnings` | Исходная структура предупреждений: `warningCode: {code, name}` и `message`. |
-| `completion` | `completed` только после успешного конечного ответа координатора. |
+| `row_count` | Number of rows retained in the response. |
+| `update_type` | Statement classification reported by the coordinator, or `null`. |
+| `update_count` | Number of affected rows reported by the coordinator, including zero, or `null`. |
+| `warnings` | Original warning structure: `warningCode: {code, name}` and `message`. |
+| `completion` | `completed` only after a successful terminal response from the coordinator. |
 
-INSERT с результатом `[[2]]` имеет `row_count: 1` и `update_count: 2`.
-INSERT без вставленных строк возвращает `[[0]]` и `update_count: 0`;
-ноль отличается от отсутствующего счётчика. DDL может завершиться без столбцов,
-строк и счётчика. В Trino 484 CALL содержит столбцы `metric_name` и
-`metric_value`, даже если процедура не возвращает строки метрик.
+An INSERT that returns `[[2]]` has `row_count: 1` and `update_count: 2`.
+An INSERT that adds no rows returns `[[0]]` and `update_count: 0`. Zero
+differs from a missing count. DDL can complete without columns, rows, or an
+update count. In Trino 484, CALL returns the `metric_name` and
+`metric_value` columns even when the procedure produces no metric rows.
 
-Счётчик и статистика `FINISHED` сами по себе не подтверждают завершение.
-Выполнение продолжает получать страницы до ответа без `nextUri`; поздняя ошибка
-отменяет успешный исход с ранее полученным счётчиком. Если ограничение результата
-останавливает чтение до такого подтверждения, внутренний API выбрасывает
-`ExecutionError(outcome="outcome_unknown")`. Отмена запроса не подтверждает
-откат и не делает повтор безопасным.
+An update count or `FINISHED` in the statistics does not by itself confirm
+completion. The executor reads pages until it receives a response without
+`nextUri`. A late error supersedes an earlier update count. If a result
+limit prevents the executor from confirming completion, the internal API
+raises `ExecutionError(outcome="outcome_unknown")`. Canceling a query does
+not confirm a rollback or make it safe to retry.
 
-Лимит байтов включает компактный структурированный JSON в UTF-8, включая
-финальные метаданные. При достижении границы сервер учитывает уже полученные
-обновления метаданных; позднее предупреждение может вытеснить только целые
-строки с конца. Если одни метаданные не помещаются после подтверждённого
-завершения, `TRINO_RESULT_LIMIT` сохраняет query ID и сообщает, что результат
-недоступен. Если завершение неизвестно, сохраняются `TRINO_RESULT_INCOMPLETE`
-и `outcome_unknown`. При непрочитанном продолжении в открытой управляемой
-транзакции её ID перестаёт принимать команды, даже если отмена не подтверждена.
+The byte limit covers the compact UTF-8 structured JSON, including final
+metadata. When enforcing the limit, the server includes metadata updates
+it has already received. A late warning can cause it to remove only whole
+rows from the end. If the metadata alone exceeds the limit after confirmed
+completion, `TRINO_RESULT_LIMIT` preserves the query ID and reports that
+the result is unavailable. If completion is unknown, the server reports
+`TRINO_RESULT_INCOMPLETE` and `outcome_unknown`. If an open managed
+transaction has unread result pages, its session ID stops accepting commands
+even when cancellation is unconfirmed.
 
-Координатор передаёт накопительные снимки предупреждений. Коллектор сохраняет
-порядок, учитывает новые предупреждения на поздних страницах и удаляет повторы
-целых объектов. [Тесты метаданных](../tests/test_execution_metadata.py) и
-[тесты выполнения](../tests/test_statement_results.py) проверяют поздние ошибки,
-ранние счётчики, пустые конечные страницы, повторы предупреждений и некорректные
-метаданные. Во всех живых случаях список предупреждений оказался пустым;
-генерация настоящего предупреждения этим запуском не подтверждена.
+The coordinator sends cumulative warning snapshots. The collector preserves
+order, includes new warnings from later pages, and deduplicates whole warning
+objects. [Metadata tests](../tests/test_execution_metadata.py) and
+[statement result tests](../tests/test_statement_results.py) cover late errors,
+early update counts, empty terminal pages, duplicate warnings, and malformed
+metadata. All live cases returned an empty warning list, so this run did not
+verify generation of a real warning.
 
-[Живой сценарий](../scripts/trino_statement_smoke.py) прошёл **94 из 94 проверок
-в восьми случаях** на Trino 484, драйвере 0.341.0 и Python 3.13.14.
-Использован собственный одноразовый стенд с проверенными HTTPS, CA и Basic Auth.
-Все прикладные операторы выполнены через `TrinoClient.execute_statement`;
-отдельные запросы официального драйвера проверили данные Memory и состояние
-целевого запроса.
+The [live smoke test](../scripts/trino_statement_smoke.py) passed **94 of 94
+checks across eight cases** on Trino 484 with driver 0.341.0 and Python
+3.13.14. It used a disposable instance with verified HTTPS, a trusted CA,
+and Basic authentication. Application statements ran through
+`TrinoClient.execute_statement`. Separate official-driver queries verified
+the Memory data and the state of the target query.
 
-| Проверенный случай | Фактический результат |
+| Case | Observed result |
 | --- | --- |
-| SELECT timestamp(12) и VARBINARY | `2024-01-02T03:04:05.123456789012` и `{"base64":"AP8="}`; метаданные изменения отсутствуют. |
-| CREATE SCHEMA и CREATE TABLE | Пустые столбцы и строки; соответствующий `update_type`; счётчик отсутствует. |
-| INSERT нуля и двух строк | `update_count` равен 0 и 2; `row_count` в обоих случаях равен 1; содержимое таблицы проверено отдельно. |
-| CALL kill_query | Только собственный запрос переведён из `RUNNING` в `FAILED`; пустые строки метрик и отсутствующий счётчик. |
-| DROP TABLE и DROP SCHEMA | Пустой результат; соответствующий `update_type`; отсутствие собственной схемы проверено отдельно. |
+| SELECT timestamp(12) and VARBINARY | `2024-01-02T03:04:05.123456789012` and `{"base64":"AP8="}`; no update metadata. |
+| CREATE SCHEMA and CREATE TABLE | Empty columns and rows, the corresponding `update_type`, and no update count. |
+| INSERT of zero and two rows | `update_count` was 0 and 2, respectively. Both responses had `row_count: 1`. The table contents were checked separately. |
+| CALL kill_query | Only the test's own query moved from `RUNNING` to `FAILED`. The procedure returned no metric rows or update count. |
+| DROP TABLE and DROP SCHEMA | Empty result and the corresponding `update_type`. The test confirmed the owned schema was gone. |
 
-Во всех восьми ответах получены `completion: "completed"` и
-`truncated: false`. CALL вернул столбцы `metric_name varchar` и
-`metric_value bigint`. Целевой запрос закрыт; собственная схема удалена.
+All eight responses had `completion: "completed"` and `truncated: false`.
+CALL returned `metric_name varchar` and `metric_value bigint`. The target
+query was closed and the test schema was removed.
 
-Сценарий создаёт случайную схему, отказывается использовать существующую и
-удаляет только собственные объекты. Цель CALL — собственный генерируемый запрос
-TPCH с непрочитанным выводом и конечным сроком выполнения. В отчёте случайные
-SQL-идентификаторы заменены шаблонами; учётные данные, адреса, локальные пути и
-идентификаторы запросов отсутствуют.
+The test generates a random schema name, refuses to use an existing schema,
+and removes only the objects it owns. The CALL targets a TPCH query started
+by the test itself, with unread output and a bounded runtime. The report
+replaces random SQL identifiers with placeholders and omits credentials,
+addresses, local paths, and query IDs.
 
-Для повторения подготовьте [локальный стенд](local-trino.md), затем выполните:
+To reproduce the run, start a [local fixture](local-trino.md), then run:
 
 ```sh
 .venv/bin/python scripts/trino_statement_smoke.py
 ```
 
-Обезличенный результат сохраняется в
+The sanitized result is saved in
 [`evidence/statement-trino-484.json`](evidence/statement-trino-484.json).
-Доказательство ограничено внутренним выполнением, Memory и выбранной системной
-процедурой Trino 484. Оно не подтверждает публичный MCP-доступ к записи,
-поведение всех коннекторов и процедур, безопасность автоматических повторов,
-транзакционные свойства или производительность.
+This evidence covers internal execution, Memory, and the selected Trino
+484 system procedure. It does not establish public MCP write access,
+behavior across all connectors and procedures, safe retries, transaction
+behavior, or performance.
 
-### Таймауты запроса (6.1)
+### Query timeouts (6.1)
 
-`TRINO_QUERY_TIMEOUT_SECONDS` ограничивает время от постановки `execute` в
-очередь worker до чтения результата. Эта же настройка задаёт
-[Trino query_max_run_time](https://trino.io/docs/current/admin/properties-query-management.html#query-max-run-time),
-который включает очередь и планирование на координаторе.
-`TRINO_REQUEST_TIMEOUT_SECONDS` ограничивает отдельный HTTP-обмен; остаток
-общего времени может дополнительно сократить лимит. Ожидание занятого
-managed ID по-прежнему не блокирует: он возвращает busy, другая сессия
-работает независимо. При ожидании свободного worker применяется общий таймаут.
+`TRINO_QUERY_TIMEOUT_SECONDS` covers the time from queuing an `execute`
+worker through reading the result. It also sets Trino's
+[`query_max_run_time`](https://trino.io/docs/current/admin/properties-query-management.html#query-max-run-time),
+which includes coordinator queuing and planning.
+`TRINO_REQUEST_TIMEOUT_SECONDS` caps each HTTP exchange, subject to the
+remaining query time. A busy managed session returns a busy error without
+waiting, and another session can proceed independently. Waiting for an
+execution worker counts toward the overall deadline.
 
-Локальные ошибки `TRINO_QUERY_TIMEOUT` и `TRINO_REQUEST_TIMEOUT` содержат
-доступный query ID. Terminal query error от Trino сохраняет исходный код.
-При незавершённой операции после возможной отправки full-mode SQL используется
-`outcome_unknown`; локальный таймаут не обещает rollback. Сервер не отправляет
-SQL повторно. При наличии у драйвера адреса следующей страницы cursor close
-пытается отменить запрос. Для cleanup действует отдельный короткий бюджет,
-поэтому фактический ответ может прийти после дедлайна выполнения. Сессия с
-неподтверждённым завершением после отправки инвалидируется.
+Local `TRINO_QUERY_TIMEOUT` and `TRINO_REQUEST_TIMEOUT` errors include the
+query ID when available. A terminal error from Trino keeps its original
+code. An incomplete operation after possible full-mode SQL submission
+reports `outcome_unknown`; a local timeout does not guarantee rollback.
+The server does not resubmit SQL. If the driver has the next page URI,
+closing the cursor attempts cancellation. Cleanup has its own short time
+budget, so a response can arrive after the execution deadline. An affected
+session is invalidated when completion cannot be confirmed after submission.

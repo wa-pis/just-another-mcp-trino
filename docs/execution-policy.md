@@ -1,62 +1,70 @@
-# Режим доступа
+# Access mode
 
-`TRINO_ACCESS_MODE` проверяется при запуске. Допустимы только точные значения
-`read-only` и `full`; при отсутствии настройки используется `read-only`.
-Неизвестное значение останавливает запуск до создания MCP-сервера и подключения
-к Trino. Настройка загружается из окружения либо явно указанного `--env-file`;
-окружение имеет приоритет. Файл `.env` автоматически не читается.
+The server validates `TRINO_ACCESS_MODE` at startup. The only valid values
+are `read-only` and `full`; the default is `read-only`. An unknown value
+stops startup before the MCP server is created or a connection to Trino is
+opened. Set the mode in the process environment or in a file passed with
+`--env-file`. Environment variables take precedence, and the server does
+not load `.env` automatically.
 
 ```dotenv
 TRINO_ACCESS_MODE=read-only
 ```
 
-Режим фиксируется после валидации. Это локальная политика MCP, которая не передаётся
-драйверу как параметр подключения или session property Trino. SQL, комментарии,
-значения ячеек и аргументы инструментов не выбирают режим выполнения.
+The mode is fixed after validation. It is an MCP policy and is not passed
+to the driver as a Trino connection setting or session property. SQL,
+comments, cell values, and tool arguments cannot change the execution mode.
 
-## Текущее состояние feature branch
+## Execution behavior
 
-`execute` и `get_capabilities` доступны через MCP в обоих режимах. При явном
-`TRINO_ACCESS_MODE=full` execute принимает исходный SQL для чтения, DML, DDL,
-CALL и административных команд в пределах прав Trino. `get_capabilities`
-показывает активный режим и лимиты без подключения. `execute` без ID использует
-одноразовое подключение. [Управляемая сессия](mcp-sessions.md) позволяет задать
-начальный контекст, сохраняя исходный режим доступа. В full при действительном
-ID доступны USE, SET/RESET SESSION, TIME ZONE, PATH, ROLE, SESSION AUTHORIZATION
-и именованные подготовленные запросы, а также `START TRANSACTION`, `COMMIT`
-и `ROLLBACK`. В read-only и без ID эти команды отклоняются до SQL.
-Сервер проверяет тело `PREPARE ... FROM`: команды изменения
-`query_max_run_time` и транзакционные команды нельзя сохранить под именем.
-Для управления транзакцией передавайте исходный SQL без отдельного массива
-`parameters`. См. [публичный контракт](mcp-execution.md).
+Both modes expose `execute` and `get_capabilities` over MCP. With
+`TRINO_ACCESS_MODE=full`, `execute` accepts native SQL for reads, DML, DDL,
+CALL, and administrative statements, subject to Trino permissions.
+`get_capabilities` reports the active mode and limits without connecting.
+An `execute` call without a session ID uses a fresh connection for that
+statement. A [managed session](mcp-sessions.md) lets you set the initial
+context without changing the configured access mode.
 
-`query` и `explain` сохраняют свой guard в обоих режимах. Распознанный SELECT,
-CTE, set operation или VALUES проходит прежнюю проверку, а мутации, DDL, CALL,
-stateful команды, batch, неизвестная грамматика, EXPLAIN ANALYZE и известные
-connector passthrough functions отклоняются до подключения. Discovery строит
-SQL из quoted identifiers и bound parameters; имена и комментарии не становятся
-инструкциями. Контракты результатов, лимиты и read-only annotations не меняются.
-Права Trino и ограничения connector остаются отдельным уровнем проверки.
+In full mode with a valid session ID, `execute` accepts USE, SET/RESET
+SESSION, TIME ZONE, PATH, ROLE, SESSION AUTHORIZATION, named prepared
+statements, and `START TRANSACTION`, `COMMIT`, and `ROLLBACK`. These commands
+are rejected before SQL submission in read-only mode or without a session
+ID. The server checks the body of `PREPARE ... FROM`: commands that modify
+`query_max_run_time` and transaction commands cannot be stored under a name.
+For transaction control, pass the SQL without a separate `parameters`
+array. See the [public MCP contract](mcp-execution.md).
 
-Внутренние методы `TrinoClient` остаются адаптером официального драйвера;
-граница проверки пользовательского SQL — существующие MCP tool handlers и
-mode-aware [StatementExecutor](native-execution.md) для MCP execute. Настройка
-режима проверяется при каждом вызове execute через этот слой.
+`query` and `explain` apply the same policy in either mode. Recognized
+SELECT, CTE, set-operation, and VALUES queries pass the read check. The
+server rejects mutations, DDL, CALL, stateful statements, batches, unknown
+syntax, EXPLAIN ANALYZE, and known connector passthrough functions before
+connecting. Discovery builds SQL from quoted identifiers and bound
+parameters so that names and comments cannot become instructions. Result
+schemas, limits, and read-only annotations stay the same. Trino permissions
+and connector limits are enforced separately.
 
-## Проверка
+The internal `TrinoClient` methods adapt the official driver. User SQL is
+checked at the existing MCP tool handlers and by the mode-aware
+[StatementExecutor](native-execution.md) for `execute`. That layer checks
+the mode on every `execute` call.
 
-[Тесты конфигурации](../tests/test_config.py) проверяют default, оба режима,
-ошибочные значения без coercion, неизменяемость поля и независимость driver kwargs,
-а также явный dotenv и приоритет окружения.
-[Тесты CLI](../tests/test_cli.py) проверяют передачу режима на запуск и отказ
-до сервера/подключения без вывода секретного неверного значения или stdout.
-[Тесты политики](../tests/test_access_policy.py) подтверждают pre-wire отказ в обоих
-режимах и чтение через настоящий MCP/официальный драйвер с fake coordinator.
-Для нового внутреннего сервиса [N-contract/N-live](native-execution.md)
-проверяют сохранение full SQL, single-statement parser coordinator, binding и
-stateful prefixes. Публичный путь отдельно проверен на [Trino 484](mcp-execution.md)
-и в [stdio/wire тестах](../tests/test_mcp_execute.py).
+## Verification
 
-Полная область будущей политики описана в
-[execution-policy spec](../openspec/changes/enable-full-trino-compatibility/specs/execution-policy/spec.md),
-фактические статусы — в [матрице](compatibility-matrix.md).
+[Configuration tests](../tests/test_config.py) cover the default, both modes,
+strict validation, immutability, separation from driver kwargs, explicit
+dotenv loading, and environment precedence. [CLI tests](../tests/test_cli.py)
+check that the mode reaches startup and invalid values stop startup before
+the server or a connection is created, without exposing the invalid secret
+value or writing to stdout. [Policy tests](../tests/test_access_policy.py)
+confirm that prohibited SQL is rejected before transmission in both modes.
+They also verify reads through real MCP and the official driver with a
+test coordinator.
+
+[N-contract and N-live](native-execution.md) check the internal executor's
+preservation of full SQL, the coordinator's single-statement parser, binding,
+and stateful prefixes. The public path is tested separately on
+[Trino 484](mcp-execution.md) and in
+[MCP stdio protocol tests](../tests/test_mcp_execute.py).
+
+See the [execution policy specification](../openspec/changes/enable-full-trino-compatibility/specs/execution-policy/spec.md)
+and the [compatibility matrix](compatibility-matrix.md) for coverage status.

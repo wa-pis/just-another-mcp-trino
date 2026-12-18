@@ -1,834 +1,854 @@
-# Матрица совместимости с Trino 484
+# Trino 484 compatibility matrix
 
-Снимок на 2026-12-18 для **0.2.0**, подготовленной по OpenSpec
-`enable-full-trino-compatibility` (`b760250`). Историческая база 0.1.1 (`dace483`)
-сохранена для сравнения. Матрица дополнена проверками
-scalar/recursive/MAP/opaque результатов задач 2.1–2.4, metadata/completion в 2.5,
-публичным stateless MCP execution в 3.1–3.5, начальным контрактом сессий в 4.1,
-квотами и сроком жизни в 4.2, изменениями контекста в 4.3, подготовленными
-операторами в 4.4, явными транзакциями в 4.5 и их завершением при освобождении
-управляемых сессий в 4.6. Настройки подключения и проверка секретов дополнены в 5.1,
-режимы аутентификации — в 5.2, OAuth2 — в 5.3, Kerberos/GSSAPI — в 5.4,
-spooling — в 5.5, таймауты запросов — в 6.1, отмена MCP-вызовов — в 6.2,
-классификация ошибок выполнения — в 6.3, неподтверждённая запись и COMMIT — в 6.4,
-ограничения результата — в 6.5, общая параллельность и штатное закрытие — в 6.6.
-В 7.1 корпус повторён на текущей реализации: [сводка](evidence/live-corpus-trino-484.json)
-и [команды](live-corpus.md). В 7.2 отдельно повторено [сравнение с Akko](comparison.md#current-checkout-comparison).
-Foundation write cases используют прямой driver, value probes — read-only MCP,
-E-live/N-live — внутренние методы TrinoClient/StatementExecutor. X-live проверяет
-публичный stateless execute через stdio на `73e8d3e`. SES-contract и SES-live
-отдельно проверяют начальный контекст и владение сессией на этапе 4.1.
-SES-limits-contract относится к ограничениям сессий в 4.2; SES-state-contract
-и SES-state-live — к SQL-командам контекста в 4.3; SES-prepared-contract и
-SES-prepared-live — к подготовленным операторам в 4.4; SES-tx-contract и
-SES-tx-live — к явным транзакциям в 4.5; SES-cleanup-contract и SES-cleanup-live —
-к освобождению управляемых сессий в 4.6; CON-config-contract и CON-config-live —
-к начальным настройкам подключения и защите extra credentials в 5.1;
-CON-auth-contract и CON-auth-live — к аутентификации в 5.2,
-CON-oauth-contract — к OAuth2 в 5.3, CON-negotiate-contract — к Kerberos/GSSAPI
-в 5.4, CON-spool-contract и CON-spool-live — к протоколам результатов в 5.5.
-DEADLINE-contract/live относятся к 6.1, CANCEL-contract/live — к 6.2,
-ERROR-contract — к 6.3, WRITE-FAULT-contract/live — к 6.4, LIMIT-contract — к 6.5,
-LOAD-contract — к 6.6; CORPUS-live — к 7.1; AKKO-live — к 7.2; PY-contract — к 7.3;
-DOC-live — к 7.4; PKG-contract и PKG-live — к 7.5.
-Строка матрицы не заменяет проверку задачи.
+This is the 2026-12-18 snapshot for **0.2.0**, prepared under the OpenSpec
+change `enable-full-trino-compatibility` (`b760250`). The 0.1.1 baseline
+(`dace483`) is kept for comparison.
 
-## Версии и границы доказательств
+The matrix covers scalar, recursive, MAP, and opaque results (2.1–2.4);
+metadata and completion (2.5); stateless MCP execution (3.1–3.5); and managed
+sessions, from initial context through quotas, lifetime, context changes,
+prepared statements, transactions, and cleanup (4.1–4.6). Tasks 5.1–5.5 cover
+connection settings, secret handling, authentication, OAuth2, Kerberos/GSSAPI,
+and spooling. Tasks 6.1–6.6 cover deadlines, cancellation, error classification,
+ambiguous writes and COMMIT, result budgets, concurrency, and shutdown. See
+the [corpus report](evidence/live-corpus-trino-484.json) and
+[reproduction commands](live-corpus.md) for task 7.1, and the separate
+[Akko rerun](comparison.md#current-checkout-comparison) for task 7.2.
 
-| Компонент | Проверенная база / цель | Граница утверждения |
+Foundation write cases use the driver directly; value probes use read-only
+MCP. E-live and N-live exercise internal TrinoClient and StatementExecutor
+methods. X-live exercises public stateless `execute` over stdio on `73e8d3e`.
+SES-contract and SES-live cover initial context and session ownership (4.1);
+SES-limits-contract covers limits (4.2). The SES-state, SES-prepared, SES-tx,
+and SES-cleanup evidence pairs cover context changes, prepared statements,
+transactions, and session cleanup (4.3–4.6). The CON-config and CON-auth
+evidence pairs cover initial connection settings and credential isolation
+(5.1) and authentication (5.2). CON-oauth-contract, CON-negotiate-contract,
+and CON-spool-contract/live cover 5.3–5.5. DEADLINE-, CANCEL-, ERROR-,
+WRITE-FAULT-, LIMIT-, and LOAD- evidence covers 6.1–6.6 respectively.
+CORPUS-live, AKKO-live, PY-contract, DOC-live, and PKG-contract/live cover
+7.1–7.5. A matrix row does not replace the task's acceptance check.
+
+## Versions and evidence scope
+
+| Component | Tested baseline or target | Scope |
 | --- | --- | --- |
-| Сервер | Пакет 0.2.0 (`10a6c54`); историческая база 0.1.1 (`dace483`) | Шесть прежних read tools плюс execute/get_capabilities и open_session/close_session. Direct JSON; одноразовое подключение по умолчанию, повторное использование по `session_id`. На живом стенде проверены stateless full mode, начальный контекст read-only, обновления контекста, подготовленные операторы, явные транзакции и ROLLBACK при освобождении managed full сессий. Квоты и конкуренция проверяются отдельно контрактными тестами. Основной live corpus проверял исходники ветки; PKG-live отдельно проверяет установленный пакет 0.2.0. |
-| Trino | 484 | B-live: локальный TPCH `tiny`, HTTPS/Basic через MCP. F-live: отдельная disposable Memory/TPCH/system fixture через прямой driver. Это не сертификат других версий, connector или производственной нагрузки. |
-| Официальный Python driver | Установлен `trino==0.341.0`, диапазон проекта `>=0.341,<0.342` | [Релиз 0.341.0](https://pypi.org/project/trino/0.341.0/) объявляет Python >=3.11. Поддержка функции драйвером не означает, что MCP-сервер уже предоставляет её. |
-| MCP | Установлен SDK 2.3.0, stdio | Серверный HTTP hosting MCP не входит в этот change. HTTP-протокол Trino рассматривается отдельно. |
-| Python рабочего окружения | CPython 3.11.15, 3.12.13, 3.13.14, 3.14.6 | PY-contract: базовый pytest, статические проверки и stdio wire tests из checkout. Версии и среды — в разделе [Python и поставка](#python-и-поставка). PKG-contract: отдельные чистые установки wheel и sdist на тех же версиях. |
+| Server | Package 0.2.0 (`10a6c54`); historical baseline 0.1.1 (`dace483`) | The six existing read tools plus `execute`, `get_capabilities`, `open_session`, and `close_session`. Direct JSON by default, with a connection per call unless a `session_id` is reused. Live tests cover stateless full mode, initial read-only context, context updates, prepared statements, explicit transactions, and ROLLBACK when a managed full session is released. Contract tests cover quotas and concurrency separately. The main live corpus used the checkout; PKG-live tests installed 0.2.0 separately. |
+| Trino | 484 | B-live uses local TPCH `tiny` with HTTPS Basic over MCP. F-live uses a separate disposable Memory/TPCH/system fixture through the driver. This does not certify other versions, connectors, or production loads. |
+| Official Python driver | `trino==0.341.0`; project range `>=0.341,<0.342` | [Release 0.341.0](https://pypi.org/project/trino/0.341.0/) requires Python >=3.11. Driver support does not by itself mean the MCP server exposes a feature. |
+| MCP | SDK 2.3.0, stdio | MCP over hosted HTTP is outside this change. The Trino HTTP protocol is covered separately. |
+| Python | CPython 3.11.15, 3.12.13, 3.13.14, 3.14.6 | PY-contract covers pytest, static checks, and stdio wire tests from the checkout. See [Python and packaging](#python-and-packaging). PKG-contract uses separate clean wheel and sdist installs on the same versions. |
 
-Официальные страницы `/current/`, приведённые ниже, при проверке 2026-12-16
-помечены **Trino 484**. Для устойчивой привязки доступны исходники документации
-[типов в теге 484](https://github.com/trinodb/trino/blob/484/docs/src/main/sphinx/language/types.md)
-и [REST-протокола в теге 484](https://github.com/trinodb/trino/blob/484/docs/src/main/sphinx/develop/client-protocol.md).
-При обновлении целевой версии нужно повторить probes, а не переносить статусы.
+The official `/current/` pages linked here were labeled **Trino 484** on
+2026-12-16. For stable references, use the tagged [type documentation](https://github.com/trinodb/trino/blob/484/docs/src/main/sphinx/language/types.md)
+and [REST protocol](https://github.com/trinodb/trino/blob/484/docs/src/main/sphinx/develop/client-protocol.md).
+Rerun the probes before carrying these statuses forward to another version.
 
-## Значения статусов
+## Status definitions
 
-| Статус | Необходимое доказательство |
+| Status | Required evidence |
 | --- | --- |
-| `verified-live` | Наблюдаемый результат реального Trino с указанными версиями, connector и конкретным сценарием. |
-| `verified-contract` | Unit / fake-coordinator / реальный MCP-driver contract test; среда и границы явно указаны. Это не live-интеграция. |
-| `available-unverified` | Возможность есть в документации или существующем пути кода, но нужный сценарий не проверен. |
-| `known-gap` | Требуемого API, поведения, codec или необходимого доказательства пока нет; указан следующий acceptance check. |
-| `not-available` | Проверенная конфигурация/version/connector действительно не предоставляет возможность; требуется фактическая причина. |
-| `protocol-limited` | Подтверждено ограничение wire-представления; сохранённое tagged raw не выдаётся за структурное декодирование. |
-| `failed` | Выполненный acceptance check получил неожиданный результат; нужны команда, среда и безопасная диагностика. |
+| `verified-live` | Observed on a real Trino instance, with versions, connector, and scenario recorded. |
+| `verified-contract` | A unit, fake-coordinator, or real MCP/driver contract test with an explicit scope. |
+| `available-unverified` | The feature is documented or implemented, but the relevant scenario has not been tested. |
+| `known-gap` | The API, behavior, codec, or required proof is missing; a next acceptance check is identified. |
+| `not-available` | The tested configuration, version, or connector does not provide the feature; the reason is known. |
+| `protocol-limited` | The wire representation imposes a confirmed limit. Tagged raw output does not count as structured decoding. |
+| `failed` | The acceptance check returned an unexpected result; include the command, environment, and safe diagnostics. |
 
-В исходном снимке нет оснований присваивать непроверенному составному ключу
-`protocol-limited` или отсутствующему модулю `not-available` только по догадке.
-Неоднородная строка явно разделяет доказанную часть и оставшийся gap.
+An untested composite key is not enough to claim `protocol-limited`, and a
+missing module is not enough to claim `not-available`. Mixed rows distinguish
+verified behavior from remaining gaps.
 
-## Существующие доказательства
+## Existing evidence
 
-- **PKG-contract** — [проверка дистрибутивов](../scripts/check_package_artifacts.sh)
-  и [MCP stdio smoke](../scripts/trino_installed_package_smoke.py), версия 0.2.0.
-  Wheel и sdist устанавливаются в разные чистые окружения вне checkout.
-  Проверяются версия, точка входа, зависимости без optional auth extras,
-  точный `timestamp(12)`, отказ записи до отправки SQL в read-only и native
-  CREATE/INSERT в `full` через локальный HTTP wire fixture. Матрица ниже.
-- **PKG-live** — оба установленных артефакта на CPython 3.13.14 (macOS arm64)
-  отдельно прошли по 32 проверки, 11 вызовов MCP и одному `tools/list` на
-  disposable Trino 484 с HTTPS Basic. Проверены точный `timestamp(12)`, отказ
-  записи в read-only и через legacy query даже в full, а также нативные
-  CREATE/INSERT/SELECT/DROP в отдельном namespace Memory. INSERT подтвердил
-  `update_count=1`, чтение вернуло 42. Эта проверка не заменяет live corpus.
-- **CODEX-PYPI-live** — [отчёт прогона](evidence/codex-pypi-020-trino-484.json):
-  Codex App Server 0.179.0-alpha.5.1 запустил по stdio пакет 0.2.0 из PyPI.
-  На одноразовом локальном Trino 484 с HTTPS Basic в режиме `full` выполнены
-  `CREATE SCHEMA`, `CREATE TABLE`, `ALTER TABLE` и `DROP` в каталоге Memory.
-  `INSERT` вернул `update_count=2`; две строки подтвердило отдельное подключение.
-  `CALL system.runtime.kill_query` завершил собственный тестовый запрос:
-  `RUNNING` → `FAILED` с `ADMINISTRATIVELY_KILLED`. Схема и стенд удалены.
-  Проверка относится к App Server и этому стенду.
-- **CODEX-PYPI-HIVE-live** — [отчёт прогона](evidence/codex-pypi-020-hive-trino-484.json):
-  пакет 0.2.0 из PyPI через Codex App Server 0.179.0-alpha.5.1 на отдельном
-  Trino 484 с Hive file metastore и HTTPS Basic. В двух управляемых сессиях
-  каждый `INSERT` подтвердил одну записанную строку. Независимое подключение
-  увидело `[]` до `COMMIT` и `[[1]]` после; до и после `ROLLBACK` — `[[1]]`.
-  Trino зарегистрировал один `COMMIT` и один `ROLLBACK` со статусом `FINISHED`.
-  Сессии закрыты, явных транзакций не осталось, тестовая схема и стенд удалены.
-- **CODEX-PYPI-HIVE-CLOSE-live** — [отчёт прогона](evidence/codex-pypi-020-hive-close-trino-484.json):
-  пакет 0.2.0 из PyPI через Codex App Server 0.179.0-alpha.5.1 на отдельном
-  Trino 484 с Hive file metastore и HTTPS Basic. После `INSERT` в открытой
-  транзакции `close_session` вернул `{"closed": true}`. Trino зарегистрировал
-  ровно один `ROLLBACK` со статусом `FINISHED`; открытых транзакций не осталось.
-  Независимый `SELECT` увидел прежнюю строку, а новая не сохранилась.
-  Повторное использование `session_id` отклонено до отправки SQL в Trino.
-- **CODEX-PYPI-HIVE-EOF-live** — [отчёт прогона](evidence/codex-pypi-020-hive-eof-trino-484.json):
-  `INSERT` в управляемой сессии выполнен через Codex App Server 0.179.0-alpha.5.1
-  и пакет 0.2.0 из PyPI на отдельном Trino 484 с Hive file metastore и HTTPS Basic.
-  После контролируемого EOF на `stdin` MCP-процесс завершился с кодом `0`.
-  Вызовов `close_session` не было. Trino подтвердил один `ROLLBACK` со статусом
-  `FINISHED`. Команд `COMMIT` не было, открытых транзакций не осталось. Независимый `SELECT`
-  до и после EOF вернул `[[1]]`: незавершённая вставка не сохранилась.
-- **CODEX-PYPI-AUTH-live** — [отчёт прогона](evidence/codex-pypi-020-auth-trino-484.json):
-  Codex App Server 0.179.0-alpha.5.1 запустил по stdio пакет 0.2.0 из PyPI
-  в `read-only` на двух отдельных локальных Trino 484 с HTTPS и доверенным CA.
-  На первом OAuth2 authorization code прошёл через Keycloak 26.4.7: два вызова
-  `query` дали два входа, два `execute` в одной управляемой сессии — один
-  вход и успешный `close_session`. Тестовый браузерный помощник дошёл до формы
-  входа и получил HTTP 200 от callback Trino. При отключённом браузере Codex
-  получил ошибку MCP с подсказкой включить вход, помощник не запустился.
-  На втором стенде `kerberos` и `gssapi` выполнили по два запроса с билетом
-  локального MIT KDC и отказали при пустом кеше. Во всех успешных запросах
-  подтверждены `current_user` и версия Trino. Стенды удалены, `trino-local`
-  остался в `read-only`.
-- **CODEX-PYPI-JWT-MTLS-live** — [отчёт прогона](evidence/codex-pypi-020-jwt-mtls-trino-484.json):
-  Codex App Server 0.179.0-alpha.5.1 запустил по stdio wheel 0.2.0 из PyPI
-  в `read-only` на двух отдельных локальных HTTPS-стендах Trino 484.
-  На каждом `query` и `execute` в управляемой сессии подтвердили
-  `current_user` и версию Trino; сессии закрылись.
-  На стенде JWT действительный RS256-токен принят. Без токена, при неверном
-  `issuer` или `audience` и после истечения срока действия Trino вернул
-  HTTP 401. На стенде mTLS доверенный клиентский сертификат принят. Без
-  сертификата Trino вернул HTTP 401, а сертификат с тем же именем от
-  недоверенного CA был отклонён во время TLS-рукопожатия. В Codex `execute`
-  вернул `TRINO_AUTHENTICATION_ERROR` для отказов HTTP 401 и
-  `TRINO_TLS_ERROR` для отказа TLS; ни один отказ не вернул ID запроса.
-  Стенды удалены, `trino-local` остался в `read-only`.
-- **DOC-live** — [README](../README.md), [настройка](configuration.md),
-  [миграция](migration.md), [JSON-кодеки](result-codecs.md). В 7.4 разобраны
-  конфигурации Codex/Claude Desktop, их команды выполнены через MCP stdio
-  с `uv run --locked` на одном disposable Trino 484 с HTTPS Basic.
-  59 проверок, 25 вызовов инструментов и один `tools/list`: read-only default,
-  явный full opt-in, точный timestamp(12) и связывание отрицательной даты,
-  CREATE/INSERT/SELECT/DROP в отдельной Memory-схеме, транзакция чтения TPCH
-  с закрытием сессии, явный dotenv и приоритет окружения.
-  Проверены команды из конфигураций, а не интерфейсы приложений.
-- **B-live** — [зафиксированное сравнение 0.1.1 с Akko](comparison.md): 22 MCP-вызова
-  на сервер, 96/96 assertions суммарно после исправления временных типов;
-  отдельные typed/VARCHAR temporal probes и вложенный SELECT. Число assertions
-  не равно числу SQL-запросов и не доказывает покрытие всех требований.
-- **AKKO-live** — [повторное сравнение](comparison.md#current-checkout-comparison),
-  [отчёт](evidence/akko-comparison-trino-484.json) и
-  [runner](../scripts/trino_mcp_akko_comparison.py): `408fac7` и Akko 0.10.2 на
-  одном Trino 484, TPCH `tiny`, с HTTPS Basic и общим контекстом `tpch`/UTC без
-  схемы по умолчанию. На сервер: один `tools/list`, 19 вызовов инструментов
-  (15 принимают SQL, 4 получают метаданные). Наш сервер прошёл 105 проверок,
-  Akko — 106; число проверок не измеряет скорость и не является рейтингом.
-  Оба сохранили проверенные значения и применили лимиты; форматы, метаданные
-  и признаки ошибок различаются. Фактические отправки SQL и время не измерялись.
-- **CORPUS-live** — [повторная проверка текущей реализации](evidence/live-corpus-trino-484.json)
-  на собственных контейнерах Trino 484. Отчёт и [воспроизведение](live-corpus.md)
-  разделяют MCP stdio, DBAPI/HTTP и локальные TLS-контракты. Включены оба
-  режима, типы, SQL, изоляция сессий, Hive commit/rollback, четыре режима
-  доставки результатов, Basic/none, таймауты, отмена и потеря ответа после
-  записи. Здесь же перечислены непроверенные внешние интеграции и границы
-  коннекторов и протокола.
-- **B-contract** — существующие [тесты клиента](../tests/test_client.py),
-  [SQL policy](../tests/test_sql.py), [сервера](../tests/test_server.py),
-  [конфигурации](../tests/test_config.py), [CLI](../tests/test_cli.py),
-  [преобразования значений](../tests/test_values.py) и
-  [реального driver/MCP с fake coordinator](../tests/test_end_to_end.py).
-  Базовые 152 теста повторно прошли за 3.28 s на CPython 3.13.14. Этот результат
-  относится к baseline и не присваивается полной новой suite автоматически.
-- **F-live** — [foundation evidence](evidence/foundation-trino-484.json) и
-  [воспроизводимые команды](local-trino.md): новый локальный Trino 484, CPython
-  3.13.14, driver 0.341.0; вызовы непосредственно через официальный driver,
-  **без MCP execute/session API**. Образ `trinodb/trino:484`, image ID
+- **PKG-contract** — [Artifact checks](../scripts/check_package_artifacts.sh)
+  and [MCP stdio smoke test](../scripts/trino_installed_package_smoke.py) for
+  0.2.0. Wheel and sdist are installed in separate clean environments outside
+  the checkout. Checks cover version, entry point, dependencies without
+  optional auth extras, exact `timestamp(12)`, read-only rejection before
+  SQL reaches the wire, and native CREATE/INSERT in `full` on a local HTTP
+  wire fixture.
+- **PKG-live** — Each installed artifact passed 32 assertions, 11 tool calls,
+  and one `tools/list` on CPython 3.13.14 (macOS arm64) and disposable Trino
+  484 with HTTPS Basic. The run covered exact `timestamp(12)`, rejection of
+  writes in read-only mode and through legacy `query` even in full mode, and
+  native CREATE/INSERT/SELECT/DROP in a separate Memory namespace. INSERT
+  reported `update_count=1`; SELECT returned 42. This does not replace the
+  live corpus.
+- **CODEX-PYPI-live** — [Run report](evidence/codex-pypi-020-trino-484.json):
+  Codex App Server 0.179.0-alpha.5.1 launched PyPI 0.2.0 over stdio. On local
+  Trino 484 with HTTPS Basic and `full`, CREATE SCHEMA, CREATE TABLE, ALTER
+  TABLE, and DROP succeeded in Memory. INSERT reported `update_count=2`
+  and a separate connection verified both rows. `CALL system.runtime.kill_query`
+  changed its own test query from `RUNNING` to `FAILED` with
+  `ADMINISTRATIVELY_KILLED`. The test schema and fixture were removed.
+- **CODEX-PYPI-HIVE-live** — [Run report](evidence/codex-pypi-020-hive-trino-484.json):
+  PyPI 0.2.0 via Codex App Server 0.179.0-alpha.5.1, Trino 484 with a Hive
+  file metastore and HTTPS Basic. In two managed sessions, each INSERT
+  reported one updated row. A separate connection read `[]` before COMMIT
+  and `[[1]]` after it, and `[[1]]` both before and after ROLLBACK. Trino
+  reported one COMMIT and one ROLLBACK as `FINISHED`. The sessions closed
+  with no remaining transactions; the test schema and fixture were removed.
+- **CODEX-PYPI-HIVE-CLOSE-live** — [Run report](evidence/codex-pypi-020-hive-close-trino-484.json):
+  the same Codex and package versions, separate Trino 484, Hive file
+  metastore, and HTTPS Basic. After INSERT in an open transaction,
+  `close_session` returned `{"closed": true}`. Trino recorded exactly one
+  `FINISHED` ROLLBACK and no remaining transaction. An independent SELECT
+  found only the original row. Reusing the session ID failed before any SQL
+  was sent to Trino.
+- **CODEX-PYPI-HIVE-EOF-live** — [Run report](evidence/codex-pypi-020-hive-eof-trino-484.json):
+  the same Codex and package versions, separate Trino 484, Hive file
+  metastore, and HTTPS Basic. After INSERT in a managed session, controlled
+  stdin EOF caused the MCP process to exit with code 0 without
+  `close_session`. Trino recorded one `FINISHED` ROLLBACK, no COMMIT, and no
+  remaining transaction. An independent SELECT returned `[[1]]` both before
+  and after EOF: the uncommitted row did not persist.
+- **CODEX-PYPI-AUTH-live** — [Run report](evidence/codex-pypi-020-auth-trino-484.json):
+  Codex App Server 0.179.0-alpha.5.1 launched PyPI 0.2.0 over stdio in
+  read-only mode against two local Trino 484 fixtures using HTTPS with a
+  trusted CA. On the first, OAuth2 authorization code flow worked with
+  Keycloak 26.4.7: two `query` calls needed two sign-ins, but two `execute`
+  calls in one managed session needed one sign-in and the session closed
+  successfully. A test browser helper reached the sign-in form and received
+  HTTP 200 from the Trino callback. With the browser disabled, Codex received
+  an MCP error advising how to enable sign-in; the helper did not start. On
+  the second fixture, `kerberos` and `gssapi` each ran two queries with a
+  ticket from a local MIT KDC and refused an empty ticket cache. Successful
+  queries verified `current_user` and the Trino version. The fixtures were
+  removed; `trino-local` stayed read-only.
+- **CODEX-PYPI-JWT-MTLS-live** — [Run report](evidence/codex-pypi-020-jwt-mtls-trino-484.json):
+  Codex App Server 0.179.0-alpha.5.1 launched the PyPI 0.2.0 wheel over stdio
+  in read-only mode against two independent local HTTPS Trino 484 fixtures.
+  On both, `query` and managed `execute` verified `current_user` and the
+  Trino version; sessions closed. The JWT fixture accepted a valid RS256
+  token and returned HTTP 401 for a missing token, wrong issuer or audience,
+  and expiry. The mTLS fixture accepted a trusted client certificate,
+  returned HTTP 401 without a certificate, and rejected the same subject
+  from an untrusted CA during the TLS handshake. Codex `execute` returned
+  `TRINO_AUTHENTICATION_ERROR` for HTTP 401 and `TRINO_TLS_ERROR` for
+  the TLS rejection. None returned a query ID. The fixtures were removed;
+  `trino-local` stayed read-only.
+- **CODEX-PYPI-SPOOL-MINIO-live** — [Run report](evidence/codex-pypi-020-spooling-minio-trino-484.json):
+  Codex App Server 0.179.0-alpha.5.1 used the PyPI 0.2.0 wheel against a
+  separate Trino 484 with MinIO and `COORDINATOR_PROXY`. The direct baseline
+  and the `json`, `json+lz4`, and `json+zstd` spool modes returned the same
+  72 rows, seven typed columns, and result digest, including exact
+  `TIMESTAMP(12)` and no truncation. Trino confirmed each encoding and
+  disabled inline segments. MinIO recorded no object operations for direct
+  and six puts, gets, and deletes per spool mode, with no errors. This
+  confirms actual object retrieval through the coordinator; it does not
+  cover direct client access to object storage, worker redirects, SSE-C,
+  or performance.
+- **DOC-live** — [README](../README.md), [configuration](configuration.md),
+  [migration](migration.md), and [JSON codecs](result-codecs.md). In task
+  7.4, commands from the Codex and Claude Desktop configurations ran over
+  MCP stdio with `uv run --locked` on one disposable Trino 484 with HTTPS
+  Basic. 59 assertions, 25 tool calls, and one `tools/list` covered the
+  read-only default, explicit full opt-in, exact timestamp(12) and negative
+  date binding, CREATE/INSERT/SELECT/DROP in an isolated Memory schema,
+  a TPCH read transaction and session close, explicit dotenv loading, and
+  environment precedence. This run checked the configuration commands.
+- **B-live** — [Recorded 0.1.1 comparison with Akko](comparison.md): 22 MCP
+  calls per server, 96/96 assertions total after the temporal fix, with
+  typed and VARCHAR temporal probes and nested SELECT. Assertion counts
+  are not SQL counts and do not imply exhaustive coverage.
+- **AKKO-live** — [Rerun](comparison.md#current-checkout-comparison),
+  [report](evidence/akko-comparison-trino-484.json), and
+  [runner](../scripts/trino_mcp_akko_comparison.py). Commit `408fac7` and
+  Akko 0.10.2 shared Trino 484, TPCH `tiny`, HTTPS Basic, catalog `tpch`,
+  UTC, and no default schema. One `tools/list` and 19 tool calls per server
+  (15 accept SQL, four return metadata). This server passed 105 assertions,
+  Akko 106; these are neither timings nor rankings. Both preserved the
+  tested values and enforced limits. Formats, metadata, and error signals
+  differ. Wire SQL submission counts and timings were not measured.
+- **CORPUS-live** — [Current implementation rerun](evidence/live-corpus-trino-484.json)
+  on owned Trino 484 containers. The report and [reproduction guide](live-corpus.md)
+  separate MCP stdio, DBAPI/HTTP, and local TLS contracts. Coverage includes
+  both modes, types, SQL, session isolation, Hive commit/rollback, four result
+  delivery modes, Basic/none, deadlines, cancellation, and a lost response
+  after a write. The report lists untested external integrations and
+  connector and protocol limits.
+- **B-contract** — Existing [client](../tests/test_client.py),
+  [SQL policy](../tests/test_sql.py), [server](../tests/test_server.py),
+  [configuration](../tests/test_config.py), [CLI](../tests/test_cli.py),
+  [value conversion](../tests/test_values.py), and
+  [driver/MCP integration with a fake coordinator](../tests/test_end_to_end.py)
+  tests. These 152 baseline tests reran in 3.28 s on CPython 3.13.14. The
+  count and timing do not describe the expanded suite.
+- **F-live** — [Foundation evidence](evidence/foundation-trino-484.json) and
+  [commands](local-trino.md): local Trino 484, CPython 3.13.14, driver 0.341.0.
+  Calls went directly through the official driver without the MCP session or
+  `execute` API. Image `trinodb/trino:484`, image ID
   `sha256:0d22d9d4333a49dbb3194118d9a14e6726ed90f7eb76afdfe883df90a8b6ece1`.
-  SQL проверен с TLS verification и Basic; отсутствие credentials и неверный
-  пароль дают 401. Это не успешный live-профиль без авторизации.
-- **F-contract** — отдельно прошли 9 safety unit cases новой fixture в
-  [test_local_fixture.py](../tests/test_local_fixture.py). Общая foundation suite:
-  **184 passed / 3.25 s** (152 baseline + 23 protocol + 9 fixture), см.
-  [progress](../openspec/changes/enable-full-trino-compatibility/progress.md).
-- **P-contract** — [protocol inventory](protocol-compatibility.md): 23 исходных
-  [wire/MCP cases](../tests/test_protocol_contract.py), 20 новых
-  [interval cases](../tests/test_interval_protocol.py), включая два scoped IPv6,
-  и 4 проверки [production TLS/session cleanup](../tests/test_result_session_client.py).
-  Все 47 прошли. ResultSession с PARAMETRIC_INTERVAL включён в connection factory;
-  Исторический SqlPathSession проверен отдельно. Production PATH подключён в
-  4.3 через ResultSession, см. SES-state-contract. Driver headers/pages/errors
-  и публичный transaction lifecycle драйвера проверены отдельно от managed MCP.
-- **S-live** — [scalar report](evidence/scalar-trino-484.json) и
-  [воспроизведение](scalar-compatibility.md): 30/30 MCP-вызовов, 15 групп × 2
-  профиля; 150 scalar columns на профиль, всего 300 значений. Standard: cap 100
-  rows / 100000 bytes, query/request 30/10 s; bounded: 1 row / 8192 bytes,
-  20/5 s. Все результаты без truncation. Четыре temporal семейства прошли каждый
-  P=0..12 с независимой проверкой округления; stock-driver reference отдельно
-  подтвердил legacy interval metadata и потерю дроби без capability.
-- **S-contract** — [два scalar wire/MCP tests](../tests/test_scalar_contract.py):
-  38 columns с настоящими wire JSON values и тот же набор typed NULL;
-  проверены declared types, две страницы и PARAMETRIC_INTERVAL request header.
-- **R-live** — [recursive report](evidence/recursive-trino-484.json), команда
-  `.venv/bin/python scripts/trino_recursive_smoke.py`: 5/5 live SELECT cases,
-  31/31 проверок. Trino 484, driver 0.341.0, Python 3.13.14, TLS+Basic,
-  настоящий stdio MCP и direct-driver reference; cap 10 rows / 8192 bytes.
-  ARRAY/ROW проверены с duplicate/quoted/unnamed fields, NULL/empty и timestamp(12).
-  qdigest подтверждён только как raw base64 рядом с typed siblings.
-- **R-contract** — два новых [recursive driver/MCP tests](../tests/test_recursive_results.py)
-  и существующие codec tests проверяют точное вложенное преобразование.
-- **M-live** — [MAP report](evidence/map-trino-484.json), воспроизведение
-  `.venv/bin/python scripts/trino_map_smoke.py`: **92/92 MCP calls**, 46 cases ×
-  2 profiles (standard 100 rows/100000 bytes, bounded 1 row/8192 bytes),
-  70 value results и 22 ожидаемые ошибки. Отдельно **14 raw probes**: 8 exact
-  representations, 4 actual collisions ARRAY/ROW/MAP/VARIANT с cardinality=2 и
-  duplicate object field names, 2 native limitations. Итог повторён после
-  direct-only negotiation fix. P4 key native error дополнительно подтверждён
-  через seeded column в O-live и отдельным full execute в CORPUS-live.
-- **M-contract** — 6 [wire/MCP MAP cases](../tests/test_map_contract.py):
-  14 MAP columns плюс SQL NULL и четыре first/late nested/top collision cases;
-  query ID, MCP isError и single submission. Ещё **26 guard/codec cases** в
-  [test_result_protocol.py](../tests/test_result_protocol.py) проверяют privacy,
+  SQL passed with TLS verification and Basic auth; absent credentials and a
+  wrong password received 401. This does not verify a healthy no-auth profile.
+- **F-contract** — Nine fixture [safety unit tests](../tests/test_local_fixture.py)
+  passed. The full foundation suite had **184 passes in 3.25 s** (152
+  baseline, 23 protocol, and nine fixture). See the [progress log](../openspec/changes/enable-full-trino-compatibility/progress.md).
+- **P-contract** — [Protocol inventory](protocol-compatibility.md): 23
+  [wire/MCP cases](../tests/test_protocol_contract.py), 20
+  [interval cases](../tests/test_interval_protocol.py) including two scoped
+  IPv6 cases, and four [TLS and cleanup checks](../tests/test_result_session_client.py).
+  All 47 passed. The connection factory uses ResultSession with
+  PARAMETRIC_INTERVAL. The historical SqlPathSession was tested separately;
+  production PATH uses ResultSession from task 4.3 onward (SES-state-contract).
+  Driver headers, pages, errors, and its public transaction lifecycle were
+  tested separately from managed MCP sessions.
+- **S-live** — [Scalar report](evidence/scalar-trino-484.json) and
+  [reproduction guide](scalar-compatibility.md): 30/30 MCP calls, 15 groups
+  across two profiles, and 150 scalar columns per profile (300 values).
+  Standard: 100 rows/100000 bytes, query/request 30/10 s. Bounded: one
+  row/8192 bytes, 20/5 s. Neither truncated. All four temporal families passed
+  every precision P=0..12 with independent rounding checks. The unmodified
+  driver reference confirmed legacy interval metadata and loss of fractional
+  precision without the capability.
+- **S-contract** — Two [scalar wire/MCP tests](../tests/test_scalar_contract.py):
+  38 columns with actual wire JSON values and the same set of typed NULLs.
+  Checked declared types, two pages, and the PARAMETRIC_INTERVAL request header.
+- **R-live** — [Recursive report](evidence/recursive-trino-484.json);
+  `.venv/bin/python scripts/trino_recursive_smoke.py`. Five SELECT cases,
+  31/31 assertions. Trino 484, driver 0.341.0, Python 3.13.14, TLS Basic,
+  real MCP stdio and a direct-driver reference; cap 10 rows/8192 bytes.
+  ARRAY/ROW covered duplicate, quoted, and unnamed fields, NULL and empty
+  values, and timestamp(12). qdigest was only verified as raw base64 alongside
+  typed sibling values.
+- **R-contract** — Two [recursive driver/MCP tests](../tests/test_recursive_results.py)
+  and existing codec tests verify exact nested conversion.
+- **M-live** — [MAP report](evidence/map-trino-484.json); rerun with
+  `.venv/bin/python scripts/trino_map_smoke.py`. **92/92 MCP calls**: 46 cases
+  across standard (100 rows/100000 bytes) and bounded (one row/8192 bytes)
+  profiles, with 70 successful results and 22 expected errors. **14 raw
+  probes** covered eight exact representations, four actual ARRAY/ROW/MAP/VARIANT
+  collisions with cardinality 2 and duplicate object field names, and two
+  native limitations. Reran after the direct-only negotiation fix. A seeded
+  O-live column and a full `execute` in CORPUS-live also verified the native
+  P4 key error.
+- **M-contract** — Six [wire/MCP MAP cases](../tests/test_map_contract.py)
+  cover 14 MAP columns, SQL NULL, and four first/late nested/top-level
+  collision cases. Checked query ID, MCP `isError`, and single submission.
+  Another **26 guard and codec cases** in
+  [test_result_protocol.py](../tests/test_result_protocol.py) cover privacy,
   escaped duplicates, exact raw type spelling, named ROW fields, unchanged
-  bytes и direct-only boundary для inline/spooled json/json+lz4/json+zstd.
-- **O-live** — [opaque report](evidence/opaque-trino-484.json) и
-  [границы representations](opaque-compatibility.md): **20/20 MCP SELECT cases**,
-  17 value results и 3 native errors, **156 checks** с отдельными official-driver
-  references. Проверены все 12 перечисленных sketch/spatial/plugin вариантов,
-  NUMBER с 50/200 digits, coordinator rounding на 201-й цифре, normalized-scale
-  bounds, special values и NULL; VARIANT typed/binary/nested/SQL NULL.
-  Cap 10 rows/8192 bytes, query/request 20/5 s. Только один generated Memory
-  schema/table seeded прямым driver для P4/Kdb constructor grammar; оба удалены.
-- **O-contract** — 33 [opaque/Variant cases](../tests/test_opaque_results.py):
-  documented encodings без изменения opaque values 0.1.1, строгий VARIANT raw
-  wrapper, negotiation/redirect scope и nested nulls.
-- **E-live** — [statement report](evidence/statement-trino-484.json) и
-  [воспроизведение](statement-results.md): **8/8 внутренних execution cases,
-  94/94 checks**. Trino 484, driver 0.341.0, CPython 3.13.14, HTTPS/CA/Basic;
-  cap 10 rows/8192 bytes, query/request 20/5 s. SELECT timestamp12/binary,
-  CREATE/DROP, INSERT0/2 и CALL только над собственным running query. Affected
-  counts проверены независимо по Memory data; row_count обоих INSERT=1.
-  CALL вернул metric columns с пустыми rows/count=null; schema/table удалены,
-  target закрыт. Это internal TrinoClient.execute_statement, не публичный MCP
-  execute. Все live warnings пустые; генерация warning live не подтверждена.
+  bytes, and the uses of direct-only negotiation across inline/spooled
+  `json`, `json+lz4`, and `json+zstd`.
+- **O-live** — [Opaque report](evidence/opaque-trino-484.json) and
+  [representation limits](opaque-compatibility.md): **20/20 MCP SELECT
+  cases**, 17 successful values, three native errors, and **156 assertions**
+  with separate official-driver references. Covered all 12 listed sketch,
+  spatial, and plugin variants; NUMBER with 50 and 200 digits, coordinator
+  rounding at digit 201, normalized scale bounds, special values, and NULL;
+  and typed, binary, nested, and SQL NULL VARIANT. Cap 10 rows/8192 bytes,
+  query/request 20/5 s. One generated Memory table and schema were seeded
+  through the direct driver for P4/Kdb constructor grammar and then removed.
+- **O-contract** — 33 [opaque and VARIANT cases](../tests/test_opaque_results.py):
+  documented encodings preserve 0.1.1 opaque values; strict raw VARIANT wrapper,
+  negotiation and redirect scope, and nested nulls.
+- **E-live** — [Statement report](evidence/statement-trino-484.json) and
+  [reproduction guide](statement-results.md): **8/8 internal execution cases,
+  94/94 assertions**. Trino 484, driver 0.341.0, CPython 3.13.14, HTTPS with
+  CA verification and Basic auth; cap 10 rows/8192 bytes, query/request 20/5 s.
+  Covered SELECT with timestamp(12) and binary, CREATE/DROP, INSERT 0/2,
+  and CALL against an owned running query. Memory data independently confirmed
+  affected counts; both INSERT responses had `row_count=1`. CALL returned
+  metric columns, empty rows, and a null count. The target closed and the
+  table/schema were removed. The test used internal
+  `TrinoClient.execute_statement`, not public MCP `execute`. No live query
+  produced warnings.
 - **E-contract** — 38 [metadata unit cases](../tests/test_execution_metadata.py)
-  и 22 [real driver/wire cases](../tests/test_statement_results.py): nullable/zero
-  counters, last-present semantics, поздние warnings, native QueryError code/ID,
-  terminal proof без опоры на stats, UTF-8 metadata growth и whole-row truncation.
-  Query IDs parameter helper/PREPARE/DEALLOCATE изолированы; новый raw statement
-  до terminal при лимите даёт outcome_unknown, legacy query сохраняет контракт.
-  Actual MCP tools/list и query подтверждают ровно прежние 6 схем/наборов полей.
-- **LIMIT-contract** — 8 [границ в байтах](../tests/test_result_budget_boundaries.py)
-  с официальным драйвером, 5 [вызовов через MCP stdio](../tests/test_mcp_result_budgets.py)
-  и 2 дополнительных [сценария открытой транзакции](../tests/test_mcp_session_cleanup.py).
-  Точное совпадение с лимитом и лимит минус один байт проверены для legacy и
-  execute, в том числе при переходах 10/100 строк. Поздние метаданные могут
-  уменьшаться или расти; сохранённый префикс содержит целые VARBINARY и
-  составные ключи MAP. Для слишком больших метаданных подтверждённый оператор
-  даёт `TRINO_RESULT_LIMIT` с query ID, незавершённый — `TRINO_RESULT_INCOMPLETE`
-  и `outcome_unknown`. При отказе DELETE и ROLLBACK незавершённый запрос
-  закрывает managed ID для дальнейших команд. Это проверки по loopback.
-- **LOAD-contract** — [нагрузка stdio](../tests/test_mcp_concurrency_stress.py):
-  2 SQL-слота, 5 допущенных вызовов, 3 отказа в переполненной очереди до POST;
-  discovery отвечает, контексты изолированы, слот восстанавливается после
-  дедлайна. [EOF под нагрузкой](../tests/test_mcp_shutdown_stress.py): 3 активных
-  и 3 ожидающих вызова, 3 DELETE по loopback HTTPS Basic и 3 отдельных ROLLBACK
-  (два активных и один простаивающий), без повтора/COMMIT/запуска очереди.
-  Ошибки и логи не выводят введённые маркеры. Два независимых idle ROLLBACK
-  [могут начаться параллельно](../tests/test_mcp_session_cleanup.py). Это проверки
-  официального драйвера с управляемым стендом, без нагрузочного live Trino;
-  принудительная остановка процесса не проверялась.
-- **A-contract** — startup mode и [граница политики](execution-policy.md):
-  13 новых [configuration cases](../tests/test_config.py), 3 новых
-  [CLI cases](../tests/test_cli.py) и 5 [policy cases](../tests/test_access_policy.py).
-  Default/read-only/full, invalid values, frozen setting и отсутствие driver kwargs;
-  44 unsafe query/explain calls плюс 4 попытки передать mode через аргументы
-  отвергнуты до connect. В двух actual stdio subprocess default/full получены
-  6 ожидаемых read statements через официальный driver/fake coordinator;
-  8 повторных вызовов с SQL из untrusted comments/cells не отправили новых requests.
-  In-process tools/list подтверждает одинаковые шесть legacy schemas/annotations.
-  Это контракт, а не live-проверка нового native execute/capabilities.
-- **N-live** — [native report](evidence/native-trino-484.json) и
-  [воспроизведение](native-execution.md): **12 cases / 107 checks**, Trino 484,
-  driver 0.341.0, Python 3.13.14, HTTPS/CA/Basic, cap 10 rows/8192 bytes,
-  query/request 20/5 s. Внутренний StatementExecutor в full: native SQL UDF с
-  internal semicolons/CRLF/Unicode вернул 42, timestamp12 и DECIMAL точны;
-  bound values сохранили числа, даты, кавычки/SQL-подобный текст и NULL.
-  INSERT binding независимо подтверждён Memory data. Batch отправлен целиком
-  один раз, получил SYNTAX_ERROR (1), первая таблица отсутствует. Stateless
-  EXECUTE IMMEDIATE работает; 3 policy controls не отправили SQL. Собственная
-  схема и disposable fixture удалены. Нового MCP tool здесь ещё нет.
-- **N-contract** — 30 [native driver/wire cases](../tests/test_native_execution.py)
-  и 24 [policy cases](../tests/test_statement_policy.py), плюс 2 configuration
-  bounds: unchanged full SQL и неизвестная grammar, pre-connect limits/stateful,
-  dynamic normal/U&/UESCAPE SQL, prepared-name IMMEDIATE и DESCRIBE OUTPUT(query),
-  conservative read wrappers и два official binding paths с typed date/Decimal.
-  Disconnect/503 после mutation дают ровно один POST на этом checkpoint;
-  общая классификация ошибок проверяется отдельно в ERROR-contract.
-  В 3.2 SQLGlot не участвует в отправке full-mode SQL; в 6.3 проверка
-  чтения используется только для классификации ошибки.
-- **X-live** — [публичный MCP report](evidence/mcp-execute-trino-484.json) и
-  [воспроизведение](mcp-execution.md): **29 cases / 278 checks**, два реальных
-  subprocess stdio (явный full и default read-only), Trino 484/driver 0.341.0/
-  MCP SDK 2.3.0/CPython 3.13.14, HTTPS/CA/Basic, cap 10 rows/8192 bytes,
-  query/request 20/5 s. На `73e8d3e` — ровно восемь инструментов и mode-aware
-  capabilities, без управляемых сессий.
-  SELECT/SHOW/DESCRIBE/EXPLAIN, CREATE/INSERT(0,2)/CTAS/ADD COLUMN/TRUNCATE/DROP;
-  типы и эффекты подтверждены независимо. CALL с named binding завершил только
-  собственный запрос RUNNING→FAILED. Memory UPDATE/DELETE/MERGE дали native
-  NOT_SUPPORTED (13) без изменения строк; invalid SQL — SYNTAX_ERROR (1).
-  Все три локальных отказа (default write, legacy query write в full и stateful SQL
-  без сессии) подтвердили политику. Закрыт собственный target, удалена схема.
-- **X-contract** — 9 [MCP execute tests](../tests/test_mcp_execute.py) с реальным
-  stdio/fake coordinator и scoped in-process redaction case. Проверены точные
-  tool/schema/annotation контракты, lazy capabilities, strict raw arguments,
-  default cap ниже/выше 100, прежние read-tool guards, raw forwarding и driver
-  binding. Структурированная native diagnostics проходит через SDK auto/legacy,
-  включая query ID и error code. Pending result truncation отправляет DELETE и
-  возвращает isError/outcome_unknown; это не проверка client cancellation.
-- **SES-contract** — [контракт сессий](mcp-sessions.md),
-  [тесты менеджера](../tests/test_managed_sessions.py) и три
-  [MCP/wire сценария](../tests/test_mcp_sessions.py): по два параллельно открытых
-  MCP-подключения к одному серверу в режимах SDK `auto` и `legacy`, плюс реальный
-  stdio subprocess. Официальный driver отправляет начальные catalog/schema/timezone
-  и свойства в заголовках; вызов с тем же ID получает принятое ранее обновление
-  свойства только своей сессии. Чужой, закрытый и неизвестный ID отклоняются
-  одинаково без SQL. Проверены публичные схемы и `supports_managed_sessions: true`,
-  наследование настроек, отсутствие Trino-запроса при `open_session` и отсутствие
-  отклонённых аргументов в ошибках. Это контрактные проверки с тестовым
-  координатором, без проверки SQL-команд изменения контекста и транзакций.
-- **SES-live** — [отчёт задачи 4.1](evidence/managed-sessions-trino-484.json):
-  **41/41 проверок** через реальный stdio, Trino 484/driver 0.341.0/MCP SDK
-  2.3.0/CPython 3.13.14, HTTPS/CA/Basic и режим read-only по умолчанию. Две
-  сессии получили разные catalog/schema/timezone; повторный вызов сохранил
-  контекст первой, а stateless вызовы использовали настройки сервера. Начальное
-  свойство применилось. Аудит координатора нашёл контрольный SQL и не нашёл
-  отправок при попытках использовать закрытый или неизвестный ID. Проверка
-  сессий не меняла данные. На том же стенде повторный stateless smoke с новым
-  набором tools прошёл **278/278 проверок в 29 случаях**; fixture удалена.
-- **X-replay-4.2** — [повтор stateless smoke](mcp-execution.md) после добавления
-  лимитов: **278/278 проверок в 29 случаях**, Trino 484/HTTPS/Basic, два stdio
-  subprocess. Подтверждены поля `max_sessions`, `max_sessions_per_client`,
-  `session_idle_ttl_seconds` и `session_max_lifetime_seconds` в обоих режимах.
-  Повтор не является live-проверкой конкуренции или истечения сессий.
-- **SES-limits-contract** — 12 [тестов менеджера](../tests/test_session_limits.py)
-  с управляемыми часами и блокируемыми ресурсами: учёт открывающихся и закрывающихся
-  подключений, точные границы idle/lifetime, обновление idle после `execute`,
-  очистка владельца и завершение активной операции после истечения lifetime.
-  11 [проверок конфигурации](../tests/test_config.py) покрывают значения по
-  умолчанию, ограничения запуска и отсутствие этих настроек в аргументах драйвера.
-  Четыре [MCP/wire сценария](../tests/test_mcp_session_limits.py) проверяют обе
-  квоты, быстрый отказ второго execute/close для занятой сессии, независимые
-  операции, capabilities, повторное выделение места после idle TTL и фоновое
-  закрытие DBAPI без следующего MCP-вызова. Используется официальный драйвер
-  и тестовый координатор; живой отчёт 4.1 не подтверждает это поведение.
-- **SES-state-contract** — два [MCP/wire сценария](../tests/test_mcp_session_state.py)
-  через реальный stdio subprocess и официальный driver 0.341.0 с тестовым
-  координатором. Проверены исходный SQL, изоляция managed/full headers от другого
-  ID и stateless, `PATH` только в managed full, смена catalog/schema, set/clear свойств,
-  timezone и roles. Успешный wire-ответ на смену authorization user приводит к
-  `X-Trino-Original-User` и `X-Trino-Original-Roles` в запросах этой сессии;
-  RESET восстанавливает исходного пользователя, убирает Original-* и активные
-  роли прежней identity. Late PERMISSION_DENIED с ошибочными update headers
-  оставляет прежнее состояние, сохраняет native code/query ID и не повторяет SQL.
-  Без ID и в read-only с действительным ID команды состояния отклоняются до сети;
-  в 4.3 подготовленные операторы и транзакционные команды ещё не были открыты. Четыре [HTTP/DBAPI-сценария](../tests/test_managed_protocol.py)
-  проверяют применение только после успешной последней страницы, приоритет CLEAR,
-  отказ при некорректном ответе и scope headers при redirect.
-- **SES-state-live** — [отчёт задачи 4.3](evidence/managed-session-state-trino-484.json)
-  и [harness](../scripts/trino_mcp_session_state_smoke.py): **114/114 проверок**,
-  реальный MCP stdio с явным `TRINO_ACCESS_MODE=full`, disposable Trino 484,
-  HTTPS/CA/Basic, driver 0.341.0, MCP SDK 2.3.0, CPython 3.13.14. `USE` меняет
-  `memory.default` на `tpch.tiny`; свойство — `100.00d → 7s → 100.00d`;
-  timezone — `UTC → Europe/Paris → UTC` через `LOCAL`; SQL path читается через
-  `current_path` и заменяется. Другой ID и stateless сохраняют свои значения;
-  аудит координатора видит один контрольный managed запрос и ноль отправок для
-  отклонённых stateless USE/SET. Системные `SET ROLE NONE/ALL` подтверждены при
-  нуле выданных ролей; `SET ROLE ALL IN memory` даёт `NOT_SUPPORTED` (13).
-  Fixture запрещает impersonation: `SET SESSION AUTHORIZATION` даёт native
-  `PERMISSION_DENIED` (4) с query ID, `RESET` завершается с исходным пользователем.
-  Успешная смена identity и заголовки Original-Roles подтверждены только в
-  SES-state-contract; отсутствие UDF в path-схеме не доказывает UDF resolution.
-  Таблицы/данные не менялись; оба handle закрыты, disposable fixture удалена.
-- **SES-prepared-contract** — три [MCP/wire сценария](../tests/test_mcp_prepared.py)
-  с официальным драйвером: исходные PREPARE/EXECUTE/DESCRIBE/DEALLOCATE,
-  изоляция prepared headers и отсутствие устаревшего имени на новом курсоре.
-  Поздняя ошибка не применяет заголовки промежуточной страницы; временное
-  имя legacy DBAPI binding очищается, исходный оператор сохраняется.
-  Read-only, stateless и недействительные ID отклоняются до отправки SQL.
-- **SES-prepared-live** — [отчёт задачи 4.4](evidence/managed-prepared-trino-484.json)
-  и [harness](../scripts/trino_mcp_prepared_smoke.py), **45/45 проверок** через
-  MCP stdio на disposable Trino 484, driver 0.341.0, MCP 2.3.0, CPython 3.13.14,
-  HTTPS/Basic. Повторный `EXECUTE … USING`, `DESCRIBE INPUT/OUTPUT`, замена
-  оператора и одноимённые операторы разных ID работают. После `DEALLOCATE`
-  четыре команды возвращают `NOT_FOUND` (5) с query ID; оставшиеся
-  операторы сохраняются. Обычный MCP `parameters` работает, но вложенное
-  `EXECUTE name USING ?, ?` с этим массивом даёт `INVALID_PARAMETER_USAGE`
-  (80). Проверен оператор со строкой длиной 4096 символов; сжатие wire payload
-  не измерялось. Аудит: один контрольный запрос, ноль отправок для десяти
-  отклонённых stateless/read-only вызовов. Данные не менялись, стенд удалён.
-- **SES-tx-contract** — семь [MCP/wire сценариев](../tests/test_mcp_transactions.py).
-  Начало, обращение к coordinator со своим ID (включая параметризованный SELECT),
-  подтверждённые COMMIT/ROLLBACK и изоляция. Нативный отказ без CLEAR сохраняет
-  ID, валидный terminal error с CLEAR очищает его без подмены ошибки. Некорректный
-  error payload с CLEAR не отсоединяет сессию. Потеря POST, потеря GET после
-  раннего CLEAR и успешная страница без CLEAR дают `outcome_unknown`; COMMIT
-  отправляется один раз, следующие запросы этой сессии блокируются. Начало
-  без подтверждённого ID также не допускает продолжения вне транзакции.
-- **SES-tx-live** — [отчёт задачи 4.5](evidence/managed-transactions-trino-484.json)
-  и [harness](../scripts/trino_mcp_transactions_smoke.py), **55/55 проверок** через
-  MCP stdio на disposable Trino 484, driver 0.341.0, MCP 2.3.0, CPython 3.13.14,
-  HTTPS/Basic. Координатор видел две независимые READ ONLY транзакции: TPCH и
-  Memory. COMMIT убрал только первую, ROLLBACK — вторую. Неначатая транзакция
-  возвращает `NOT_IN_TRANSACTION` (21); `DIVISION_BY_ZERO` (8) оставляет handle
-  в прерванной транзакции с `TRANSACTION_ALREADY_ABORTED` (22) до ROLLBACK.
-  Memory отклонил INSERT с `AUTOCOMMIT_WRITE_CONFLICT` (25): один запрос,
-  исходная строка сохранилась после ROLLBACK, собственная схема удалена.
-  Это не подтверждает откат успешно записанных данных. Аудит нашёл один
-  контрольный START и ноль отправок для шести запрещённых вызовов.
-- **SES-cleanup-contract** — девять [MCP/wire сценариев](../tests/test_mcp_session_cleanup.py):
-  закрытие, idle expiry, busy handle, разрыв RPC в ходе чтения страницы и
-  закрытие stdio во время выполнения. При активном разрыве на wire видны DELETE
-  курсора, затем одна попытка ROLLBACK с подтверждённым ID; устаревшие handles
-  не заменяются новым соединением. Потеря ответа, отсутствие CLEAR и нативная
-  ошибка с CLEAR дают `outcome_unknown`; COMMIT не отправляется.
-- **SES-cleanup-live** — [отчёт задачи 4.6](evidence/managed-session-cleanup-trino-484.json)
-  и [harness](../scripts/trino_mcp_session_cleanup_smoke.py), **46/46 проверок** через
-  MCP stdio на disposable Trino 484, driver 0.341.0, MCP 2.3.0, CPython 3.13.14,
-  HTTPS/Basic; повтор дал тот же результат. Координатор подтвердил завершение
-  READ ONLY транзакций после явного закрытия, idle expiry без вызовов MCP и
-  закрытия stdio при неактивном курсоре. Соседние транзакции не затронуты.
-  Аудит: пять завершённых ROLLBACK (включая освобождение двух соседних сессий),
-  ноль COMMIT, ноль SQL с устаревшими ID при одном контрольном запросе.
-  Данные не менялись; сетевые сбои проверены только на wire fixture.
-- **CON-config-contract** — [конфигурационные тесты](../tests/test_config.py)
-  и четыре [MCP/wire сценария](../tests/test_mcp_connection_settings.py).
-  Начальные настройки legacy query и managed execute, переопределение свойства
-  с сохранением лимита сервера, HTTPS для extra credentials и запрет
-  несовместимых параметров до SQL. Проводные сценарии проверяют разделение Basic
-  и extra credentials, редактирование raw/URL-encoded значений в MCP warnings,
-  ошибках и предупреждении драйвера на stderr. Между двумя loopback origins
-  проверено отсутствие Authorization и extra credentials при redirect и при nextUri.
-- **CON-config-live** — [отчёт задачи 5.1](evidence/connection-configuration-trino-484.json)
-  и [harness](../scripts/trino_mcp_configuration_smoke.py), **72/72 проверки**
-  через MCP stdio на disposable Trino 484, driver 0.341.0, MCP 2.3.0,
-  CPython 3.13.14, HTTPS/Basic. Координатор подтвердил source, два client tags,
-  catalog role NONE для Memory, исходный catalog/schema/timezone, установленные
-  свойства и сохранение заданного query_max_run_time. Переопределение managed
-  контекста не поменяло следующий stateless execute. Данные не менялись.
-  Подключение connector с extra credentials и внешний вход не проверялись.
-- **CON-auth-contract** — [конфигурационные тесты](../tests/test_config.py),
-  [stdio/TLS тесты](../tests/test_mcp_authentication.py) и [проверка
-  netrc](../tests/test_protocol_contract.py). JWT локально подписан и проверен
-  тестовым сервером; в certificate mode TLS действительно требует клиентский
-  PEM. При чужом nextUri TLS-получатель не видит клиентский сертификат.
-  Basic login и Trino user передаются раздельно, HTTP 401 не ведёт к смене
-  пользователя. Конфликты, недостающие token/key/cert и неверная пара
-  отклоняются до сети; raw JWT и Basic в raw/Base64 формах скрыты.
-- **CON-auth-live** — [отчёт задачи 5.2](evidence/authentication-profiles-trino-484.json)
-  и [harness](../scripts/trino_mcp_auth_profiles_smoke.py), **40/40 проверок**
-  через MCP stdio на двух disposable Trino 484, driver 0.341.0, MCP 2.3.0,
-  CPython 3.13.14. Explicit none по HTTP и explicit Basic по HTTPS/CA
-  подтверждены stateless и managed запросами; прежний Basic без явного
-  режима подтверждён legacy query. Неверный пароль, отдельный неверный
-  Basic login, отсутствие аутентификации на защищённом Trino и недоверенный
-  CA дают безопасные ошибки. Аудит: один успешный контроль, ноль SQL
-  для отклонённых вызовов. Данные не менялись. Эта проверка охватывает только
-  none и Basic; JWT и mTLS на живом Trino проверены отдельно в
-  CODEX-PYPI-JWT-MTLS-live. Несовпадение имени на живом Trino не проверялось.
-  [Контроль имени](../tests/test_mcp_connection_settings.py) через локальный
-  TLS и MCP: доверенный сертификат принят по IP, но отклонён для localhost,
-  до отправки HTTP.
-- **CON-oauth-contract** — [конфигурационные тесты](../tests/test_config.py)
-  и двенадцать [MCP/stdio TLS сценариев](../tests/test_mcp_oauth2.py). На локальном
-  wire-координаторе официальный драйвер получает токен после 401, опрашивает
-  nextUri, использует кэш и заменяет просроченный токен в managed session.
-  Проверены браузер по явному opt-in и только при вызове, безопасные ошибки
-  без provider и при 403, повторно отклонённый запрос без второго повтора,
-  отклонение чужого token origin, чужого polling nextUri, подмены путей
-  входа и опроса и redirect после аутентифицированного запроса. Stdio не содержит callback URL, токенов
-  и текста ошибок provider. Браузер заменён локальной заглушкой, внешнего
-  OAuth2-входа и живого Trino с OAuth2 в этой проверке нет.
-- **CON-negotiate-contract** — [конфигурационные тесты](../tests/test_config.py)
-  и [MCP/stdio TLS сценарии](../tests/test_mcp_negotiate_auth.py) для обоих
-  режимов. Проверены отдельные official adapters, параметры и SQL user,
-  lazy discovery, отсутствие Python/native runtime, неверный KRB5_CONFIG,
-  отсутствующий и просроченный билет, отказ без fallback и безопасная
-  диагностика. На локальном TLS с заглушкой нативного обмена проверен
-  повтор того же запроса после 401 Negotiate, запрет повтора при 403,
-  отказ при redirect и сетевая ошибка после отправки токена. Чистые установки
-  CPython 3.13 arm64 macOS: базовая без обоих optional backends, отдельно
-  `kerberos` и `gssapi` с импортом своих стеков. Проверка не использует
-  реальный KDC; живой вход с локальным MIT KDC подтверждён отдельно
-  в CODEX-PYPI-AUTH-live.
-- **CON-spool-contract** — 13 [MCP/stdio TLS сценариев](../tests/test_mcp_spooled_results.py):
-  прямой режим и его server-side fallback, все три кодировки с inline и
-  загруженными сегментами, несжатый хвост при codec negotiation, timestamp(12),
-  DECIMAL/VARBINARY и вложенные MAP, лимит строк legacy tool, warnings и
-  session updates. Дублирующиеся ключи отклоняются при чтении. При чужой
-  кодировке, origin или redirect wire fixture наблюдает один full-mode DDL POST. Storage
-  и ACK получают заголовки сегмента без Basic и Trino extra credentials.
-- **CON-spool-live** — [отчёт](evidence/spooling-trino-484.json) и
-  [harness](../scripts/trino_mcp_spooling_smoke.py), Trino 484 с disposable
-  SeaweedFS через `COORDINATOR_PROXY`, TLS и Basic. Все четыре режима
-  вернули одинаковые 72 строки и 7 типизированных колонок, лимит 5 строк
-  и управляемую зону; отдельно совпали два inline ряда в каждой кодировке.
-  Coordinator подтвердил выбранную кодировку для собственных запросов.
-  CORPUS-live повторил 35 MCP-вызовов и подтверждение 18 удалённых сегментов
-  (12 сжаты). Во всех форматах legacy query вернул ровно первые 5 строк.
-  На том же лимите direct execute не увидел terminal и вернул
-  `TRINO_RESULT_INCOMPLETE/outcome_unknown`; три spooled формата подтвердили
-  завершение с усечением. Один `TABLE_NOT_FOUND` (46) от coordinator на
-  каждый формат сохранил код, ID и отсутствие успешного результата.
-  Внешний storage, worker redirect и SSE-C остаются `available-unverified`.
-- **DEADLINE-contract** — 9 [MCP/stdio HTTP сценариев](../tests/test_mcp_statement_deadlines.py)
-  и 2 [проверки очереди worker](../tests/test_worker_deadline.py). Раздельные
-  таймауты при ожидании первого ответа, неполного тела и следующих страниц;
-  общий бюджет не обновляется между ответами. Занятый ID возвращает busy,
-  контрольная сессия отвечает, известный адрес результата получает один
-  DELETE, ошибка сохраняет известный ID. При таймауте служебной проверки
-  версии драйвера пользовательский SQL не отправляется. Terminal native
-  EXCEEDED_TIME_LIMIT сохраняет код Trino.
-- **DEADLINE-live** — [отчёт](evidence/statement-deadlines-trino-484.json) и
-  [harness](../scripts/trino_mcp_deadline_smoke.py), disposable Trino 484,
-  HTTPS Basic, официальный драйвер и публичный MCP stdio. Два read-only
-  SELECT по одному разу попали в отдельную очередь с concurrency 0.
-  Query budget 2 с: TRINO_QUERY_TIMEOUT за 2,020 с; HTTP budget 0,45 с:
-  TRINO_REQUEST_TIMEOUT за 0,479 с. Совпали ID с coordinator audit;
-  оба запроса закончили FAILED/USER_CANCELED без запуска планирования.
-  Сессии инвалидированы, новый handle выполнил контрольный SELECT.
-  Это проверка таймаутов и cleanup очереди; отключение MCP проверено отдельно.
-- **CANCEL-contract** — 9 [сценариев MCP stdio](../tests/test_mcp_statement_cancellation.py).
-  Настоящее `notifications/cancelled` или EOF вызывает один DELETE до
-  освобождения заблокированного GET. Проверены независимая сессия,
-  освобождение слота, неизвестный ID и повтор уведомления, HTTP 500/307
-  без утечки текста/URL, запрет DELETE на другом origin, отсутствие DELETE
-  без известного адреса и сохранение последней валидной страницы при
-  неполном HTTP 200.
-- **CANCEL-live** — [отчёт](evidence/statement-cancellation-trino-484.json) и
-  [harness](../scripts/trino_mcp_cancellation_smoke.py), одноразовый Trino 484
-  с HTTPS Basic. Три отмены уведомлением (managed/stateless execute и legacy
-  query) и два EOF (managed/stateless execute). Каждый bounded SELECT
-  отправлен один раз и перешёл из RUNNING в FAILED/USER_CANCELED до таймаута;
-  соседняя managed сессия отвечала до и после. Для OAuth2, Kerberos и
-  GSSAPI живая отмена с внешним провайдером не проверена.
-- **ERROR-contract** — [сценарии MCP через stdio](../tests/test_mcp_execution_errors.py)
-  с официальным драйвером и имитацией координатора. Проверяют прежнюю
-  структуру ошибки и `isError`, нативное имя/код/ID, безопасный HTTP-статус,
-  отказ подключения до отправки
-  SQL, потерю ответа после возможной отправки и неполный результат. При
-  возможной записи, изменении состояния или активной транзакции потеря
-  ответа даёт `outcome_unknown`; SQL не отправляется повторно. Ошибка
-  страницы с чужим ID и ошибка служебного DEALLOCATE не подтверждают
-  исход исходного оператора.
+  and 22 [real driver/wire cases](../tests/test_statement_results.py) cover
+  nullable and zero counts, last-present semantics, late warnings, native
+  QueryError code and ID, terminal proof independent of stats, UTF-8 metadata
+  growth, and whole-row truncation. Parameter helper/PREPARE/DEALLOCATE query
+  IDs are isolated. A capped raw statement without terminal evidence reports
+  `outcome_unknown`; legacy `query` retains its contract. Actual MCP
+  `tools/list` and `query` verified the six original schemas and field sets.
+- **LIMIT-contract** — Eight [byte-budget boundary checks](../tests/test_result_budget_boundaries.py)
+  with the official driver, five [MCP stdio calls](../tests/test_mcp_result_budgets.py),
+  and two additional [open transaction cases](../tests/test_mcp_session_cleanup.py).
+  Verified exact budget and one byte short in legacy and execute, including
+  10/100 row transitions. Late metadata can grow or shrink; the retained
+  prefix keeps whole VARBINARY values and composite MAP keys. Oversized
+  metadata yields `TRINO_RESULT_LIMIT` with a query ID for a confirmed statement,
+  or `TRINO_RESULT_INCOMPLETE` and `outcome_unknown` for one without terminal
+  proof. If DELETE and ROLLBACK fail, the incomplete query makes the managed
+  ID unusable. These tests use loopback.
+- **LOAD-contract** — [Stdio stress test](../tests/test_mcp_concurrency_stress.py):
+  two SQL slots, five admitted calls, and three queue overflow rejections
+  before POST. Discovery stayed responsive, contexts stayed isolated, and a
+  slot became available after the deadline. [EOF under load](../tests/test_mcp_shutdown_stress.py)
+  recorded three active and three waiting calls, three DELETE requests over
+  loopback HTTPS Basic, and three separate ROLLBACKs (two active sessions
+  and one idle), with no replay, COMMIT, or queued work started. Errors and
+  logs did not contain injected markers. Two independent idle ROLLBACKs
+  [can start concurrently](../tests/test_mcp_session_cleanup.py). This uses
+  the official driver against a controlled fixture and does not cover live
+  Trino under production load or forced process termination.
+- **A-contract** — Startup mode and [policy boundary](execution-policy.md):
+  13 [configuration cases](../tests/test_config.py), three
+  [CLI cases](../tests/test_cli.py), and five [policy cases](../tests/test_access_policy.py).
+  Verified the default, read-only and full modes, invalid values, frozen
+  settings, and no driver kwargs. 44 unsafe `query`/`explain` calls and four
+  attempts to set mode through tool arguments were rejected before connect.
+  Two actual default/full MCP stdio subprocesses produced six expected read
+  statements through the official driver and a fake coordinator. Eight
+  repeated calls using SQL from untrusted comments/cells sent no new requests.
+  In-process `tools/list` confirmed the six unchanged legacy schemas and
+  annotations. This is not a live check of native execute/capabilities.
+- **N-live** — [Native report](evidence/native-trino-484.json) and
+  [reproduction guide](native-execution.md): **12 cases, 107 assertions**.
+  Trino 484, driver 0.341.0, Python 3.13.14, HTTPS with CA verification and
+  Basic auth; cap 10 rows/8192 bytes, query/request 20/5 s. Internal
+  StatementExecutor in full mode ran a native SQL UDF with internal semicolons,
+  CRLF, and Unicode, returning 42. Timestamp(12) and DECIMAL stayed exact;
+  binding preserved numbers, dates, quotes, SQL-like text, and NULL. Memory
+  data independently verified INSERT binding. A whole batch sent once received
+  SYNTAX_ERROR (1), with the first table absent. Stateless EXECUTE IMMEDIATE
+  worked; three policy controls sent no SQL. The owned schema and fixture
+  were removed. The run did not use the new MCP tool.
+- **N-contract** — 30 [native driver/wire cases](../tests/test_native_execution.py),
+  24 [policy cases](../tests/test_statement_policy.py), and two configuration
+  bounds. Covered unchanged full-mode SQL and unknown grammar, pre-connect
+  limits and stateful policy, normal and U&/UESCAPE dynamic SQL, prepared-name
+  IMMEDIATE and DESCRIBE OUTPUT(query), conservative read wrappers, and two
+  official binding paths with typed dates and Decimal. Disconnect/503 after
+  a mutation yielded exactly one POST at this checkpoint. ERROR-contract
+  covers classification separately. In 3.2 SQLGlot does not participate in
+  full SQL submission; in 6.3 the read check only classifies errors.
+- **X-live** — [Public MCP report](evidence/mcp-execute-trino-484.json) and
+  [reproduction guide](mcp-execution.md): **29 cases, 278 assertions**, with
+  two actual stdio subprocesses for explicit full and default read-only.
+  Trino 484, driver 0.341.0, MCP SDK 2.3.0, CPython 3.13.14, HTTPS with CA
+  verification and Basic auth; cap 10 rows/8192 bytes, query/request 20/5 s.
+  On `73e8d3e`, exactly eight tools and mode-aware capabilities, with no
+  managed sessions. Verified SELECT/SHOW/DESCRIBE/EXPLAIN and
+  CREATE/INSERT(0,2)/CTAS/ADD COLUMN/TRUNCATE/DROP independently for types and
+  effects. CALL with named binding ended only its own query (RUNNING to FAILED).
+  Memory rejected UPDATE/DELETE/MERGE with NOT_SUPPORTED (13) and left rows
+  unchanged; invalid SQL returned SYNTAX_ERROR (1). All three local policy
+  rejections passed: default write, legacy query write in full, and stateful
+  SQL without a session. The owned query closed and schema was removed.
+- **X-contract** — Nine [MCP execute tests](../tests/test_mcp_execute.py)
+  with real stdio, a fake coordinator, and scoped in-process redaction.
+  Covered exact tools, schemas, annotations, lazy capabilities, strict raw
+  arguments, default row caps below and above 100, legacy read guards,
+  raw forwarding, and driver binding. SDK auto and legacy transports retain
+  structured diagnostics, including query ID and error code. Truncation of an
+  unfinished result sends DELETE and returns `isError`/`outcome_unknown`.
+  This does not cover client cancellation.
+- **SES-contract** — [Session contract](mcp-sessions.md),
+  [manager tests](../tests/test_managed_sessions.py), and three
+  [MCP/wire cases](../tests/test_mcp_sessions.py): two parallel MCP connections
+  for each SDK mode (`auto` and `legacy`), plus an actual stdio subprocess.
+  The official driver sends initial catalog/schema/timezone and properties
+  in headers. The same ID sees only its own prior property update. Foreign,
+  closed, and unknown IDs are rejected identically and before SQL. Checked
+  public schemas, `supports_managed_sessions: true`, inherited settings,
+  no Trino request at `open_session`, and no rejected input in errors.
+  This fake-coordinator contract does not cover context-changing SQL or
+  transactions.
+- **SES-live** — [Task 4.1 report](evidence/managed-sessions-trino-484.json):
+  **41/41 assertions** over real stdio, Trino 484, driver 0.341.0, MCP SDK 2.3.0,
+  CPython 3.13.14, HTTPS with CA verification and Basic auth, default read-only.
+  Two sessions used different catalog/schema/timezone values. A later call
+  retained the first session's context while stateless calls used server
+  defaults. The initial property applied. Coordinator audit found control SQL
+  but no submission for closed or unknown IDs. No data changed. The new
+  tool set also passed **278/278 assertions in 29 stateless cases** on the
+  same fixture, which was then removed.
+- **X-replay-4.2** — [Stateless smoke rerun](mcp-execution.md) after limits:
+  **278/278 assertions in 29 cases**, Trino 484 with HTTPS Basic, two stdio
+  subprocesses. Both modes reported `max_sessions`,
+  `max_sessions_per_client`, `session_idle_ttl_seconds`, and
+  `session_max_lifetime_seconds`. This does not prove live contention or
+  expired sessions.
+- **SES-limits-contract** — 12 [manager tests](../tests/test_session_limits.py)
+  with controlled clocks and blocked resources: opening/closing connections
+  count toward limits, idle and lifetime boundaries are exact, execute
+  refreshes idle time, and owner cleanup and lifetime expiry stop active
+  operations. 11 [configuration checks](../tests/test_config.py) cover
+  defaults, startup constraints, and no leakage of these settings into driver
+  arguments. Four [MCP/wire cases](../tests/test_mcp_session_limits.py) cover
+  both quotas, fast rejection of a second execute/close on a busy session,
+  independent operations, capabilities, capacity recovery after idle TTL,
+  and background DBAPI close without a following MCP call. These use the
+  official driver and a test coordinator; live task 4.1 does not prove them.
+- **SES-state-contract** — Two [MCP/wire cases](../tests/test_mcp_session_state.py)
+  using real stdio and driver 0.341.0 with a test coordinator. Checked original
+  SQL, isolation of managed full headers from other IDs and stateless calls,
+  PATH in managed full only, catalog/schema, property set/clear, timezone,
+  and roles. Successful authorization-user change sets
+  `X-Trino-Original-User` and `X-Trino-Original-Roles` on that session.
+  RESET restores the original user and clears Original-* and roles active for
+  the former identity. Late PERMISSION_DENIED with misleading update headers
+  preserves prior state and native code/query ID and does not retry SQL.
+  Context commands without an ID or in read-only mode fail before network
+  access. Task 4.3 did not expose prepared SQL or transaction commands. Four
+  [HTTP/DBAPI cases](../tests/test_managed_protocol.py) cover changes applied
+  only after a successful final page, CLEAR precedence, rejection of invalid
+  replies, and redirect header scope.
+- **SES-state-live** — [Task 4.3 report](evidence/managed-session-state-trino-484.json)
+  and [runner](../scripts/trino_mcp_session_state_smoke.py), **114/114
+  assertions**. Real MCP stdio with explicit `TRINO_ACCESS_MODE=full`,
+  disposable Trino 484, verified HTTPS Basic, driver 0.341.0, MCP SDK 2.3.0,
+  CPython 3.13.14. USE changes `memory.default` to `tpch.tiny`; the property
+  goes `100.00d → 7s → 100.00d`; the timezone goes
+  `UTC → Europe/Paris → UTC` through LOCAL. `current_path` exposes the
+  replaceable SQL path. Other IDs and stateless calls retain their own values.
+  Coordinator audit found one managed control and no rejected stateless USE/SET.
+  System SET ROLE NONE/ALL worked with no grants; SET ROLE ALL IN memory gave
+  NOT_SUPPORTED (13). The fixture disallows impersonation: SET SESSION
+  AUTHORIZATION returned native PERMISSION_DENIED (4) with a query ID; RESET
+  completed as the original user. Successful identity changes and
+  Original-Roles are only confirmed on the wire. Absence of a UDF in the path
+  schema does not prove UDF resolution. No tables or data changed; both
+  sessions and the fixture were removed.
+- **SES-prepared-contract** — Three [MCP/wire cases](../tests/test_mcp_prepared.py)
+  with the official driver. Original PREPARE/EXECUTE/DESCRIBE/DEALLOCATE,
+  isolated prepared headers, and no obsolete name on a new cursor. A late
+  error leaves intermediate page headers unapplied; the temporary name for
+  legacy DBAPI binding is removed while the named statement remains.
+  Read-only, stateless, and invalid IDs fail before SQL.
+- **SES-prepared-live** — [Task 4.4 report](evidence/managed-prepared-trino-484.json)
+  and [runner](../scripts/trino_mcp_prepared_smoke.py), **45/45 assertions**
+  over MCP stdio on disposable Trino 484, driver 0.341.0, MCP 2.3.0, CPython
+  3.13.14, HTTPS Basic. Repeated EXECUTE … USING, DESCRIBE INPUT/OUTPUT,
+  replacement, and same-named statements on different IDs worked. Four
+  calls after DEALLOCATE returned NOT_FOUND (5) with a query ID; other
+  statements remained. Ordinary MCP `parameters` worked, but nested
+  `EXECUTE name USING ?, ?` with that array gave INVALID_PARAMETER_USAGE (80).
+  A 4096-character string worked; wire compression was not measured.
+  The audit saw one control query and no submissions for ten rejected
+  stateless/read-only calls. No data changed; the fixture was removed.
+- **SES-tx-contract** — Seven [MCP/wire cases](../tests/test_mcp_transactions.py).
+  START, own-ID coordinator requests including parameterized SELECT,
+  confirmed COMMIT/ROLLBACK, and isolation. A native error without CLEAR
+  preserves the ID; a valid terminal error with CLEAR removes it without
+  replacing the error. A malformed error with CLEAR leaves the session
+  attached. A lost POST, lost GET after early CLEAR, or successful page
+  without CLEAR produces `outcome_unknown`; COMMIT is sent once and further
+  queries on the session are blocked. START without a confirmed ID cannot
+  lead to out-of-transaction execution.
+- **SES-tx-live** — [Task 4.5 report](evidence/managed-transactions-trino-484.json)
+  and [runner](../scripts/trino_mcp_transactions_smoke.py), **55/55 assertions**
+  over MCP stdio on disposable Trino 484, driver 0.341.0, MCP 2.3.0, CPython
+  3.13.14, HTTPS Basic. The coordinator observed separate READ ONLY TPCH
+  and Memory transactions. COMMIT removed only the first; ROLLBACK removed
+  the second. Without a started transaction, Trino gave NOT_IN_TRANSACTION
+  (21). DIVISION_BY_ZERO (8) left TRANSACTION_ALREADY_ABORTED (22) until
+  ROLLBACK. Memory rejected one INSERT with AUTOCOMMIT_WRITE_CONFLICT (25);
+  the original row remained after ROLLBACK and the schema was removed.
+  This does not show rollback of a successful Memory write. Audit found one
+  control START and no submissions for six forbidden calls.
+- **SES-cleanup-contract** — Nine [MCP/wire cases](../tests/test_mcp_session_cleanup.py):
+  close, idle expiry, busy handle, RPC disconnect while reading a page, and
+  stdio shutdown while running. Active disconnect sends cursor DELETE and
+  then one ROLLBACK attempt with the confirmed ID. Stale handles do not open
+  a replacement connection. A lost response, missing CLEAR, or native error
+  with CLEAR yields `outcome_unknown`; no COMMIT is sent.
+- **SES-cleanup-live** — [Task 4.6 report](evidence/managed-session-cleanup-trino-484.json)
+  and [runner](../scripts/trino_mcp_session_cleanup_smoke.py), **46/46 assertions**
+  over MCP stdio on disposable Trino 484, driver 0.341.0, MCP 2.3.0, CPython
+  3.13.14, HTTPS Basic; the rerun reproduced the result. The coordinator
+  confirmed READ ONLY transaction release after explicit close, idle expiry
+  without MCP activity, and stdio shutdown with an inactive cursor. Other
+  transactions were unaffected. Five ROLLBACKs finished, including cleanup
+  of two adjacent sessions. No COMMIT and no submissions with stale IDs
+  were found, with one control query. No data changed. Network failures were
+  tested only on a wire fixture.
+- **CON-config-contract** — [Configuration tests](../tests/test_config.py)
+  and four [MCP/wire cases](../tests/test_mcp_connection_settings.py). Initial
+  legacy query and managed execute settings, property overrides that retain
+  server limits, HTTPS for extra credentials, and incompatible options
+  rejected before SQL. Wire cases check separation of Basic and extra
+  credentials, redaction of raw/URL-encoded values in MCP warnings and errors
+  and driver diagnostics on stderr. No Authorization or extra credentials
+  reached a second loopback origin through redirect or nextUri.
+- **CON-config-live** — [Task 5.1 report](evidence/connection-configuration-trino-484.json)
+  and [runner](../scripts/trino_mcp_configuration_smoke.py), **72/72
+  assertions** over MCP stdio on disposable Trino 484, driver 0.341.0, MCP
+  2.3.0, CPython 3.13.14, HTTPS Basic. The coordinator confirmed source, two
+  client tags, Memory catalog role NONE, catalog/schema/timezone, properties,
+  and retained query_max_run_time. Managed overrides did not affect the next
+  stateless call. No data changed. External login and a connector using
+  extra credentials were not tested.
+- **CON-auth-contract** — [Configuration](../tests/test_config.py),
+  [stdio/TLS](../tests/test_mcp_authentication.py), and
+  [netrc checks](../tests/test_protocol_contract.py). A local test server
+  verified a signed JWT and required a client PEM for certificate mode.
+  A foreign nextUri did not receive the client certificate. Basic login and
+  Trino user are separate, and 401 does not switch users. Conflicts,
+  missing token/key/certificate, and mismatched pairs fail before network
+  access. Raw JWT and raw/Base64 Basic values are redacted.
+- **CON-auth-live** — [Task 5.2 report](evidence/authentication-profiles-trino-484.json)
+  and [runner](../scripts/trino_mcp_auth_profiles_smoke.py), **40/40 assertions**
+  over MCP stdio on two disposable Trino 484 fixtures, driver 0.341.0, MCP
+  2.3.0, CPython 3.13.14. Explicit none over HTTP and explicit Basic with
+  verified HTTPS worked in stateless and managed queries; legacy query
+  verified implicit Basic. Wrong password, wrong Basic login, no credentials
+  on protected Trino, and untrusted CA produced safe errors. Audit found one
+  successful control and no SQL for rejected calls. No data changed.
+  This covers none/Basic only; CODEX-PYPI-JWT-MTLS-live covers live JWT/mTLS.
+  No live Trino hostname mismatch was tested. The
+  [hostname control](../tests/test_mcp_connection_settings.py) uses local
+  TLS and MCP: the trusted certificate worked by IP and failed for localhost
+  before HTTP.
+- **CON-oauth-contract** — [Configuration tests](../tests/test_config.py)
+  and 12 [MCP/stdio TLS cases](../tests/test_mcp_oauth2.py). The official
+  driver obtains a token after 401, polls nextUri, reuses the cache, and
+  replaces an expired token in a managed session. Checked browser launch only
+  after explicit opt-in and a call, safe provider-less and 403 errors, no
+  second retry after rejection, and refusal of a foreign token origin,
+  polling nextUri, altered sign-in/polling paths, or post-auth redirect.
+  Stdio excludes callback URLs, tokens, and provider error text. This
+  local wire coordinator stubs the browser and does not test OAuth2 on
+  real Trino or external OAuth2 sign-in.
+- **CON-negotiate-contract** — [Configuration tests](../tests/test_config.py)
+  and [MCP/stdio TLS cases](../tests/test_mcp_negotiate_auth.py) for both
+  modes. Separate official adapters, parameters and SQL user, lazy discovery,
+  missing Python/native dependencies, wrong KRB5_CONFIG, absent and expired
+  tickets, no fallback, and safe diagnostics. Local TLS with a stubbed native
+  exchange tests same-query retry after 401 Negotiate, no repeat for 403,
+  redirect refusal, and network error after the token is sent. Clean CPython
+  3.13 arm64 macOS installs verify the base has no optional backends, and
+  each `kerberos` / `gssapi` extra imports its own stack. This does not use a
+  real KDC; CODEX-PYPI-AUTH-live covers a local MIT KDC.
+- **CON-spool-contract** — 13 [MCP/stdio TLS cases](../tests/test_mcp_spooled_results.py).
+  Direct and server-side fallback; all three encodings with inline and
+  downloaded segments; an uncompressed tail under codec negotiation;
+  timestamp(12), DECIMAL/VARBINARY and nested MAP; row caps, warnings, and
+  session updates. Duplicate keys fail on read. Unsupported encoding, foreign
+  origin, or redirect yields only one full-mode DDL POST. Storage and ACK
+  receive allowed segment headers without Basic or Trino extra credentials.
+- **CON-spool-live** — [Report](evidence/spooling-trino-484.json) and
+  [runner](../scripts/trino_mcp_spooling_smoke.py): Trino 484 with disposable
+  SeaweedFS, `COORDINATOR_PROXY`, TLS, and Basic auth. All four modes matched
+  72 rows and seven typed columns, a five-row cap, and managed timezone;
+  two inline rows matched for each encoding. The coordinator confirmed
+  the chosen encoding for owned queries. CORPUS-live repeated 35 MCP calls
+  and acknowledged 18 remote segments, 12 compressed. Legacy query returned
+  exactly the first five rows for every mode. Under the same cap, direct
+  execute did not see terminal proof and returned
+  `TRINO_RESULT_INCOMPLETE/outcome_unknown`; the three spooled forms
+  confirmed completion with truncation. One coordinator TABLE_NOT_FOUND (46)
+  in each mode retained its code and ID and no successful result. External
+  storage, worker redirects, and SSE-C remain `available-unverified`.
+- **DEADLINE-contract** — Nine [MCP/stdio HTTP cases](../tests/test_mcp_statement_deadlines.py)
+  and two [worker queue checks](../tests/test_worker_deadline.py). Separate
+  timeouts for initial response, partial body, and later pages. The overall
+  deadline does not reset per page. A busy ID returns busy; a control session
+  responds; a known result URI receives one DELETE and the error retains
+  the query ID. A driver-version helper timeout prevents user SQL submission.
+  A terminal native EXCEEDED_TIME_LIMIT retains its Trino code.
+- **DEADLINE-live** — [Report](evidence/statement-deadlines-trino-484.json)
+  and [runner](../scripts/trino_mcp_deadline_smoke.py): disposable Trino 484,
+  HTTPS Basic, official driver, public MCP stdio. Two read-only SELECTs were
+  each sent once to a dedicated queue with concurrency 0. A 2 s query budget
+  returned TRINO_QUERY_TIMEOUT after 2.020 s; a 0.45 s HTTP budget returned
+  TRINO_REQUEST_TIMEOUT after 0.479 s. IDs matched the audit and both ended
+  FAILED/USER_CANCELED before planning. Their sessions were invalidated and
+  a new handle completed a control SELECT. MCP disconnect is tested separately.
+- **CANCEL-contract** — Nine [MCP stdio cases](../tests/test_mcp_statement_cancellation.py).
+  Actual `notifications/cancelled` or EOF triggers one DELETE before a blocked
+  GET is released. Covered independent sessions and worker slot recovery,
+  unknown IDs and repeated notifications, HTTP 500/307 without body/URL
+  leakage, no DELETE to another origin or without a known URI, and preservation
+  of the last valid page after an incomplete HTTP 200.
+- **CANCEL-live** — [Report](evidence/statement-cancellation-trino-484.json)
+  and [runner](../scripts/trino_mcp_cancellation_smoke.py): disposable Trino
+  484 with HTTPS Basic. Three notification cancellations (managed/stateless
+  execute and legacy query) and two EOFs (managed/stateless execute). Each
+  bounded SELECT was submitted once and moved from RUNNING to
+  FAILED/USER_CANCELED before its timeout; another managed session responded
+  before and after. Live cancellation with an external OAuth2, Kerberos,
+  or GSSAPI provider remains untested.
+- **ERROR-contract** — [MCP stdio cases](../tests/test_mcp_execution_errors.py)
+  with the official driver and fake coordinator. Checks legacy error shape
+  and `isError`, native name/code/ID, safe HTTP status, failure before SQL,
+  lost replies after possible submission, and incomplete results. A lost
+  reply where data or state may have changed, or in an open transaction, gives
+  `outcome_unknown` without replay. An error on a page with another query
+  ID or on a helper DEALLOCATE does not prove the original outcome.
 - **WRITE-FAULT-contract** — [MCP stdio](../tests/test_mcp_write_ambiguity.py)
-  и [отказ отмены при таймауте](../tests/test_mcp_statement_deadlines.py).
-  Стенд с состоянием проверяет видимые изменения после потери ответа,
-  отказа DELETE и поздней нативной ошибки после промежуточного update count.
-  Нет второго POST или обещания rollback. После таймаута неуспешный DELETE
-  даёт безопасное предупреждение, исходный timeout и query ID сохранены.
-  [Проверка сессии](../tests/test_mcp_session_cleanup.py) подтверждает, что
-  лимит результата при незавершённом запросе в транзакции закрывает handle.
-- **WRITE-FAULT-live** — [отчёт](evidence/ambiguous-write-trino-484.json) и
-  [harness](../scripts/trino_mcp_ambiguous_write_smoke.py), одноразовый
-  Trino 484, HTTPS Basic, Hive с локальным файловым metastore. Реальные
-  терминальные ответы двух успешных операций скрыты от MCP в HTTP-адаптере
-  тестового процесса. Отдельное подключение увидело один autocommit INSERT;
-  вторая строка появилась только после COMMIT. Для обеих операций ровно
-  один submission, известный ID, isError и outcome_unknown. Отказ DELETE
-  и поздняя ошибка выше воспроизведены контрактно; Hive live не подтверждает
-  остальные коннекторы.
-- **L-contract** — 7 [literal regression cases](../tests/test_read_literal_precision.py)
-  и policy corpus: AST allowlist сохранён, coordinator получает исходный проверенный
-  token span; DECIMAL literal не теряет scale при SQLGlot generation.
-- **Inspection** — чтение исходников приложения и установленного драйвера 0.341.0.
-  Это доказательство наличия/отсутствия пути кода, не его успешного выполнения.
-- **План** в таблицах — acceptance case для реализации. Будущие тесты должны
-  ссылаться на соответствующий ID; план не считается существующим test artifact.
+  and [cancellation failure at deadline](../tests/test_mcp_statement_deadlines.py).
+  The stateful fixture covers observed changes after a lost response,
+  rejected DELETE, and a late native error after an intermediate update
+  count. No second POST and no promise of rollback. Failed DELETE after a
+  timeout adds a safe warning and retains the original timeout and query ID.
+  The [session case](../tests/test_mcp_session_cleanup.py) verifies that an
+  incomplete statement hitting the result cap in a transaction closes
+  the handle.
+- **WRITE-FAULT-live** — [Report](evidence/ambiguous-write-trino-484.json)
+  and [runner](../scripts/trino_mcp_ambiguous_write_smoke.py): disposable
+  Trino 484 with HTTPS Basic and a Hive file metastore. A test HTTP adapter
+  hid the real terminal responses of two successful operations from MCP.
+  A separate connection observed one autocommit INSERT; a second row appeared
+  only after COMMIT. Each operation had one submission, a known ID,
+  `isError`, and `outcome_unknown`. DELETE rejection and the late error
+  above are contract results. The Hive test does not certify other connectors.
+- **L-contract** — Seven [literal regression cases](../tests/test_read_literal_precision.py)
+  plus the policy corpus. The AST allowlist remains, the coordinator receives
+  the original validated token span, and DECIMAL literals retain their
+  scale rather than being rewritten by SQLGlot.
+- **Inspection** — Application source and installed driver 0.341.0 inspection
+  identifies existing or absent code paths, not successful execution.
+- **Plan** — A proposed acceptance case. Future evidence should reference its
+  ID; planned coverage does not count as a test artifact.
 
-## Факты, влияющие на тестовую среду
+## Fixture and protocol constraints
 
-[Memory connector](https://trino.io/docs/current/connector/memory.html) хранит
-данные в RAM и теряет их при перезапуске; документация показывает CREATE,
-INSERT, SELECT и DROP и перечисляет поддерживаемые DDL. Возможности UPDATE,
-DELETE, MERGE и транзакций нельзя выводить из самого наличия writable catalog:
-F-live уже зафиксировал `NOT_SUPPORTED` (13) для UPDATE/DELETE/MERGE с неизменными
-seed rows и `AUTOCOMMIT_WRITE_CONFLICT` (25) для записи Memory в многооператорной
-транзакции. Неподдержка именно этой конфигурации connector не означает запрет
-соответствующей команды MCP-сервером или другим connector.
+The [Memory connector](https://trino.io/docs/current/connector/memory.html)
+stores data in RAM and loses it after restart. The docs describe CREATE,
+INSERT, SELECT, DROP, and supported DDL. A writable catalog does not establish
+UPDATE, DELETE, MERGE, or transaction support. The Memory fixture returned
+NOT_SUPPORTED (13) for UPDATE/DELETE/MERGE and preserved the seed rows.
+A write in a multi-statement transaction returned AUTOCOMMIT_WRITE_CONFLICT
+(25). These are limits of that connector configuration.
 
-### Результаты foundation fixture, только прямой driver
+### Foundation fixture results through the direct driver
 
-| Проверка F-live | Наблюдаемый результат | Граница доказательства |
+| F-live check | Observed result | Evidence boundary |
 | --- | --- | --- |
-| Версия и catalog inventory | 484; memory, tpch, system; TLS verification включена | Не проверяет новый MCP capabilities API. |
-| CREATE SCHEMA/TABLE и DROP TABLE | Успех, пустые rows/columns, update_type и nullable count; отсутствие удалённой таблицы подтверждено | Доказывает coordinator/driver response shape, не MCP result model. |
-| INSERT/SELECT | INSERT update_count=2; SELECT возвращает `[1,"one"]`, `[2,"two"]`, bigint/varchar | Два affected rows отличаются от одной строки driver update-result. |
-| UPDATE/DELETE/MERGE | Для каждой операции NOT_SUPPORTED, code 13; seed rows не изменены | `not-available` в этой Memory fixture, не эмулированный успех. |
-| CALL с bound parameters | kill_query собственного активного запроса; target RUNNING → FAILED, CALL update_type, count=null | Controlled procedure/driver binding; не MCP CALL support и не MCP cancellation. |
-| Read transaction COMMIT/ROLLBACK | Driver start_transaction, чтение Memory, подтверждённое завершение и очищенный transaction ID в обоих случаях | Не проверяет manual transaction SQL через будущий execute/session API. |
-| Memory transaction write | AUTOCOMMIT_WRITE_CONFLICT, code 25; ROLLBACK подтверждён, seed rows неизменны | Не является доказательством rollback ранее успешной transactional записи. |
-| Cleanup | Удалены 5 таблиц и тестовая schema; отсутствие schema подтверждено | Это cleanup SQL namespace; проверку down/restart/container safety учитывают отдельно. |
+| Version and catalog inventory | 484; memory, tpch, system; TLS verification enabled | Does not exercise MCP capabilities. |
+| CREATE SCHEMA/TABLE and DROP TABLE | Success, empty rows and columns, update_type and nullable count; dropped table independently absent | Confirms the coordinator/driver response shape. |
+| INSERT/SELECT | INSERT update_count=2; SELECT returned `[1,"one"]`, `[2,"two"]`, bigint/varchar | Two affected rows differ from the one update-result row. |
+| UPDATE/DELETE/MERGE | NOT_SUPPORTED (13) for each; seed rows unchanged | `not-available` on this fixture. |
+| CALL with bound parameters | kill_query on an owned active query, target RUNNING → FAILED; CALL update_type, null count | Controlled native procedure and driver binding. MCP CALL and MCP cancellation have separate checks. |
+| Read transaction COMMIT/ROLLBACK | Driver start_transaction, Memory read, confirmed end, and cleared transaction ID in both cases | Does not exercise transaction SQL over managed MCP. |
+| Memory transactional write | AUTOCOMMIT_WRITE_CONFLICT (25); confirmed ROLLBACK; seed rows unchanged | Does not prove rollback of a previously successful transactional write. |
+| Cleanup | Five tables and the test schema dropped; absence of schema confirmed | SQL namespace cleanup. The lifecycle and container safety are checked separately. |
 
-В [REST-протоколе 484](https://trino.io/docs/current/develop/client-protocol.html)
-capability `PARAMETRIC_INTERVAL` включает qualifier/precision и полную дробь
-интервала; без неё day-time значения округляются coordinator до миллисекунд,
-включая вложенные значения. Installed `trino/constants.py` 0.341.0 рекламирует
-только `NUMBER`, `PARAMETRIC_DATETIME`, `SESSION_AUTHORIZATION`: отсутствуют
-`PATH`, `PARAMETRIC_INTERVAL`, `VARIANT`, `VARIANT_BINARY`. Production ResultSession
-теперь добавляет PARAMETRIC_INTERVAL и VARIANT_BINARY: P/O-contract проверяют
-negotiation, точные raw значения и scoped origin/redirect boundaries. Stock driver
-по-прежнему не сохраняет SQL path и Original-Roles. В 4.3 ResultSession восполняет
-эти заголовки только для managed full соединения. PATH подтверждён live и wire;
-перенос и очистка Original-Roles при смене SQL user — только wire. В 4.4 тот же
-adapter после подтверждённого DEALLOCATE удаляет устаревший prepared header из
-HTTP defaults. В 4.5 adapter переносит подтверждённый transaction ID между
-курсорами этого же managed full подключения, см. protocol inventory. В 4.6
-подтверждённый ID позволяет отправить одну попытку ROLLBACK до закрытия
-соединения; ошибка или отсутствие terminal CLEAR не подтверждают откат.
-Raw mode сохраняет полученное значение, но не восстанавливает уже округлённые
-coordinator цифры. Нельзя добавлять capability без доказанной поддержки формата.
+In the [Trino 484 REST protocol](https://trino.io/docs/current/develop/client-protocol.html),
+`PARAMETRIC_INTERVAL` exposes qualifiers, precision, and full fractional
+intervals. Without it, Trino rounds day-time intervals to milliseconds even
+inside nested values. Installed driver 0.341.0 advertises only `NUMBER`,
+`PARAMETRIC_DATETIME`, and `SESSION_AUTHORIZATION` from `trino/constants.py`,
+omitting `PATH`, `PARAMETRIC_INTERVAL`, `VARIANT`, and `VARIANT_BINARY`.
+Production ResultSession adds PARAMETRIC_INTERVAL and VARIANT_BINARY.
+P/O-contract verifies negotiation, exact raw values, and origin or redirect
+scope. The stock driver does not preserve SQL path or Original-Roles.
+ResultSession fills these in only for managed full connections. PATH has both
+live and wire evidence; Original-Roles propagation and clearing during a
+SQL user change has only wire evidence. After confirmed DEALLOCATE the adapter
+removes the stale prepared header from HTTP defaults (4.4). It carries a
+confirmed transaction ID across cursors on the same connection (4.5), enabling
+one ROLLBACK attempt before closing (4.6). An error or missing terminal CLEAR
+does not confirm rollback. Raw mode preserves the received value but cannot
+recover digits already rounded by Trino. A capability requires proven format
+support before it is advertised.
 
-Документация [драйвера 0.341.0](https://pypi.org/project/trino/0.341.0/) описывает
-JWT/OAuth2/certificate, Kerberos/GSSAPI extras и spooled encodings `json`,
-`json+lz4`, `json+zstd`. База 0.1.1 поддерживала только none/Basic,
-проверяемый TLS и CA bundle. Версия 0.2.0 расширяет аутентификацию в 5.2, а в 5.3
-добавляет OAuth2 с интерактивным входом через coordinator; 5.4 добавляет
-optional Kerberos/GSSAPI, 5.5 добавляет явный выбор spooled encoding. Внешний OAuth
-provider или realm для контрактных тестов не требуется; успешный внешний
-вход нельзя объявлять без live-доказательства.
+[Driver 0.341.0](https://pypi.org/project/trino/0.341.0/) documents
+JWT/OAuth2/certificate, the Kerberos/GSSAPI extras, and spooled encodings
+`json`, `json+lz4`, `json+zstd`. The 0.1.1 baseline supported only none/Basic,
+verified TLS, and a CA bundle. Version 0.2.0 expands authentication (5.2),
+adds interactive OAuth2 through the coordinator (5.3), optional
+Kerberos/GSSAPI (5.4), and explicit spooled encoding selection (5.5).
+Contract tests do not need an external OAuth provider or realm. External
+login requires live evidence.
 
 ## 1. SQL execution
 
-Контракт: [sql-execution](../openspec/changes/enable-full-trino-compatibility/specs/sql-execution/spec.md).
-Семейства команд сверяются с [SQL Trino 484](https://trino.io/docs/current/sql.html).
-Все изменяющие live-cases используют только одноразовые объекты локальной fixture.
+Contract: [sql-execution](../openspec/changes/enable-full-trino-compatibility/specs/sql-execution/spec.md).
+Statement families follow [Trino 484 SQL](https://trino.io/docs/current/sql.html).
+Live mutation cases use only disposable local fixture objects.
 
-| ID / требование | Статус базы и evidence | Acceptance check и ожидаемый результат | Tasks |
+| ID / requirement | Status and evidence | Acceptance check and expected result | Tasks |
 | --- | --- | --- | --- |
-| SQL-01 Передача исходного SQL | `verified-contract` L/N/X-contract: исходные литералы чтения, exact full SQL и driver binding через публичный execute. `verified-live` N-live: UDF/CRLF/semicolons через внутренний сервис; X-live: native SQL и bound CALL через stdio. | В full `execute` отправляет исходный SQL драйверу; сравнить текст POST без parameters для SQL UDF с внутренним `;`, комментариями и CALL named args. Parameters передаются отдельно драйверу; их transport SQL может быть его собственным binding-протоколом. | 3.2–3.3 |
-| SQL-02 Один оператор проверяется coordinator | `verified-contract` N/X-contract и `verified-live` N-live: целый batch отвергнут до первого эффекта, UDF semicolons сохранены; pre-wire empty/configured-size errors. Тот же слой подключён к MCP execute. | POST целого `CREATE ...; DROP ...` получает SYNTAX_ERROR без создания первого объекта; `;` в строке/теле функции не разрезается; пустой/слишком большой ввод отклоняется до сети. | 3.2 |
-| SQL-03 Семейства SQL и границы connector | `verified-live` X-live: публичный SELECT/SHOW/DESCRIBE/EXPLAIN, Memory CREATE/INSERT/CTAS/ADD COLUMN/TRUNCATE/DROP и CALL над собственным запросом. Memory UPDATE/DELETE/MERGE дают `not-available` NOT_SUPPORTED (13) без изменений; другие connector ACL/операции проверяются отдельно. | Прямым driver, затем MCP: CREATE/INSERT/SELECT/DROP в Memory; доступные ALTER/TRUNCATE/views/UDF; UPDATE/DELETE/MERGE сохраняют реальный результат или native-ошибку. CALL — fixture-процедура или `system.runtime.kill_query` только собственного тестового запроса. | 1.4, 3.4 |
-| SQL-04 Результаты записи и команд без строк | `verified-live` X-live/E-live: INSERT count=0/2 при row_count=1, CTAS count=2, DDL empty rows/columns/count=null, CALL metric columns/rows=[]/count=null. `verified-contract` E/X-contract: null/zero, schema и completion. | Wire/live SELECT, INSERT0/N, DDL без columns/data и CALL с metric columns/пустыми rows: affected count отдельно, unknown=null, known zero=0. | 2.5, 3.4 |
-| SQL-05 Подтверждённое завершение и ошибки | `verified-contract` E/X-contract: terminal proof, late error и pending truncation как outcome_unknown с ID и DELETE. ERROR-contract различает нативную ошибку, HTTP-отказ, потерю ответа и неподтверждённый результат. `verified-live` X-live: completed statements и native code/ID; DEADLINE/CANCEL проверяют таймауты и отмену. WRITE-FAULT-contract/live: поздняя ошибка и потеря ответа после реальных INSERT/COMMIT. LIMIT-contract: превышение размера метаданных сохраняет query ID и отделяет подтверждённое завершение от неизвестного исхода. | Fake coordinator возвращает intermediate update count + nextUri, затем пустую terminal page либо error; успех только после terminal, error сохраняет query ID/code. | 2.5, 6.1–6.5 |
+| SQL-01 Forward original SQL | `verified-contract` L/N/X-contract: original read literals, exact full SQL, and driver binding through public execute. `verified-live` N-live: UDF/CRLF/semicolons through the internal API; X-live: native SQL and bound CALL over stdio. | Full `execute` hands the original SQL to the driver. Compare the POST text without parameters for a SQL UDF with internal semicolons and comments, and a CALL with named arguments. Parameters go separately to the driver, which may use its own binding SQL. | 3.2–3.3 |
+| SQL-02 Coordinator enforces one statement | `verified-contract` N/X-contract and `verified-live` N-live: whole batch rejected before the first effect, UDF semicolons preserved, empty and oversized input rejected before network access. MCP execute uses the same layer. | Send the whole `CREATE ...; DROP ...` batch and expect SYNTAX_ERROR without creating the first object. Do not split semicolons within strings/functions. Reject empty and oversized input before the network. | 3.2 |
+| SQL-03 SQL families and connector limits | `verified-live` X-live: public SELECT/SHOW/DESCRIBE/EXPLAIN, Memory CREATE/INSERT/CTAS/ADD COLUMN/TRUNCATE/DROP, and CALL on an owned query. Memory UPDATE/DELETE/MERGE are `not-available`: NOT_SUPPORTED (13) with no data change. Other connectors and ACLs are separate. | Test Memory CREATE/INSERT/SELECT/DROP through direct driver then MCP. Probe supported ALTER/TRUNCATE/views/UDF. Preserve actual outcomes or native errors for UPDATE/DELETE/MERGE. Use a fixture procedure or `system.runtime.kill_query` on an owned query. | 1.4, 3.4 |
+| SQL-04 Write results and commands without rows | `verified-live` X/E-live: INSERT count=0/2 with row_count=1, CTAS count=2, DDL empty rows/columns/count=null, CALL metric columns/rows=[]/count=null. `verified-contract` E/X-contract: null/zero, schema, and completion. | Check SELECT, INSERT0/N, DDL without columns/data, and CALL with metric columns and no rows on the wire and live. Keep affected count separate: unknown is null; known zero is 0. | 2.5, 3.4 |
+| SQL-05 Completion and errors | `verified-contract` E/X-contract: terminal proof, late errors, and unfinished truncation as outcome_unknown with ID and DELETE. ERROR-contract classifies native/HTTP errors, lost responses, and unconfirmed results. `verified-live` X-live: completion, native code/ID; DEADLINE/CANCEL cover timeouts and cancellation. WRITE-FAULT-contract/live cover late errors and lost replies after real INSERT/COMMIT; LIMIT-contract distinguishes metadata overflow with confirmed or unknown outcomes and retains query ID. | Fake coordinator returns an intermediate update count and nextUri followed by an empty terminal page or an error. Success requires terminal proof; an error keeps query ID and native code. | 2.5, 6.1–6.5 |
 
-`system.runtime.kill_query` является документированной процедурой
-[System connector](https://trino.io/docs/current/connector/system.html#runtime-kill-query).
-Её наличие в документации ещё не доказывает права тестового пользователя или
-успех CALL в нашем MCP: это проверяется отдельно и только на принадлежащем fixture запросе.
+The [System connector](https://trino.io/docs/current/connector/system.html#runtime-kill-query)
+documents `system.runtime.kill_query`. Check the test user's actual permissions
+and MCP CALL behavior using only a query owned by the fixture.
 
 ## 2. Execution policy
 
-Контракт: [execution-policy](../openspec/changes/enable-full-trino-compatibility/specs/execution-policy/spec.md).
+Contract: [execution-policy](../openspec/changes/enable-full-trino-compatibility/specs/execution-policy/spec.md).
 
-| ID / требование | Статус базы и evidence | Acceptance check и ожидаемый результат | Tasks |
+| ID / requirement | Status and evidence | Acceptance check and expected result | Tasks |
 | --- | --- | --- | --- |
-| POL-01 Явный режим выполнения | `verified-contract` A/N/X-contract: startup default/invalid/frozen policy, strict arguments и lazy mode capabilities. `verified-live` X-live: явный full и default read-only через два stdio subprocess. | Отсутствующий setting оставляет read-only; invalid mode — startup error; только валидный TRINO_ACCESS_MODE=full разрешает новый путь. Аргументы SQL/tools не меняют режим. | 3.1 |
-| POL-02 Консервативная проверка чтения | `verified-contract` B/A/N/X-contract: fail-closed legacy read guards в обоих режимах и pre-wire политика execute. `verified-live` X-live: управляемый режим применяется к default execute и legacy query в full. | Corpus неизвестного SQL, DML, CALL, passthrough и EXPLAIN ANALYZE получает pre-wire отказ; поддерживаемые чтения и explain не регрессируют. | 3.1, 3.5 |
-| POL-03 Политика команд состояния | `verified-contract` N/X/SES-state/SES-prepared/SES-tx-contract и `verified-live` SES-state/SES-prepared/SES-tx-live: команды контекста, именованной подготовки и явного управления транзакцией требуют managed full ID. PREPARE FROM не обходит защиту `query_max_run_time` или правила прямых команд транзакции. | В read-only пользовательские state commands отвергаются; в full USE/SET/PREPARE/COMMIT без session_id отвергаются до сети. Самостоятельный EXECUTE IMMEDIATE и служебный binding разрешённого запроса не ошибочно блокируются. | 3.3, 4.1, 4.3–4.5 |
-| POL-04 Аннотации не подменяют разрешения | `verified-contract` X/SES-contract и `verified-live` X-live: исходные read hints, execute потенциально destructive/non-idempotent и отдельный runtime guard. Открытие и закрытие сессии не объявлены read-only/idempotent. SES-state-live сохраняет native `PERMISSION_DENIED` (4) с query ID; identity не меняется. | execute/session-mutating tools не read-only/idempotent; runtime снова проверяет policy; native отказ Trino сохраняется без смены user/role. | 3.5, 4.1, 4.3 |
-| POL-05 Неопределённый исход не повторяется | `verified-contract` max_attempts=1 baseline, N-contract single mutation POST при disconnect/503 и ERROR-contract для отказов сети после возможной отправки записи. WRITE-FAULT-live: по одному FINISHED INSERT/COMMIT в Hive, видимость данных проверена отдельно. WRITE-FAULT-contract: отказ отмены и поздняя ошибка не заменяются обещанием rollback. | Потерять ответ после принятия INSERT/COMMIT: ровно один submission, outcome_unknown, доступный query_id; отсутствие ответа на отмену не выдаётся за rollback. | 6.3–6.4 |
+| POL-01 Explicit mode | `verified-contract` A/N/X-contract: default/invalid/frozen startup mode, strict arguments, and lazy mode-aware capabilities. `verified-live` X-live: explicit full and default read-only in two stdio subprocesses. | With no setting, stay read-only. Invalid mode prevents startup. Only valid TRINO_ACCESS_MODE=full enables the full path; SQL or tool arguments cannot change mode. | 3.1 |
+| POL-02 Conservative read checks | `verified-contract` B/A/N/X-contract: fail-closed read guards in both modes and pre-wire execute policy. `verified-live` X-live: default execute and legacy query in full enforce policy. | Reject unknown SQL, DML, CALL, passthrough, and EXPLAIN ANALYZE before network access. Keep supported reads and EXPLAIN working. | 3.1, 3.5 |
+| POL-03 Context and session state commands | `verified-contract` N/X/SES-state/SES-prepared/SES-tx-contract and `verified-live` SES-state/SES-prepared/SES-tx-live: context commands, named preparation, and explicit transactions need a managed full ID. PREPARE FROM cannot circumvent query_max_run_time or direct transaction rules. | Reject user state commands in read-only. In full, USE/SET/PREPARE/COMMIT without session_id fail before network access. Do not reject standalone EXECUTE IMMEDIATE or internal binding for allowed queries. | 3.3, 4.1, 4.3–4.5 |
+| POL-04 Annotations and permissions | `verified-contract` X/SES-contract and `verified-live` X-live: unchanged read hints, execute potentially destructive and non-idempotent, separate runtime check. Session open/close are not marked read-only/idempotent. SES-state-live preserves native PERMISSION_DENIED (4) and query ID without changing identity. | Ensure execute and session mutation tools are not marked read-only or idempotent. Runtime enforces policy; native Trino denial preserves user and role. | 3.5, 4.1, 4.3 |
+| POL-05 No replay on unknown outcome | `verified-contract` baseline max_attempts=1, N-contract single mutation POST on disconnect/503, and ERROR-contract for a lost reply after possible submission. WRITE-FAULT-live: one FINISHED INSERT and COMMIT each in Hive, independently visible. WRITE-FAULT-contract: failed cancellation and late errors do not imply rollback. | Drop an accepted INSERT/COMMIT reply and expect one submission, outcome_unknown, and query_id when known. A lost cancellation reply is not proof of rollback. | 6.3–6.4 |
 
 ## 3. Trino sessions
 
-Контракт: [trino-sessions](../openspec/changes/enable-full-trino-compatibility/specs/trino-sessions/spec.md).
-Вызов без `session_id` создаёт новое подключение. Сессии в 4.1 позволяют
-использовать одно DBAPI-соединение для нескольких вызовов `execute`. Наличие
-транзакций в [драйвере](https://pypi.org/project/trino/0.341.0/) не означает,
-что транзакционные команды уже поддерживает MCP-сессия.
+Contract: [trino-sessions](../openspec/changes/enable-full-trino-compatibility/specs/trino-sessions/spec.md).
+A call without `session_id` opens a new connection. Since 4.1, a session
+can reuse a DBAPI connection across `execute` calls. Transactions in the
+[driver](https://pypi.org/project/trino/0.341.0/) alone do not prove MCP
+transaction support.
 
-| ID / требование | Статус базы и evidence | Acceptance check и ожидаемый результат | Tasks |
+| ID / requirement | Status and evidence | Acceptance check and expected result | Tasks |
 | --- | --- | --- | --- |
-| SES-01 Владение управляемой сессией | `verified-contract` SES-contract: непрозрачный ID принадлежит MCP-подключению; тот же ID сохраняет DBAPI-состояние; неизвестный/чужой/закрытый ID отклоняется без SQL и нового подключения. SES-limits-contract: истёкший ID отклоняется как неизвестный. `verified-live` SES-live: повторное использование и отсутствие SQL для закрытого/неизвестного ID. | open_session выдаёт непрозрачный owner-scoped ID; повторные execute используют тот же connection; неизвестный/чужой/закрытый/истёкший ID отклоняется до SQL без замены. | 4.1–4.2 |
-| SES-02 Контекст и headers | `verified-contract` SES-contract: начальный контекст. SES-state-contract: подтверждённые catalog/schema/timezone/path/properties/role/authorization headers и reset Original-*; поздний отказ не меняет сессию. `verified-live` SES-state-live: USE, SET/RESET, TIME ZONE LOCAL, PATH replacement и изоляция. System ROLE NONE/ALL проходит без выданных ролей; Memory role `NOT_SUPPORTED` (13), impersonation `PERMISSION_DENIED` (4). Успешная смена identity только wire. | Wire и live: следующий запрос использует подтверждённое состояние своего ID, reset удаляет настройки. PATH adapter включён только в managed full; denied coordinator не меняет текущего пользователя. | 1.2, 4.1, 4.3 |
-| SES-03 Prepared statements | `verified-contract` SES-prepared-contract и `verified-live` SES-prepared-live: нативные команды сохраняют и удаляют оператор только в своём ID; удалённое имя даёт NOT_FOUND (5). Используйте SQL USING для параметров именованного оператора; вложенная привязка текущим драйвером отклоняется Trino (80). | PREPARE → EXECUTE/USING → DESCRIBE INPUT/OUTPUT → DEALLOCATE одним ID; два ID с одинаковыми именами не делятся prepared SQL. | 4.4 |
-| SES-04 Настоящая транзакция | `verified-contract` SES-tx-contract и `verified-live` SES-tx-live: два активных ID, нативные COMMIT/ROLLBACK, отказ из-за аборта и очистка. Memory INSERT даёт AUTOCOMMIT_WRITE_CONFLICT (25); после ROLLBACK исходные данные сохранены. CORPUS-live: в Hive независимое соединение увидело запись после COMMIT, а строки двух других транзакций отсутствуют после SQL ROLLBACK и close_session. [CODEX-PYPI-HIVE-live](evidence/codex-pypi-020-hive-trino-484.json): явные COMMIT и ROLLBACK через Codex с пакетом 0.2.0 из PyPI. | Wire START → started ID → statement → COMMIT/ROLLBACK → clear ID; connector rejection остаётся ошибкой. Live rollback данных заявляется только после фактического подтверждения на поддерживающем connector. | 4.5, 7.1 |
-| SES-05 Конкурентность и срок жизни | `verified-contract` SES-limits-contract: квота MCP-сервера и клиента, немедленный отказ занятой сессии, независимые операции и истечение сессий. DEADLINE-contract: worker wait и сетевая операция ограничены, занятой handle не мешает другому. LOAD-contract: одновременно выполняются независимые вызовы, переполнение и дедлайн общей очереди не создают новую сессию. | Одновременно выполняется не более одной операции на ID; занятой ID отклоняет новые операции после получения рабочего слота, другой ID независим в пределах общей квоты. Квоты, абсолютный срок и idle TTL ограничены; истечение не прерывает исполнение активного SQL. | 4.2, 6.1, 6.6 |
-| SES-06 Освобождение без implicit COMMIT | `verified-contract` SES-cleanup-contract: закрытие, истечение, EOF и broken connection выводят handle из обращения; DELETE активного курсора предшествует попытке ROLLBACK; неопределённый исход не выдаётся за успех. `verified-live` SES-cleanup-live: close, idle expiry и idle stdio EOF подтверждены coordinator; ноль COMMIT в этом сценарии. CORPUS-live: close_session с записью в Hive отправил один ROLLBACK, независимый SELECT подтвердил отсутствие новой строки. [CODEX-PYPI-HIVE-CLOSE-live](evidence/codex-pypi-020-hive-close-trino-484.json): откат Hive при `close_session` через Codex с пакетом 0.2.0 из PyPI. [CODEX-PYPI-HIVE-EOF-live](evidence/codex-pypi-020-hive-eof-trino-484.json): откат записи в Hive после EOF без `close_session`. LOAD-contract: несколько активных и простаивающих транзакций завершают cleanup при одном stdin EOF. | close/expiry/disconnect/broken connection: cancel, попытка ROLLBACK известной открытой транзакции, invalidation; потеря ответа не выдаётся за подтверждённый rollback. | 4.1–4.2, 4.6, 6.4, 6.6, 7.1 |
+| SES-01 Managed session ownership | `verified-contract` SES-contract: opaque ID belongs to one MCP connection; reuse preserves DBAPI state. Unknown, foreign, or closed IDs cause no SQL or replacement connection; SES-limits-contract treats expired IDs as unknown. `verified-live` SES-live verifies reuse and no SQL for closed/unknown IDs. | open_session returns an opaque owner-scoped ID; repeated execute reuses the connection. Reject any unknown, foreign, closed, or expired ID before SQL without replacing it. | 4.1–4.2 |
+| SES-02 Context and headers | `verified-contract` SES-contract initial context; SES-state-contract confirmed catalog/schema/timezone/path/properties/role/authorization headers and reset of Original-*; a late denial keeps prior state. `verified-live` USE, SET/RESET, TIME ZONE LOCAL, PATH replacement, and isolation. System ROLE NONE/ALL works without grants; Memory roles return NOT_SUPPORTED (13), impersonation PERMISSION_DENIED (4). Successful identity change is wire-only. | Next query uses confirmed state for its own ID; reset clears it. PATH adapter runs only in managed full. A coordinator denial does not change the current user. | 1.2, 4.1, 4.3 |
+| SES-03 Prepared statements | `verified-contract` SES-prepared-contract and `verified-live` SES-prepared-live: statements are stored and removed per ID; deallocated name yields NOT_FOUND (5). Use SQL USING for named statement parameters. The current driver's nested binding yields Trino error 80. | PREPARE → EXECUTE/USING → DESCRIBE INPUT/OUTPUT → DEALLOCATE in one session; same names in two IDs do not share prepared SQL. | 4.4 |
+| SES-04 Real transaction | `verified-contract` SES-tx-contract and `verified-live` SES-tx-live: two active IDs, native COMMIT/ROLLBACK, aborted state, and cleanup. Memory INSERT returns AUTOCOMMIT_WRITE_CONFLICT (25); original data survives ROLLBACK. CORPUS-live shows Hive changes visible after COMMIT and absent after SQL ROLLBACK and close_session. [CODEX-PYPI-HIVE-live](evidence/codex-pypi-020-hive-trino-484.json) verifies explicit COMMIT/ROLLBACK via Codex and PyPI 0.2.0. | On the wire observe START → started ID → statement → COMMIT/ROLLBACK → clear ID. Connector rejection remains an error. Claim a live write rollback only when a supporting connector confirms it. | 4.5, 7.1 |
+| SES-05 Concurrency and lifetime | `verified-contract` SES-limits-contract: server/client quotas, fast busy rejection, independent calls, and expiry. DEADLINE-contract bounds queue wait and network activity; a busy handle does not stop another. LOAD-contract checks independent parallel work; queue overload and deadlines do not create sessions. | At most one operation per ID. After a worker slot is obtained, a busy ID rejects new calls; other IDs are independent within shared quotas. Absolute lifetime and idle TTL are bounded; expiry does not interrupt active SQL. | 4.2, 6.1, 6.6 |
+| SES-06 Release without implicit COMMIT | `verified-contract` SES-cleanup-contract: close, expiry, EOF, and broken connection retire the handle. Active cursor DELETE precedes attempted ROLLBACK; uncertainty cannot be reported as success. `verified-live` SES-cleanup-live: coordinator-confirmed close, idle expiry, and idle stdio EOF with no COMMIT. CORPUS-live observed one ROLLBACK on Hive close_session and no new row. [CODEX-PYPI-HIVE-CLOSE-live](evidence/codex-pypi-020-hive-close-trino-484.json) and [CODEX-PYPI-HIVE-EOF-live](evidence/codex-pypi-020-hive-eof-trino-484.json) verify Hive rollback via Codex with close_session or EOF without it. LOAD-contract checks multiple active and idle transactions on one EOF. | On close/expiry/disconnect/broken connection, cancel, attempt ROLLBACK of an open known transaction, and invalidate the handle. A lost reply does not confirm rollback. | 4.1–4.2, 4.6, 6.4, 6.6, 7.1 |
 
 ## 4. Result encoding
 
-Контракт: [result-encoding](../openspec/changes/enable-full-trino-compatibility/specs/result-encoding/spec.md).
-Список семейств и параметры проверяются по [каталогу типов Trino 484](https://trino.io/docs/current/language/types.html).
-Plugin/connector availability и wire representation фиксируются фактическими probes.
+Contract: [result-encoding](../openspec/changes/enable-full-trino-compatibility/specs/result-encoding/spec.md).
+Families and parameters follow the [Trino 484 type catalog](https://trino.io/docs/current/language/types.html).
+Probe actual plugin availability, connector behavior, and wire representations.
 
-| ID / требование | Статус базы и evidence | Acceptance check и ожидаемый результат | Tasks |
+| ID / requirement | Status and evidence | Acceptance check and expected result | Tasks |
 | --- | --- | --- | --- |
-| ENC-01 Каталог представлений | `verified-live` scoped inventory S/R/M/O-live покрывает все 15 listed families на fixture 484; codec/raw/limit описаны отдельно. M/O-contract подтверждают negotiation и representation errors. Это coverage данного corpus/config, без семантических opaque decoders, всех сочетаний типов или сторонних модулей. | Для каждой строки каталога ниже записать declared type, raw wire, итоговый JSON, версию/capabilities и статус decoder/raw/limit. Отсутствие типа требует реальной причины. | 1.1, 2.1–2.4 |
-| ENC-02 Точные числовые значения | `verified-live` S-live: min/max целых, BIGINT >2^53, REAL/DOUBLE finite/±0/NaN/±Infinity; DECIMAL p=1/18/19/38, s=0/4/8/38, ± и NULL. L-contract сохраняет исходный DECIMAL literal; JSON numbers не обещают точность стороннего JavaScript parser. | Min/max всех целых, ±0/NaN/Infinity, отрицательные DECIMAL и разные scales сохраняют значение; DECIMAL строка, BIGINT точен в JSON-тексте. Потребитель JavaScript сам отвечает за собственный parser. | 2.1 |
-| ENC-03 Диапазон и точность времени | `verified-live` S-live: TIME/TIMESTAMP с/без timezone, каждый P=0..12; negative/year0/+10000 DATE и TIMESTAMP, upper timestamp(12), UTC/offset/region samples. R-live/R-contract подтверждают nested typed conversion; это проверенные границы, не все даты Trino. | Прогнать все P=0..12, даты вне 1..9999, ±years, UTC/offset/region, nested NULL; сохранить digits/zone и T только у typed timestamp, не у похожего VARCHAR. | 2.1–2.2 |
-| ENC-04 Точные интервалы | `verified-live` S-live: 13 qualifiers, leading precision, отрицательные значения/NULL и 12 цифр, включая -1 ps; legacy stock-driver reference показывает округление. `verified-contract` P-contract: negotiation off/on и nested interval12. Production ResultSession интегрирован; неподдерживаемый interval CAST syntax в read-only остаётся fail-closed. | Negotiation-off/on wire/live pair с отрицательным YEAR TO MONTH и DAY TO SECOND(12), qualifiers и nested intervals. Проверить metadata и фактически доставленные 12 цифр, не только готовность Python-конвертера их принять. | 1.2, 2.1, 5.5 |
-| ENC-05 Текст, binary, UUID/IPADDRESS | `verified-live` S-live: Unicode/empty/padded CHAR, JSON object/string/null как текст, UUID, IPv4/IPv6, empty/nonempty VARBINARY и SQL NULL. Похожие на timestamp/base64 VARCHAR не преобразуются; это конкретный scalar corpus. | Сравнить пустой/NULL/Unicode, CHAR spaces, JSON text, bytes 00ff→{base64:AP8=}, UUID, IPv4/IPv6; строка AP8= не становится binary по эвристике. | 2.1 |
-| ENC-06 ARRAY и ROW | `verified-live` R-live: 5 cases / 31 checks, ARRAY/ROW recursion, duplicate/quoted/unnamed fields, NULL/empty/order и точные typed children. `verified-contract` R-contract; не все возможные сочетания типов. | Рекурсивные комбинации, пустые/NULL, duplicate field names, quotes и типы выше; позиции и точные дочерние значения сохраняются. | 2.2 |
-| ENC-07 Ключи MAP | `verified-live` M-live: 35 value cases × 2 settings profiles, scalar/opaque/composite/nested/NULL keys. `protocol-limited`: ARRAY/ROW/MAP/VARIANT имеют actual Java-to-string collisions; raw keys tagged type/encoding, duplicate JSON names дают explicit error до driver parse. M-contract проверяет 14 MAP columns и first/late nested collisions. CORPUS-live: native full CAST возвращает P4; P4 MAP key получает нативный FUNCTION_NOT_FOUND. Read-only guard fail-closed. | Проверить объявленный тип ключа, entries, bool false, precision collisions. ARRAY/ROW/иные допустимые composite keys — только фактический wire probe; reversible keys сохраняют структуру, необратимые явно tagged raw/type/encoding. | 2.3 |
-| ENC-08 Opaque и неизвестные дети | `verified-live` O-live: 12 sketch/spatial/plugin вариантов, base64/WKT/JSON/color и typed NULL, точное существующее raw значение рядом с column.type. R/O-live и contract checks сохраняют известные siblings. CORPUS-live: нативные P4/KdbTree constructors работают через full execute. Семантические decoders не заявляются; unknown connector leaf проверен synthetic contract, внешние модули `available-unverified`. | Получить доступные sketch/spatial/plugin значения; сохранить documented raw без угадывания. Неизвестный ребёнок не отключает VARBINARY/timestamp соседей. Недоступное точное представление — явная ошибка, не подставленное значение. | 2.2, 2.4 |
-| ENC-09 NUMBER и VARIANT | `verified-live` O-live: NUMBER50/200 digits, 201-digit HALF_UP coordinator rounding, unit exponents 1e16384/1e-16383 и native bounds errors, ±Infinity/NaN/NULL; VARIANT_BINARY с exact parquet-variant bytes, binary/string distinction, typed/nested/null. `protocol-limited`: temporal CAST в VARIANT может потерять precision до wire. JSON fallback не используется; wrapper не semantic decoder. | NUMBER с 50 цифрами, границей precision target engine и exponent/nonfinite; VARIANT typed nested/null/binary cases при наличии. Сравнить actual raw с coordinator/VARCHAR reference; не объявлять неизвестный binary обычным JSON. | 1.2, 2.4, 5.5 |
-| ENC-10 Целостность ограниченной выдачи | `verified-live` baseline row10/oversized ARRAY и `verified-contract` E-contract: полный StatementResult budget с update/warnings/completion, late UTF-8 warning growth, целые rows либо metadata error. LIMIT-contract: точная граница UTF-8, поздние изменения метаданных, целые VARBINARY и составные ключи MAP, oversized first row возвращает пустой префикс. | Повторить budgets с новыми update/warnings/completion fields, VARBINARY и composite keys: только целые строки/значения, точный UTF-8 размер, ошибка слишком больших metadata. | 6.5 |
+| ENC-01 Representation catalog | `verified-live` S/R/M/O-live covers 15 listed families on 484; codec/raw/limit boundaries are separate. M/O-contract verify negotiation and representation errors. This corpus does not cover semantic opaque decoding, all type combinations, or external modules. | For each type case below record declared type, wire value, final JSON, version/capabilities, and decoder/raw/limit status. Explain demonstrated absence. | 1.1, 2.1–2.4 |
+| ENC-02 Exact numeric values | `verified-live` S-live: integer min/max, BIGINT >2^53, REAL/DOUBLE finite/±0/NaN/±Infinity, DECIMAL p=1/18/19/38 and s=0/4/8/38 with both signs and NULL. L-contract preserves DECIMAL literal text. | Verify numeric boundaries, special values, and DECIMAL scale. DECIMAL is a string; BIGINT is exact in JSON text. A JavaScript consumer must preserve its own numeric precision. | 2.1 |
+| ENC-03 Temporal range and precision | `verified-live` S-live: TIME and TIMESTAMP with and without timezone at every P=0..12, negative/year 0/+10000 DATE and TIMESTAMP, upper timestamp(12), and UTC/offset/region examples. R-live/R-contract verify nested typed conversion. | Probe each precision, dates outside Python's 1..9999 range, year signs, UTC/offset/region, and nested NULL. Retain digits and zone; use T only for a typed timestamp, not a matching VARCHAR. | 2.1–2.2 |
+| ENC-04 Exact intervals | `verified-live` S-live: 13 qualifiers, leading precision, negatives/NULL and 12 fractional digits including -1 ps; legacy driver shows rounding. `verified-contract` P-contract: negotiation on/off and nested interval(12). Production ResultSession is in use; unsupported interval CAST syntax still fails closed in read-only. | Compare negotiated and legacy wire/live negative YEAR TO MONTH and DAY TO SECOND(12), qualifiers, and nested results. Check metadata and all 12 delivered digits, not just Python conversion. | 1.2, 2.1, 5.5 |
+| ENC-05 Text, binary, UUID/IPADDRESS | `verified-live` S-live: Unicode/empty/padded CHAR, JSON object/string/null as text, UUID, IPv4/IPv6, empty/nonempty VARBINARY, and SQL NULL. Timestamp/base64-like VARCHAR stays text. | Verify empty, NULL, Unicode, CHAR spaces, JSON text, bytes 00ff→{base64:AP8=}, UUID, IPv4/IPv6. AP8= text does not become binary. | 2.1 |
+| ENC-06 ARRAY and ROW | `verified-live` R-live: five cases and 31 assertions cover recursive ARRAY/ROW, duplicate/quoted/unnamed fields, NULL/empty/order, and exact typed children. `verified-contract` R-contract supports this corpus, not all combinations. | Check nesting, empty and NULL, duplicate names, quoting, and typed children. Preserve positions and values. | 2.2 |
+| ENC-07 MAP keys | `verified-live` M-live: 35 value cases across two profiles, scalar/opaque/composite/nested/NULL coverage. `protocol-limited`: ARRAY/ROW/MAP/VARIANT Java string conversions can collide; raw keys are tagged by type/encoding and duplicate JSON names fail before parse. M-contract covers 14 columns and first/late nested collisions. CORPUS-live verified native full P4 CAST; P4 MAP key gets FUNCTION_NOT_FOUND. Read-only guard fails closed. | Verify declared key type, entries, false, and precision collisions. Probe composite keys on the wire. Reversible keys retain structure; irreversible keys get explicit raw/type/encoding tags. | 2.3 |
+| ENC-08 Opaque values and unknown children | `verified-live` O-live: 12 sketch/spatial/plugin variants, base64/WKT/JSON/color and typed NULL; exact raw value next to column.type. R/O and contract checks preserve typed siblings. CORPUS-live verified native P4/KdbTree constructors through full execute. No semantic decoders; unknown connector leaves tested synthetically, external modules `available-unverified`. | Read available opaque values and preserve documented raw data. An unknown child does not disable sibling VARBINARY/timestamp conversion. If exact representation is unavailable, return an explicit error. | 2.2, 2.4 |
+| ENC-09 NUMBER and VARIANT | `verified-live` O-live: NUMBER50/200 digits, 201st digit rounded HALF_UP by Trino, unit exponents 1e16384/1e-16383, native bounds errors, ±Infinity/NaN/NULL. VARIANT_BINARY preserves exact parquet-variant bytes and binary/string/typed/nested/null distinctions. `protocol-limited`: temporal CAST can lose precision before wire. No JSON fallback or semantic decoder. | Check NUMBER at 50 digits and engine precision limits, exponents, and nonfinite values, plus typed nested/null/binary VARIANT cases. Compare actual raw to coordinator or VARCHAR reference. | 1.2, 2.4, 5.5 |
+| ENC-10 Integrity within result budgets | `verified-live` baseline row10/oversized ARRAY and `verified-contract` E-contract: total StatementResult byte budget, update/warnings/completion, late UTF-8 warning growth, whole rows or metadata error. LIMIT-contract checks exact UTF-8 limits, late metadata, whole VARBINARY and composite MAP keys, and an empty prefix when the first row is oversized. | Exercise budgets with new metadata, VARBINARY, and composite keys. Require whole rows and values, exact UTF-8 sizes, and explicit errors for oversized metadata. | 6.5 |
 
-### Каталог конкретных type-cases
+### Type cases
 
-ID ниже уточняют ENC-01; каждый должен получить отдельное доказательство, а не
-наследовать успех соседнего семейства. Каталог основан на документации типов;
-конкретные codecs и доступность дополнительного типа устанавливаются probes.
-Spatial и дополнительные cases сверяются также с документацией
-[geospatial](https://trino.io/docs/current/functions/geospatial.html),
+These IDs refine ENC-01. Each requires its own evidence rather than inheriting
+results from another type. Probe actual wire codecs and optional type
+availability. See also [geospatial](https://trino.io/docs/current/functions/geospatial.html),
 [color](https://trino.io/docs/current/functions/color.html),
-[QDigest](https://trino.io/docs/current/functions/qdigest.html) и
+[QDigest](https://trino.io/docs/current/functions/qdigest.html), and
 [SetDigest](https://trino.io/docs/current/functions/setdigest.html).
 
-| Case | Типы | Минимальный набор проверяемых значений | База |
+| Case | Types | Minimum test values | Evidence |
 | --- | --- | --- | --- |
-| T-01 | BOOLEAN; TINYINT/SMALLINT/INTEGER/BIGINT | true/false/NULL; min/max каждого размера; 9007199254740993 | S-live: true/false, min/max всех четырёх целых, BIGINT 2^53+1 и typed NULL; S-contract сохраняет wire numbers. |
-| T-02 | REAL/DOUBLE | finite, ±0, NaN, ±Infinity, NULL, map keys | S-live: REAL/DOUBLE finite, ±0, NaN, ±Infinity и typed NULL. M-live отдельно проверяет real/double keys и special values. |
-| T-03 | DECIMAL | p=1/18/19/38, s=0 и высокая scale, ±, NULL | S-live: p=1/18/19/38, s=0/4/8/38, ±, ноль/NULL и точный scale. L-contract исключает SQLGlot rounding исходного literal. |
-| T-04 | NUMBER | 50 decimal digits, граница precision engine, exponent, special values, NULL | O-live: exact coordinator strings для 50/200 digits, 201st digit HALF_UP до 200; normalized scale [-16384,16383], unit-coefficient boundaries/errors, +Infinity/-Infinity/NaN/NULL и trailing-zero normalization. Это precision типа Trino, не произвольная точность. |
-| T-05 | VARCHAR/CHAR/JSON | Unicode, spaces, empty, NULL, date-like text, escaped/large/nested JSON | S-live: Unicode/empty/padded CHAR, date/base64-like VARCHAR, JSON object/string/null как текст и SQL NULL. Large/escaped JSON corpus отдельно не сертифицирован. |
-| T-06 | VARBINARY/UUID/IPADDRESS | empty, 00ff, NULL; UUID; IPv4/IPv6 | S-live: empty/nonempty VARBINARY, UUID, IPv4/IPv6 и typed NULL; binary JSON wrapper и текстовый control различаются. |
-| T-07 | DATE | negative year, year 0, >9999, NULL | S-live: -2001, year0, leap date и +10000, typed NULL. Это samples за диапазоном Python, не все крайние даты engine. |
-| T-08 | TIME(P), TIME(P) WITH TIME ZONE | P=0..12, midnight/boundary, offset, NULL | S-live: оба семейства, каждый P=0..12 с независимым CAST rounding reference; midnight/upper time, UTC/+05:30 и typed NULL samples. |
-| T-09 | TIMESTAMP(P), WITH TIME ZONE | P=0..12, upper/negative year, UTC/offset/IANA, NULL | S-live: оба семейства, каждый P=0..12; P12 negative/upper/+10000, year0, UTC/+05:30/Europe/Paris и typed NULL samples. |
-| T-10 | INTERVAL YEAR TO MONTH / DAY TO SECOND | ±, qualifiers/leading precision, 12 fractional digits, nested/NULL | S-live: все 13 qualifiers, leading precision, 12 цифр, отрицательный year-month/-1 ps и typed NULL. P-contract: nested interval12, negotiation off/on; неизвестный синтаксис в read-only закрывается guard, а full передаёт SQL без переписывания. |
-| T-11 | ARRAY/ROW | empty/NULL, unnamed/named/duplicate/quoted fields, arbitrary nesting | R-live: 5 cases / 31 checks с точными recursive values; R-contract: 2 driver/MCP tests. Весь product типов не заявлен. |
-| T-12 | MAP | scalar и допустимые composite keys; nested maps, NULL values, non-colliding exact keys | M-live: 92 MCP calls / 14 raw probes, точные scalar/typed keys и nested MAP; composite/opaque raw tags. Четыре actual key collisions отклоняются до json.loads; structural decode необратимого key текста не заявляется. |
-| T-13 | HyperLogLog/P4HyperLogLog, QDigest/TDigest, SetDigest | Реальные sketch values и NULL, opaque sibling controls | O-live: все 7 перечисленных sketch вариантов и NULL как exact base64, сопоставленный с native binary reference (P4 через HyperLogLog). R/O-live сохраняют opaque-adjacent typed children; semantic decoder отсутствует. |
-| T-14 | Geometry/SphericalGeography, BingTile/KdbTree/Color и plugin-типы при наличии | Safe constant/aggregate probes, declared type, wire bytes/text/JSON, NULL | O-live: Geometry/SphericalGeography WKT POINT, BingTile/KdbTree JSON и color text с NULL; точное raw сохранение. Другие plugin modules не сертифицированы; KdbTree constructor подтверждён через full execute независимо от seed для read-only. |
-| T-15 | VARIANT | Scalars, objects/arrays, typed numbers/temporal values, NULL и бинарный вариант при negotiation | O-live/O-contract: production VARIANT_BINARY и exact parquet-variant wrapper, typed/binary/nested/null distinctions. SQL temporal CAST precision loss до wire отмечен protocol-limited; semantic decoder не заявлен. |
+| T-01 | BOOLEAN; TINYINT/SMALLINT/INTEGER/BIGINT | true/false/NULL, min/max at each width, 9007199254740993 | S-live verified all four integer boundaries, BIGINT 2^53+1, booleans, and typed NULL; S-contract preserves wire numbers. |
+| T-02 | REAL/DOUBLE | finite, ±0, NaN, ±Infinity, NULL, MAP keys | S-live verified these scalar values and typed NULL. M-live separately checks REAL/DOUBLE keys and special values. |
+| T-03 | DECIMAL | p=1/18/19/38, zero and high scale, both signs, NULL | S-live: p=1/18/19/38, s=0/4/8/38, both signs, zero/NULL, exact scale. L-contract guards original literals against SQLGlot rounding. |
+| T-04 | NUMBER | 50 digits, engine precision limit, exponent, special values, NULL | O-live: exact coordinator strings for 50/200 digits; 201st digit rounded HALF_UP to 200; normalized scale [-16384,16383], unit-coefficient boundaries/errors, ±Infinity/NaN/NULL, and trailing-zero normalization. Engine precision is bounded. |
+| T-05 | VARCHAR/CHAR/JSON | Unicode, spaces, empty, NULL, date-like text, escaped/large/nested JSON | S-live: Unicode/empty/padded CHAR, date/base64-like VARCHAR, JSON object/string/null as text, SQL NULL. A separate large/escaped JSON corpus is not verified. |
+| T-06 | VARBINARY/UUID/IPADDRESS | empty, 00ff, NULL; UUID; IPv4/IPv6 | S-live: empty/nonempty binary, UUID, IPv4/IPv6, and typed NULL; binary JSON wrapper differs from text control. |
+| T-07 | DATE | negative year, year 0, >9999, NULL | S-live: -2001, year 0, leap date, +10000, and typed NULL; examples outside Python's date range. |
+| T-08 | TIME(P), TIME(P) WITH TIME ZONE | P=0..12, midnight/boundary, offset, NULL | S-live: both families at all precisions with independent CAST rounding reference; midnight/upper, UTC/+05:30 and typed NULL examples. |
+| T-09 | TIMESTAMP(P), WITH TIME ZONE | P=0..12, upper/negative year, UTC/offset/IANA, NULL | S-live: both families at all precisions; P12 negative/upper/+10000, year 0, UTC/+05:30/Europe/Paris, typed NULL. |
+| T-10 | INTERVAL YEAR TO MONTH / DAY TO SECOND | both signs, qualifiers/leading precision, 12 fractional digits, nested/NULL | S-live: all 13 qualifiers, leading precision, 12 digits, negative year-month/-1 ps, typed NULL. P-contract: nested interval(12), negotiation on/off; unknown read-only syntax rejected by guard, full forwards original SQL. |
+| T-11 | ARRAY/ROW | empty/NULL, unnamed/named/duplicate/quoted fields, nesting | R-live: five cases and 31 assertions verify exact recursive values. R-contract: two driver/MCP tests. No claim for every type combination. |
+| T-12 | MAP | scalar and supported composite keys, nested MAP, NULL values, non-colliding exact keys | M-live: 92 MCP calls and 14 raw probes, exact scalar/typed keys and nested MAP, raw tags for composite/opaque keys. Four actual collisions fail before json.loads. Irreversible key text is not structurally decoded. |
+| T-13 | HyperLogLog/P4HyperLogLog, QDigest/TDigest, SetDigest | real sketches and NULL; typed siblings | O-live: all seven listed variants and NULL as exact base64 against native binary reference (P4 through HyperLogLog). R/O-live preserve typed siblings. No semantic decoder. |
+| T-14 | Geometry/SphericalGeography, BingTile/KdbTree/Color and available plugin types | safe constants/aggregates, declared type, wire bytes/text/JSON, NULL | O-live: WKT POINT, BingTile/KdbTree JSON, color text and NULL kept raw. KdbTree constructor confirmed in full execute separately from the read-only seed. Other plugin modules are not verified. |
+| T-15 | VARIANT | scalars, arrays/objects, typed numbers/temporal values, NULL, negotiated binary | O-live/O-contract: production VARIANT_BINARY and exact parquet-variant wrapper, typed/binary/nested/null distinctions. Temporal CAST precision loss before wire is protocol-limited. No semantic decoder. |
 
-В [release notes 484](https://trino.io/docs/current/release/release-484.html)
-есть изменения interval precision и JSON semantics. Старые fixtures сами по себе
-не удостоверяют новое wire-поведение. ARRAY/MAP/ROW и новые scalar cases следует
-проверять через настоящий драйвер и затем доступный live coordinator.
+The [484 release notes](https://trino.io/docs/current/release/release-484.html)
+describe interval precision and JSON changes. Old fixtures do not establish
+new wire behavior. Run ARRAY/MAP/ROW and new scalar cases through the real
+driver and an available live coordinator.
 
 ## 5. Trino connections
 
-Контракт: [trino-connections](../openspec/changes/enable-full-trino-compatibility/specs/trino-connections/spec.md).
+Contract: [trino-connections](../openspec/changes/enable-full-trino-compatibility/specs/trino-connections/spec.md).
 
-| ID / требование | Статус базы и evidence | Acceptance check и ожидаемый результат | Tasks |
+| ID / requirement | Status and evidence | Acceptance check and expected result | Tasks |
 | --- | --- | --- | --- |
-| CON-01 Явная конфигурация | `verified-contract` host/port/user/catalog/schema/CA/timeouts и native SQL input cap; SES-contract: начальные overrides и наследование для управляемой сессии; SES-limits-contract: квоты и сроки задаются при запуске и не становятся свойствами Trino. `verified-live` tiny/UTC; CON-config-contract/live: source, roles, tags и свойства переданы в stateless и managed запросах; catalog/schema/timezone подтверждены SQL. Поведение ограничения и отклонения проверено контрактом. | Current-context query плюс recorded headers; invalid/mutually exclusive settings отвергаются до SQL. | 4.1–4.2, 5.1 |
-| CON-02 None и Basic | `verified-live` CON-auth-live: explicit none по loopback HTTP, explicit и legacy Basic через HTTPS/CA, неверные password/login и отсутствие Basic отвергнуты. `verified-contract` CON-auth-contract: строгий выбор метода, учёт .netrc исключён. | Local no-auth и trusted-CA Basic profiles, valid/invalid credentials; режим не подхватывает секреты другого auth mode. | 1.3, 5.2 |
-| CON-03 JWT/OAuth2/certificate | `verified-contract` CON-auth-contract и CON-oauth-contract: проверка параметров, разрешение браузера и обновление OAuth2-токена. `verified-live` [CODEX-PYPI-AUTH-live](evidence/codex-pypi-020-auth-trino-484.json): локальный Keycloak, один вход на два запроса в одной сессии и отказ с выключенным браузером. `verified-live` [CODEX-PYPI-JWT-MTLS-live](evidence/codex-pypi-020-jwt-mtls-trino-484.json): локальный JWT RS256 и mTLS, успешное чтение и отказы. `available-unverified`: внешний OAuth2-провайдер, JWT issuer/JWKS и внешняя PKI. | JWT: проверить действительный токен, отсутствие токена и отказы по issuer, audience и сроку действия. mTLS: проверить доверенный, отсутствующий и недоверенный сертификаты. OAuth2: проверить вход, повторное чтение в сессии и отказ без браузера. | 5.2–5.3 |
-| CON-04 Kerberos/GSSAPI extras | `verified-contract` CON-negotiate-contract: отдельные extras, нативные зависимости, настройки адаптеров, TLS challenge и отказ без смены метода. `verified-live` [CODEX-PYPI-AUTH-live](evidence/codex-pypi-020-auth-trino-484.json): чтение обоими адаптерами с билетом локального MIT KDC, отказ с пустым кешем. `available-unverified`: внешний realm. | Проверить оба адаптера по HTTPS с действующим билетом и пустым кешем; базовая установка не требует Kerberos/GSSAPI. | 5.4 |
-| CON-05 TLS / insecure opt-in | `verified-live` CON-auth-live: private CA принят, недоверенный CA отвергнут. `verified-contract` CA path, HTTPS для всех методов с секретами, валидная клиентская пара, нет credentials на чужом origin. В локальном TLS/MCP тесте тот же доверенный CA принят при совпадении имени, несовпадение отклонено до HTTP. Отключение проверки TLS и HTTP с секретами не поддерживаются. | Invalid hostname/CA, missing cert/key, no silent verify=false; HTTP с секретами отклоняется; настройки для отключения TLS-проверки нет. | 5.1–5.2 |
-| CON-06 Identity и headers | `verified-contract` SES-contract: аргументы сессии не меняют адрес, авторизацию или режим; SES-state-contract: SQL user/roles и Original-* обновляются и сбрасываются в одном ID. `verified-live` SES-state-live: Basic fixture сохраняет native отказ impersonation. CON-config-contract: отдельные Basic и extra credentials в TLS, без заголовков авторизации на другом origin. CON-config-live: catalog role NONE принята coordinator. CON-auth-contract: TRINO_AUTH_USER и TRINO_USER раздельны, без изменения пользователя после отказа; CON-auth-live: неверный Basic principal не подменяется TRINO_USER. CON-negotiate-contract: Kerberos principal не меняет SQL user. Connector с extra credentials и вход через внешнего provider не проверялись. | principal vs user, roles/extra credentials, protected headers и server ACCESS_DENIED; два connections не делятся credentials/context. | 4.1, 4.3, 5.1–5.4 |
-| CON-07 Response state updates | SES-state/SES-prepared/SES-tx-contract и live: terminal context/prepare updates, PATH, и STARTED/CLEAR для ручного SQL; успешная смена identity только wire. Валидный terminal error с CLEAR отдельно проверен wire. SES-cleanup-contract/live: terminal CLEAR и результат ROLLBACK учитываются при закрытии сессии, активный broken connection проверен wire. CON-spool-contract/live: сохраняются заголовки SET SESSION и зона при negotiated spooling. | Audit set/clear catalog/schema/session/role/auth/prepared/transaction/path headers и следующий запрос. Проверены изменения контекста, подготовки и transaction ID через scoped HTTP adapter. | 1.2, 4.1, 4.3–4.6, 5.5 |
-| CON-08 Direct/spooled encodings | `verified-contract` CON-spool-contract: direct/fallback, json/json+lz4/json+zstd inline и scoped TLS storage, точные MAP/temporal/binary, session updates, ошибочная negotiation без повторного DDL. `verified-live` CON-spool-live: все четыре режима, inline и настоящие сегменты через COORDINATOR_PROXY. CORPUS-live: равные значения и нативный TABLE_NOT_FOUND (46), один POST на формат. Внешний storage, SSE-C и worker redirect — `available-unverified` live. | Сравнить значения, типы, лимиты и response headers; отказ на неверном encoding/segment/redirect без повторной отправки SQL. | 5.5, 7.1 |
-| CON-09 Timeouts и ambiguous outcome | `verified-contract` DEADLINE-contract проверяет HTTP/SQL бюджеты и bounded cleanup, CANCEL-contract — безопасную диагностику отказа отмены. ERROR-contract различает отказ подключения до отправки, потерю ответа и HTTP-ошибку при чтении страницы после отправки записи. `verified-live` DEADLINE-live: ожидающие read-only запросы отменены на Trino 484 по обоим бюджетам. WRITE-FAULT-contract/live: отказ DELETE, поздняя ошибка после update count и фактически применённые INSERT/COMMIT с потерей ответа. | Проверить таймауты запроса/страницы, очередь, отказ сетевого cleanup, корректный outcome и единственную отправку SQL. | 6.1–6.4 |
-| CON-10 Redaction и воспроизводимость | `verified-contract` baseline CLI и X-contract: configured password не попадает в text/structured error, argument validation не выводит raw input. CON-config-contract: extra credentials и представления URL encoding удаляются из ошибок MCP, warnings и stderr; проверка TLS заголовка не равна live connector auth. CON-auth-contract: JWT, raw/Base64 Basic не выдаются в диагностике; пути PEM не отражаются в ошибке старта. Отчёты обезличены. CON-oauth-contract: динамические OAuth2-токены скрыты в ответах MCP; callback URL и provider error не появляются в stderr и MCP. CON-negotiate-contract: нативные ошибки, principal и тестовые токены скрыты. | Sentinels для password/JWT/OAuth/private key/extra headers в nested exceptions, stdout/stderr/JSON/report; сохраняются категории/query IDs, секреты отсутствуют. | 5.1–5.4, 6.3, 7.4 |
+| CON-01 Explicit configuration | `verified-contract` host/port/user/catalog/schema/CA/timeouts and SQL input cap; SES-contract tests initial overrides/inheritance; SES-limits-contract keeps process quotas/deadlines out of Trino properties. `verified-live` tiny/UTC; CON-config-contract/live set source, roles, tags, and properties for stateless and managed requests; SQL confirms catalog/schema/timezone. | Check current context and recorded headers, and reject invalid or incompatible settings before SQL. | 4.1–4.2, 5.1 |
+| CON-02 None and Basic | `verified-live` CON-auth-live: explicit none over loopback HTTP; explicit and legacy Basic over verified HTTPS; bad password/login and missing credentials rejected. `verified-contract` auth selection is strict and ignores .netrc. | Local no-auth and trusted-CA Basic, valid and invalid credentials. Do not inherit credentials from another mode. | 1.3, 5.2 |
+| CON-03 JWT/OAuth2/certificate | `verified-contract` CON-auth-contract and CON-oauth-contract validate settings, browser permission, and OAuth2 token refresh. `verified-live` [CODEX-PYPI-AUTH-live](evidence/codex-pypi-020-auth-trino-484.json) confirms local Keycloak, one sign-in for two calls in a session, and refusal without a browser. [CODEX-PYPI-JWT-MTLS-live](evidence/codex-pypi-020-jwt-mtls-trino-484.json) confirms local RS256 and mTLS with successful and rejected reads. `available-unverified`: external OAuth2 provider, JWT issuer/JWKS, and external PKI. | JWT valid, absent, bad issuer/audience, expiry. mTLS trusted, missing, untrusted certificate. OAuth2 sign-in, session reuse, and browser-disabled refusal. | 5.2–5.3 |
+| CON-04 Kerberos/GSSAPI extras | `verified-contract` CON-negotiate-contract: separate extras, native dependencies, adapter parameters, TLS challenge, and no fallback. `verified-live` [CODEX-PYPI-AUTH-live](evidence/codex-pypi-020-auth-trino-484.json): both adapters with a local MIT KDC and rejection of an empty cache. External realm `available-unverified`. | Test both adapters over HTTPS, with a ticket and an empty cache. Base install does not require either extra. | 5.4 |
+| CON-05 TLS and insecure opt-in | `verified-live` CON-auth-live: private CA accepted, untrusted CA rejected. `verified-contract` CA path, HTTPS whenever secrets are used, valid client pair, and no credentials on a foreign origin. Local TLS/MCP verifies trusted CA with a matching name and rejects mismatch before HTTP. No option to disable TLS verification or send secrets over HTTP. | Bad hostname/CA, missing cert/key, no silent verify=false, and HTTP with secrets rejected. | 5.1–5.2 |
+| CON-06 Identity and headers | `verified-contract` SES-contract: session arguments do not change destination, auth, or mode. SES-state-contract applies/resets SQL user, roles, and Original-* within one ID. `verified-live` SES-state-live preserves Basic impersonation denial. CON-config-contract supplies separate Basic and extra credentials without foreign-origin authorization; CON-config-live confirms catalog role NONE. CON-auth-contract/live separate TRINO_AUTH_USER and TRINO_USER with no identity change after denial. CON-negotiate-contract separates principal from SQL user. External provider sign-in and connector extra credentials not yet verified. | Verify principal vs user, roles/extra credentials, protected headers, ACCESS_DENIED, and no sharing of credentials/context between connections. | 4.1, 4.3, 5.1–5.4 |
+| CON-07 Response state updates | SES-state/SES-prepared/SES-tx-contract and live: terminal context/prepare updates, PATH, and STARTED/CLEAR for manual SQL. Successful identity change and valid terminal error with CLEAR are wire-only. SES-cleanup-contract/live: terminal CLEAR and ROLLBACK affect session closure; broken active connection tested on wire. CON-spool-contract/live preserve SET SESSION headers and timezone in negotiated spooling. | Audit set/clear catalog/schema/session/role/auth/prepared/transaction/path headers and the following request through the scoped HTTP adapter. | 1.2, 4.1, 4.3–4.6, 5.5 |
+| CON-08 Direct and spooled encodings | `verified-contract` CON-spool-contract: direct/fallback, inline and scoped TLS retrieval for all three encodings, exact MAP/temporal/binary, session updates, and invalid negotiation without DDL replay. `verified-live` CON-spool-live: four modes, inline and actual COORDINATOR_PROXY segments. CORPUS-live: equal values and native TABLE_NOT_FOUND (46), one POST per format. [CODEX-PYPI-SPOOL-MINIO-live](evidence/codex-pypi-020-spooling-minio-trino-484.json) confirms exact direct/spooled parity and real puts, gets, and deletes in MinIO through Codex. Direct client access to object storage, worker redirects, and SSE-C are `available-unverified` live. | Compare values, types, limits, and headers. Reject wrong encoding, segment, or redirect without SQL replay. Audit object-store counters to distinguish spooling from a direct response. | 5.5, 7.1 |
+| CON-09 Timeouts and unknown outcomes | `verified-contract` DEADLINE-contract covers HTTP/SQL budgets and bounded cleanup; CANCEL-contract checks safe cancellation failures. ERROR-contract distinguishes failure to connect, lost response, and HTTP page error after possible write. `verified-live` DEADLINE-live cancels queued reads on Trino 484 with both budgets; WRITE-FAULT-contract/live cover rejected DELETE, late error after update count, and actual INSERT/COMMIT hidden by lost reply. | Verify request/page timeouts, queue, failed network cleanup, correct outcome, and a single SQL submission. | 6.1–6.4 |
+| CON-10 Redaction and reproducibility | `verified-contract` baseline CLI and X-contract: passwords absent from text/structured errors; raw input not echoed. CON-config-contract redacts URL-encoded and raw extra credentials in errors, warnings, and stderr. CON-auth-contract redacts JWT and raw/Base64 Basic and omits PEM paths from startup errors. Reports are sanitized. CON-oauth-contract conceals token, callback URL, and provider error; CON-negotiate-contract conceals native errors, principal, and test tokens. TLS header tests do not establish connector auth. | Look for password/JWT/OAuth/private key/extra headers in nested exceptions, stdout/stderr/JSON/report. Keep category and query ID without exposing secrets. | 5.1–5.4, 6.3, 7.4 |
 
 ## 6. MCP interface
 
-Контракт: [mcp-interface](../openspec/changes/enable-full-trino-compatibility/specs/mcp-interface/spec.md).
+Contract: [mcp-interface](../openspec/changes/enable-full-trino-compatibility/specs/mcp-interface/spec.md).
 
-| ID / требование | Статус базы и evidence | Acceptance check и ожидаемый результат | Tasks |
+| ID / requirement | Status and evidence | Acceptance check and expected result | Tasks |
 | --- | --- | --- | --- |
-| MCP-01 Tools и capabilities | `verified-contract` X-contract и `verified-live` X-live: 8 tools на `73e8d3e`, совместимые шесть read contracts, execute и lazy get_capabilities. SES-contract: открытие/закрытие сессии в tools/list и calls, владение и `supports_managed_sessions: true`. SES-limits-contract: фактические квоты и сроки жизни в capabilities. SES-prepared/SES-tx-live: семейства `prepared_statements` и `transactions` публикуются для full. LOAD-contract: capabilities публикует общие лимиты и отвечает при насыщении SQL-пула. | Actual stdio tools/list и calls; existing arguments/output schemas остаются совместимыми; capabilities не обещает незапущенный full mode и не раскрывает secrets. | 3.5, 4.1–4.5, 6.6 |
-| MCP-02 Truthful annotations | `verified-contract` X/SES-contract и `verified-live` X-live: read/execute/capabilities hints и независимый runtime отказ. Сессионные tools не read-only и не idempotent. | Проверить read-only/idempotent/destructive hints для каждого tool плюс независимый runtime policy отказ. | 3.5, 4.1 |
-| MCP-03 Structured results/errors | `verified-live` X-live: statement schema, native error code/ID и isError. `verified-contract` E/X-contract: late error, nullable counts и outcome_unknown при pending result truncation. ERROR-contract: прежние пять полей, нативные имя/код/ID, безопасный статус в локальной HTTP-ошибке и outcome по подтверждённости запроса. | Success output schema; native errors code/query ID; nullable update count; outcome_unknown и isError=true при неподтверждённой мутации. | 2.5, 3.5, 6.3 |
-| MCP-04 Limits и completion | `verified-live` baseline truncation и X-live reported cap10. `verified-contract` X-contract min(100,cap), overcap pre-wire и pending truncation не выдан за успех; E/LIMIT-contract: UTF-8 бюджет со всеми метаданными, точная граница и безопасная ошибка при metadata overflow. | Explicit max_rows >cap отвергается; omitted default=min(100,cap), включая cap10; bytes включают новые metadata; truncation не выдумывает terminal success. | 3.5, 6.5 |
-| MCP-05 Cancellation и независимость | `verified-contract` и `verified-live`: CANCEL — отмена уведомлением и EOF на Trino 484, исполнявшийся запрос получает DELETE, независимая сессия отвечает. DEADLINE — независимые таймауты SQL/HTTP, очистка при таймауте. SES-cleanup — worker закрывает свой курсор. LOAD-contract: stdio остаётся доступен при заполнении слотов, EOF очищает очереди и принадлежащие клиенту сессии. | MCP cancel/deadline/disconnect достигает worker/cursor; reachable coordinator получает DELETE; failure отражён; другая session отвечает в пределах quotas. | 4.2, 4.6, 6.1–6.2, 6.6 |
-| MCP-06 Stdout/privacy/lazy connect | `verified-contract` X-contract: lazy tools/list/capabilities, strict raw validation без input echo, configured password redaction в тексте и diagnostics; actual stdio auto/legacy. SES-contract: первый SQL начинает сетевой обмен; ошибки не повторяют отклонённый контекст. CON-oauth-contract: discovery и открытие сессии без логина, браузер только по opt-in, callback URL и токены не попадают в MCP/stdout/stderr. CON-negotiate-contract: до открытия сессии или SQL нет проверки native runtime и билета; при отказе stdout/stderr не содержат нативную диагностику. LOAD-contract: stdin EOF, структурированный отказ и ошибки валидации не выводят введённые секреты или аргументы. | tools/list без Trino network/login, stdout только MCP; selected auth запускается по необходимости, failure не раскрывает tokens/SQL/parameters. | 3.5, 4.1, 5.3–5.4, 6.6 |
+| MCP-01 Tools and capabilities | `verified-contract` X-contract and `verified-live` X-live: eight tools on `73e8d3e`, six compatible read contracts, execute, and lazy get_capabilities. SES-contract: open/close in tools/list and callable, ownership and supports_managed_sessions: true. SES-limits-contract verifies reported limits/lifetimes. SES-prepared/SES-tx-live: prepared_statements and transactions advertised in full. LOAD-contract: shared limits are reported and discovery responds under pool saturation. | Actual stdio tools/list and calls retain old argument and output schemas. Capabilities report the active mode without secrets. | 3.5, 4.1–4.5, 6.6 |
+| MCP-02 Truthful annotations | `verified-contract` X/SES-contract and `verified-live` X-live: read/execute/capabilities annotations and independent runtime policy. State-changing session tools are neither read-only nor idempotent. | Verify read-only/idempotent/destructive hints for each tool and independent runtime denials. | 3.5, 4.1 |
+| MCP-03 Structured results and errors | `verified-live` X-live confirms statement schema, native code and ID, and isError. `verified-contract` E/X-contract cover late errors, nullable counts, and unknown outcome after unfinished truncation. ERROR-contract retains the five legacy fields, native name/code/ID, safe local HTTP status, and outcome consistent with proof. | Check success schema, native errors and IDs, nullable counts, and outcome_unknown with isError=true if a mutation is unconfirmed. | 2.5, 3.5, 6.3 |
+| MCP-04 Limits and completion | `verified-live` baseline truncation and X-live reported cap 10. `verified-contract` X-contract lower of 100 or configured cap, pre-wire rejection over cap, and no success on unfinished truncation; E/LIMIT-contract covers UTF-8 budgeting including metadata, exact boundary, and safe metadata overflow. | Reject explicit max_rows above cap. Omitted limit uses min(100,cap), including cap10. Include all metadata in the byte budget; truncation does not establish terminal success. | 3.5, 6.5 |
+| MCP-05 Cancellation and independence | `verified-contract` and `verified-live` CANCEL: notification/EOF on Trino 484, DELETE for active query, and unrelated session stays responsive. DEADLINE separates SQL and HTTP budgets with cleanup. SES-cleanup closes the worker's own cursor. LOAD-contract verifies available stdio under saturated slots and EOF cleanup of queued work and client-owned sessions. | Cancel/deadline/disconnect reaches the worker/cursor; a reachable coordinator receives DELETE, failures are reported, and unrelated sessions remain usable within quotas. | 4.2, 4.6, 6.1–6.2, 6.6 |
+| MCP-06 Stdout, privacy, and lazy connect | `verified-contract` X-contract: lazy discovery, strict raw validation without input echo, password redaction, actual stdio auto/legacy. SES-contract: first SQL starts network use; errors do not echo rejected context. CON-oauth-contract: discovery and open without login, explicit browser opt-in, no callback URL or token in MCP/stdout/stderr. CON-negotiate-contract: no runtime/ticket check before session open or SQL, no native diagnostics in stdout/stderr. LOAD-contract: EOF, structured refusal, and validation do not echo arguments or secrets. | tools/list without Trino traffic/login, stdout carries MCP only, selected auth starts as needed, and failures do not expose tokens, SQL, or arguments. | 3.5, 4.1, 5.3–5.4, 6.6 |
 
 ## 7. Compatibility verification
 
-Контракт: [compatibility-verification](../openspec/changes/enable-full-trino-compatibility/specs/compatibility-verification/spec.md).
+Contract: [compatibility-verification](../openspec/changes/enable-full-trino-compatibility/specs/compatibility-verification/spec.md).
 
-| ID / требование | Статус базы и evidence | Acceptance check и ожидаемый результат | Tasks |
+| ID / requirement | Status and evidence | Acceptance check and expected result | Tasks |
 | --- | --- | --- | --- |
-| VER-01 Версионированная матрица | `verified-live` CORPUS-live для исполнимого корпуса Trino 484, остальные границы классифицированы отдельно. | У каждой из 52 requirement rows есть ID, статус/граница, test plan и task; после реализации добавить actual command/version/evidence без автоматического наследования статуса. | 1.1, 7.1 |
-| VER-02 Локальные fixtures | F-live startup/stop и F-contract safety tests; N/X-live и SES-state/SES-prepared/SES-tx-live используют одноразовые Memory/TPCH/TLS/Basic fixtures. Подтверждена очистка принадлежащих сценарию ресурсов и runtime без смены Docker context. CORPUS-live повторил работу на отдельных принадлежащих прогону профилях и подтвердил их удаление. | Clean startup/stop TPCH+Memory+TLS/Basic, unique owner namespace, selective cleanup и отчёт leftovers; без внешней БД/смены глобального Docker context/secrets в git. | 1.3–1.4 |
-| VER-03 SQL corpus | `verified-live` B/S/R/M/O-live read corpus, N-live UDF/batch/binding, X-live (29 случаев, 278 проверок) SELECT/metadata/DML/DDL/CALL и ошибки; SES-state 114/114, SES-prepared 45/45, SES-tx 55/55 через stdio. CORPUS-live повторил эти сценарии на текущей реализации и добавил Hive rollback записанных данных. | SQL-01..05 и native connector errors; успешные count/no-data cases, UDF/batch, controlled CALL. | 3.2–3.4, 4.3–4.5, 7.1 |
-| VER-04 Полный каталог типов | `verified-live` S/R/M/O-live: 30 scalar MCP calls/300 values, 5 recursive cases/31 checks, 92 MAP calls/14 raw probes, 20 opaque/NUMBER/VARIANT cases/156 checks. Все 15 listed families имеют scoped evidence; необратимые MAP keys и coordinator CAST limits отмечены явно. CON-spool-contract/live подтверждает отдельные representative typed cases; эквивалентность каждой комбинации тип × формат отдельно не проверялась. | ENC-01..10/T-01..15 с actual values и negotiation metadata; не пропускать недоступный тип без причины. | 2.1–2.4 |
-| VER-05 Stateful/transaction proof | SES-state/SES-prepared/SES-tx contract/live: контекст, подготовка, транзакции, изоляция и pre-wire/native отказы; смена user только wire. F-live/SES-tx-live: подтверждённый read COMMIT/ROLLBACK и Memory write conflict с неизменными данными. SES-cleanup-contract/live: ROLLBACK при освобождении сессий; CANCEL-live подтвердил DELETE на активном EOF; отказ транспорта при очистке отдельно проверен по wire. CORPUS-live: отдельные транзакции Hive подтверждают COMMIT, явный ROLLBACK и ROLLBACK при close_session по наблюдаемым данным. | SES-01..06 через real-driver wire fixtures; live cases где доступны; mock rollback не считается live изменением данных. | 4.1–4.6, 7.1 |
-| VER-06 Connections/protocol proof | CON-auth-live: 40/40 для none и Basic, включая прежнюю конфигурацию и отказы. Контрактные тесты охватывают аутентификацию на уровне протокола; `verified-live` CODEX-PYPI-AUTH-live и CODEX-PYPI-JWT-MTLS-live подтверждают локальные OAuth2, Kerberos/GSSAPI, JWT и mTLS через Codex и пакет из PyPI. CON-config-contract/live: начальные настройки и защита extra credentials на wire; 72/72 на Trino 484 подтверждают несекретные свойства. CON-spool-live подтверждает direct и все три формата через COORDINATOR_PROXY; внешние способы получения сегментов описаны в CON-08. | Локальные auth profiles и отказы, optional adapter tests, direct/spooled equivalence; внешние провайдеры имеют отдельный статус. | 5.1–5.5 |
-| VER-07 Timeout/cancel/write ambiguity | `verified-contract` и `verified-live` DEADLINE/CANCEL: два лимита, единственная отправка, отложенные и выполняющиеся запросы отменяются по таймауту, MCP notification или EOF. `verified-contract` ERROR-contract: категории ошибок до и после возможной отправки SQL; WRITE-FAULT-contract: отказ DELETE и поздняя нативная ошибка. `verified-live` WRITE-FAULT-live: один INSERT и один COMMIT действительно завершились; MCP не подтвердил неизвестный ему исход. `verified-contract` LOAD-contract: насыщенный stdio EOF подтверждает отмену каждой активной операции и очистку транзакций. | Controlled coordinator failures, accepted write with lost response, lost rollback/cancel; bounded cleanup, единственный submission, truthful outcome_unknown. | 6.1–6.4, 6.6 |
-| VER-08 Limits/concurrency | LIMIT-contract проверяет точные лимиты строк и байтов и целостность результата; SES-contract подтверждает изоляцию двух MCP-подключений. SES-limits-contract охватывает квоты сессий, истечение срока и параллельные операции на разных подключениях к Trino. `verified-contract` LOAD-contract: предел активных/ожидающих операций, перегрузка, дедлайн очереди, изоляция managed/stateless/legacy и штатный EOF. | Boundary bytes/metadata/rows плюс bounded parallel workload, quotas, same-ID serialization, shutdown; ни одной утечки состояния. | 4.2, 6.5–6.6 |
-| VER-09 MCP/Python/packaging | `verified-contract` X-contract и `verified-live` X-live совместимых read tools и нового execute через stdio. PY-contract: матрица Python 3.11–3.14 для checkout. `verified-contract` PKG-contract: чистые установки wheel и sdist 0.2.0 на всех четырёх версиях, без auth extras. `verified-live` PKG-live: оба установленных пакета на CPython 3.13.14 и Trino 484 HTTPS Basic. [CODEX-PYPI-live](evidence/codex-pypi-020-trino-484.json): пакет из PyPI через Codex App Server, `INSERT`, DDL и `CALL` на отдельном Trino 484. | Existing read-tools и new execute по MCP; Python table ниже, wheel+sdist clean install и representative read/full call из установленного пакета. | 7.3, 7.5 |
-| VER-10 Сравнение и завершение | `verified-live` B-live — исторический baseline; AKKO-live — отдельный повтор на `408fac7` с Akko 0.10.2: 19 общих read-вызовов на сервер; 105 и 106 проверок соответственно. Совпадающие значения, различия форматов и сигнализация ошибок описаны в [сравнении](comparison.md#current-checkout-comparison). | Одинаковые данные, права и запросы; различия формата и сигнализации ошибок отражены отдельно. Отчёт различает вызовы MCP и проверки; производительность не сравнивается. Итоговая сверка задач и доказательств — в [журнале 7.6](../openspec/changes/enable-full-trino-compatibility/progress.md#2026-12-18--76-итоговая-сверка). | 7.1–7.2, 7.6 |
+| VER-01 Versioned matrix | `verified-live` CORPUS-live for the executable Trino 484 corpus; other boundaries have their own classifications. | Each of the 52 requirement rows has an ID, status and scope, test plan, and task. Add observed commands, version, and evidence after implementation without inheriting statuses automatically. | 1.1, 7.1 |
+| VER-02 Local fixtures | F-live startup/stop and F-contract safety; N/X-live and SES-state/prepared/tx-live use disposable Memory/TPCH/TLS/Basic fixtures. Verified selective removal of resources and runtime without changing Docker context. CORPUS-live verified separate owned fixtures and their removal. | Clean TPCH/Memory/TLS Basic startup and stop, unique namespace, selective cleanup and leftovers report. No external database, global context switch, or secrets in Git. | 1.3–1.4 |
+| VER-03 SQL corpus | `verified-live` B/S/R/M/O read corpus, N UDF/batch/binding, X-live SELECT/metadata/DML/DDL/CALL and failures (29 cases, 278 assertions); SES-state 114/114, prepared 45/45, tx 55/55 over stdio. CORPUS-live repeated these and added Hive rollback of written data. | SQL-01..05 and native connector errors; count/no-row cases, UDF/batch, and controlled CALL. | 3.2–3.4, 4.3–4.5, 7.1 |
+| VER-04 Type catalog | `verified-live` S/R/M/O-live: 30 scalar MCP calls/300 values, five recursive cases/31 assertions, 92 MAP calls/14 raw probes, 20 opaque/NUMBER/VARIANT cases/156 assertions. All 15 families have scoped evidence. Irreversible MAP keys and coordinator CAST limits are explicit. CON-spool-contract/live covers representative typed cases, not every type and format combination. | ENC-01..10 and T-01..15 with actual values and negotiation metadata. Give a reason when a type is unavailable. | 2.1–2.4 |
+| VER-05 Stateful and transaction proof | SES-state/prepared/tx contract/live: context, prepared statements, transactions, isolation, local/native refusal. User change is wire-only. F/SES-tx-live: read COMMIT/ROLLBACK and Memory write conflict without data changes. SES-cleanup contract/live: ROLLBACK when releasing sessions. CANCEL-live confirms DELETE on active EOF; transport failure in cleanup is wire-only. CORPUS-live verifies independent observation of Hive COMMIT, explicit ROLLBACK, and close_session ROLLBACK. | SES-01..06 through real-driver wire fixtures and live cases where available. Mock ROLLBACK is not proof of a live data change. | 4.1–4.6, 7.1 |
+| VER-06 Connections and protocol proof | CON-auth-live 40/40 for none and Basic, including legacy behavior and errors. Contract auth covers the wire. `verified-live` CODEX-PYPI-AUTH-live and CODEX-PYPI-JWT-MTLS-live verify local OAuth2, Kerberos/GSSAPI, JWT, and mTLS with Codex and PyPI. CON-config-contract/live verifies initial settings and scoped extra credentials, with 72/72 on Trino 484 for non-secret properties. CON-spool-live and CODEX-PYPI-SPOOL-MINIO-live verify direct and all three COORDINATOR_PROXY modes. | Local auth/error cases, optional adapter tests, direct/spooled equivalence and object-store audit. External providers and client-side storage access have separate scope. | 5.1–5.5 |
+| VER-07 Timeout, cancellation, and ambiguous writes | `verified-contract` and `verified-live` DEADLINE/CANCEL: both budgets, single submission, waiting/active cancellation by deadline, MCP notice, or EOF. ERROR-contract covers categories before and after possible submission. WRITE-FAULT-contract covers rejected DELETE and late native error. WRITE-FAULT-live shows one finished INSERT and one finished COMMIT without MCP claiming an unobserved outcome. LOAD-contract verifies EOF cancellation of each active operation and transaction cleanup. | Controlled coordinator failures, accepted write with lost reply, lost rollback/cancel. Require bounded cleanup, one submission, and honest outcome_unknown. | 6.1–6.4, 6.6 |
+| VER-08 Limits and concurrency | LIMIT-contract: exact row and byte caps and result integrity. SES-contract: isolation across two MCP connections. SES-limits-contract: quotas, expiry, independent concurrent operations on different Trino connections. `verified-contract` LOAD-contract: active/queued limits, overload, queue deadline, managed/stateless/legacy isolation, and normal EOF. | Check byte/metadata/row boundaries with bounded parallel workload, quotas, same-ID serialization, and shutdown. No state leakage. | 4.2, 6.5–6.6 |
+| VER-09 MCP, Python, and packaging | `verified-contract` X-contract and `verified-live` X-live: compatible read tools and execute via stdio. PY-contract tests checkout on Python 3.11–3.14; PKG-contract clean wheel and sdist installs on all four versions without auth extras. `verified-live` PKG-live checks both on CPython 3.13.14 and Trino 484 HTTPS Basic. [CODEX-PYPI-live](evidence/codex-pypi-020-trino-484.json) verifies installed PyPI INSERT, DDL, and CALL via Codex. | Existing read tools and new execute over MCP. Use the Python matrix and separate clean wheel/sdist installs for representative read and full calls. | 7.3, 7.5 |
+| VER-10 Comparison and completion | `verified-live` B-live historical baseline; AKKO-live rerun on `408fac7` with Akko 0.10.2: 19 shared read calls per server, 105 and 106 assertions. The [comparison](comparison.md#current-checkout-comparison) explains equal values, format differences, and error signaling. | Use the same data, privileges, and queries. Distinguish MCP calls from assertions, document result and error formats separately, and do not infer relative performance. See [task 7.6 log](../openspec/changes/enable-full-trino-compatibility/progress.md#2026-12-18--76-итоговая-сверка) for final evidence review. | 7.1–7.2, 7.6 |
 
-## Python и поставка
+<a name="python-и-поставка"></a>
 
-| CPython | Checkout: macOS arm64 и Ubuntu 24.04 x86_64 | Чистые установки wheel и sdist 0.2.0 |
+## Python and packaging
+
+| CPython | Checkout: macOS arm64 and Ubuntu 24.04 x86_64 | Clean 0.2.0 wheel and sdist installs |
 | --- | --- | --- |
-| 3.11.15 | `verified-contract`: 727 тестов на каждой ОС, Ruff и mypy прошли. | `verified-contract`: оба артефакта на обеих ОС, MCP stdio read/full. |
-| 3.12.13 | `verified-contract`: 727 тестов на каждой ОС, Ruff и mypy прошли. | `verified-contract`: оба артефакта на обеих ОС, MCP stdio read/full. |
-| 3.13.14 | `verified-contract`: 727 тестов на каждой ОС, Ruff и mypy прошли. | `verified-contract`: оба артефакта на обеих ОС; `verified-live`: оба на macOS, Trino 484 HTTPS Basic. |
-| 3.14.6 | `verified-contract`: 727 тестов на каждой ОС, Ruff и mypy прошли. | `verified-contract`: оба артефакта на обеих ОС, MCP stdio read/full. |
+| 3.11.15 | `verified-contract`: 727 tests on each OS, Ruff and mypy passed. | `verified-contract`: both artifacts on both OSes, MCP stdio read/full. |
+| 3.12.13 | `verified-contract`: 727 tests on each OS, Ruff and mypy passed. | `verified-contract`: both artifacts on both OSes, MCP stdio read/full. |
+| 3.13.14 | `verified-contract`: 727 tests on each OS, Ruff and mypy passed. | `verified-contract`: both artifacts on both OSes; `verified-live`: both on macOS, Trino 484 HTTPS Basic. |
+| 3.14.6 | `verified-contract`: 727 tests on each OS, Ruff and mypy passed. | `verified-contract`: both artifacts on both OSes, MCP stdio read/full. |
 
-[Workflow](../.github/workflows/ci.yml) повторяет checkout и package smoke на
-Ubuntu 24.04 x86_64; [прогон 0.2.0](https://github.com/wa-pis/just-another-mcp-trino/actions/runs/50247853805).
-Установка использует `uv 0.11.23` и базовые зависимости с хешами из `uv.lock`,
-без auth extras и dev-зависимостей в чистых окружениях артефактов. MCP stdio
-запускается отдельным процессом с временным HOME и локальным fixture.
-Подробности checkout — в [журнале 7.3](../openspec/changes/enable-full-trino-compatibility/progress.md#2026-12-18--73-матрица-python-311314),
-поставки — в [журнале 7.5](../openspec/changes/enable-full-trino-compatibility/progress.md#2026-12-18--75-дистрибутивы-020).
-Проверки не охватывают free-threaded Python, Windows или внешний вход.
+The [CI workflow](../.github/workflows/ci.yml) reruns checkout and package smoke
+tests on Ubuntu 24.04 x86_64; see the [0.2.0 run](https://github.com/wa-pis/just-another-mcp-trino/actions/runs/50247853805).
+Clean artifact installs use `uv 0.11.23` and hashed base dependencies from
+`uv.lock`, without auth extras or development dependencies. MCP stdio runs
+in a subprocess with a temporary home and a local fixture. See the [task 7.3 log](../openspec/changes/enable-full-trino-compatibility/progress.md#2026-12-18--73-матрица-python-311314)
+for checkout checks and the [task 7.5 log](../openspec/changes/enable-full-trino-compatibility/progress.md#2026-12-18--75-дистрибутивы-020)
+for artifact checks. Free-threaded Python, Windows, and external authentication
+are outside this matrix.
 
-Базовая установка не должна требовать Kerberos/GSSAPI native prerequisites.
-Optional auth extras проверяются отдельно; отсутствие внешнего realm/provider
-не блокирует unit/contract suite и не превращается в фиктивный live success.
-Публичная публикация пакета и hosted HTTP MCP не являются критерием этого change.
+The base install does not need native Kerberos/GSSAPI prerequisites. Test
+optional auth extras separately. A missing external realm or provider does not
+block contract tests or count as a live pass. Publishing the package and
+hosting MCP over HTTP were not acceptance criteria for this change.
 
-## Границы итогового прогона
+<a name="границы-итогового-прогона"></a>
 
-Стенды подтверждают Trino 484 и указанные в матрице каталоги. Memory не
-выполняет UPDATE/DELETE/MERGE и не подтверждает откат записи; видимый эффект
-COMMIT и ROLLBACK проверен отдельно на Hive. Для составных ключей MAP
-используется tagged raw с ограниченной обратимостью. Округление VARIANT или
-других значений на стороне coordinator нельзя исправить после получения raw.
+## Limits of this verification
 
-Живые подключения проверены без авторизации, с HTTPS Basic, JWT RS256 и
-mTLS, через OAuth2 с локальным Keycloak и через Kerberos/GSSAPI с локальным
-MIT KDC. Внешние OAuth2-провайдеры, JWT issuer/JWKS, внешняя PKI, внешние
-KDC/AD, делегирование, обязательная взаимная аутентификация Kerberos и внешняя
-авторизация коннекторов остаются `available-unverified`. Тест OAuth2
-использовал браузерный помощник; обычный браузер и обновление токена с реальным
-провайдером в этом прогоне не проверялись.
+Results apply to Trino 484 and the listed catalogs. Memory rejects
+UPDATE/DELETE/MERGE and does not demonstrate write rollback. Hive separately
+demonstrates visible COMMIT and ROLLBACK effects. Composite MAP keys can use a
+tagged raw form with limited reversibility. Raw results cannot recover VARIANT
+or other values already rounded by the coordinator.
 
-Для spooling на Trino проверен COORDINATOR_PROXY; внешний storage, worker redirect
-и SSE-C отдельно остаются `available-unverified`. Проверки закрытия относятся
-к штатному MCP EOF и обработанным ошибкам транспорта. В CODEX-PYPI-HIVE-EOF-live
-EOF подан на `stdin` работающего MCP-процесса; закрытие приложения Codex
-и принудительное завершение процесса этим прогоном не проверялись.
+Live authentication checks cover none, HTTPS Basic, JWT RS256, mTLS, OAuth2
+with local Keycloak, and Kerberos/GSSAPI with a local MIT KDC. External
+OAuth2 providers, JWT issuer/JWKS, external PKI, external KDC/AD, delegation,
+required Kerberos mutual authentication, and external connector authorization
+remain `available-unverified`. The OAuth2 run used a browser helper; it did
+not check an ordinary browser or token refresh against a real provider.
 
-## Как обновлять evidence
+Live spooling checks cover `COORDINATOR_PROXY` through local SeaweedFS and,
+separately, MinIO with Codex and PyPI 0.2.0. Direct client access to object
+storage, worker redirects, and SSE-C remain `available-unverified`. Shutdown
+checks cover orderly MCP EOF and handled transport errors.
+CODEX-PYPI-HIVE-EOF-live delivered EOF to the live MCP process's stdin.
+It did not test closing the Codex app or force-killing the MCP process.
 
-Для каждого нового результата записываются ID case, commit пакета, Python/driver/
-Trino versions, connector/profile, безопасная команда, expected/actual, статус
-и путь к отчёту без секретов. Credentials, `.env`, private certificates и runtime
-payload dumps не коммитятся. Падение проверки получает `failed`; невозможность
-проверить не переименовывается в успех. Tagged raw допустим только с точным
-описанием типа/кодирования и подтверждёнными границами обратимости.
+## Updating evidence
 
-Рекомендуемый порядок сверки — tasks 1.2–1.4, затем ENC/SQL/SES/CON/MCP,
-после них VER и Python/package matrix. Эта карта не отмечает checkboxes и не
-меняет статус задач OpenSpec автоматически.
+For every new result, record the case ID, package commit, Python/driver/Trino
+versions, connector/profile, safe command, expected and actual results,
+status, and a link to a sanitized report. Keep credentials, `.env`, private
+certificates, and runtime payload dumps out of Git. Mark a failed check
+`failed`. Missing verification does not count as a pass. Tagged raw output
+requires an exact type/encoding description and a proven reversibility boundary.
+
+Review tasks 1.2–1.4 first, then ENC/SQL/SES/CON/MCP, followed by VER and the
+Python/package matrix. This matrix does not automatically check boxes or change
+OpenSpec task status.

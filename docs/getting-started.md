@@ -1,16 +1,17 @@
-# Установка и первый запрос к Trino
+# Install the server and run your first Trino query
 
-Руководство для версии 0.2.0: подключим локальный MCP-сервер к Trino по HTTPS
-с логином и паролем, проверим чтение и отдельно покажем, как разрешить запись.
-Нужны [uv](https://docs.astral.sh/uv/getting-started/installation/) и
-CPython 3.11–3.14. Команды рассчитаны на macOS и Linux.
+This guide covers version 0.2.0. Connect the local MCP server to Trino over
+HTTPS with a username and password, verify read access, and enable writes
+in a separate profile if needed. You need
+[uv](https://docs.astral.sh/uv/getting-started/installation/) and
+CPython 3.11–3.14. The commands work on macOS and Linux.
 
-## Установить сервер
+## Install the server
 
-### Из PyPI
+### From PyPI
 
-Установите [пакет с PyPI](https://pypi.org/project/just-another-mcp-trino/0.2.0/)
-в изолированное окружение через [uv tool](https://docs.astral.sh/uv/guides/tools/):
+Install the [PyPI package](https://pypi.org/project/just-another-mcp-trino/0.2.0/)
+in an isolated environment with [uv tool](https://docs.astral.sh/uv/guides/tools/):
 
 ```sh
 uv tool install --python 3.13 'just-another-mcp-trino==0.2.0'
@@ -18,14 +19,16 @@ server="$(uv tool dir --bin)/just-another-mcp-trino"
 "$server" --version
 ```
 
-Значение `server` — абсолютный путь к исполняемому файлу для MCP-клиента.
-Если у вас уже есть активное виртуальное окружение, можно установить пакет
-в него командой `python -m pip install 'just-another-mcp-trino==0.2.0'`.
+`server` holds the absolute path to the executable you will give to your
+MCP client. If you already have an active virtual environment, you can install
+the package into it with
+`python -m pip install 'just-another-mcp-trino==0.2.0'`.
 
-### Из релиза на GitHub
+### From a GitHub release
 
-Скачайте wheel из [релиза v0.2.0](https://github.com/wa-pis/just-another-mcp-trino/releases/tag/v0.2.0).
-В каталоге со скачанным файлом выполните:
+Download the wheel from the
+[v0.2.0 release](https://github.com/wa-pis/just-another-mcp-trino/releases/tag/v0.2.0).
+Run the following commands in the directory containing the download:
 
 ```sh
 trino_venv="$HOME/.local/share/just-another-mcp-trino/venv"
@@ -34,14 +37,15 @@ uv pip install --python "$trino_venv/bin/python" ./just_another_mcp_trino-0.2.0-
 "$trino_venv/bin/just-another-mcp-trino" --version
 ```
 
-Из того же релиза можно скачать sdist (`just_another_mcp_trino-0.2.0.tar.gz`)
-и передать его вместо wheel. Для MCP-клиента используйте абсолютный путь к
-исполняемому файлу из созданного окружения. Клонировать репозиторий не нужно.
+You can download the source distribution (`just_another_mcp_trino-0.2.0.tar.gz`)
+from the same release and pass it in place of the wheel. Use the absolute path
+to the executable in the new environment when configuring your MCP client.
+You do not need to clone the repository.
 
-### Из исходников на GitHub
+### From source on GitHub
 
-[Репозиторий на GitHub](https://github.com/wa-pis/just-another-mcp-trino) можно
-клонировать по HTTPS без авторизации:
+Clone the public
+[GitHub repository](https://github.com/wa-pis/just-another-mcp-trino) over HTTPS:
 
 ```sh
 git clone --branch v0.2.0 https://github.com/wa-pis/just-another-mcp-trino.git
@@ -50,14 +54,14 @@ uv sync --locked --no-default-groups
 .venv/bin/just-another-mcp-trino --version
 ```
 
-Тег `v0.2.0` фиксирует версию исходников, `uv.lock` — версии зависимостей.
-Последняя команда выводит версию сервера без обращения к Trino. Для настройки
-MCP-клиента понадобится абсолютный путь к `.venv/bin/just-another-mcp-trino`.
+The `v0.2.0` tag pins the source version, and `uv.lock` pins the dependencies.
+The last command prints the MCP server version without contacting Trino. Use
+the absolute path to `.venv/bin/just-another-mcp-trino` in your MCP client.
 
-## Сохранить настройки Trino
+## Save your Trino settings
 
-Создайте файл настроек отдельно от проекта. Команда оставит уже существующий
-файл без изменений:
+Create a settings file outside the repository. This command leaves an existing
+file untouched:
 
 ```sh
 trino_config="$HOME/.config/just-another-mcp-trino"
@@ -75,24 +79,25 @@ ENV
 )
 ```
 
-Откройте `~/.config/just-another-mcp-trino/trino.env` в редакторе и замените
-адрес, имя пользователя и пароль на свои. Храните этот файл вне Git.
+Open `~/.config/just-another-mcp-trino/trino.env` and replace the host,
+username, and password. Keep this file out of Git.
 
-`TRINO_HOST` — имя хоста без `https://`, порта и пути. По умолчанию используется
-HTTPS на порту 443. Для другого порта задайте `TRINO_PORT`; для сертификата от
-частного CA укажите абсолютный путь к PEM в `TRINO_CA_BUNDLE`. Если логин Basic
-отличается от имени пользователя SQL, задайте `TRINO_AUTH_USER` отдельно.
-Настройки окружения процесса имеют приоритет над файлом. Остальные параметры
-и способы входа описаны в [справочнике подключения](configuration.md).
+Set `TRINO_HOST` to the hostname without `https://`, a port, or a path.
+HTTPS on port 443 is the default. Use `TRINO_PORT` for a different port and
+set `TRINO_CA_BUNDLE` to the absolute path to a PEM bundle if a private CA
+signed the coordinator certificate. If the Basic login differs from the SQL
+username, set `TRINO_AUTH_USER` separately. Process environment variables
+override this file. See the [configuration reference](configuration.md) for
+other settings and authentication methods.
 
-## Подключить MCP-клиент
+## Connect your MCP client
 
-В обоих примерах замените `command` на абсолютный путь из выбранного способа
-установки, а второй аргумент — на абсолютный путь к вашему `trino.env`.
-Файл загружается только с `--env-file`. Аргументы передаются отдельно, поэтому
-пути с пробелами не нужно экранировать дополнительно.
+In both examples, replace `command` with the absolute path to your installed
+executable and the second argument with the absolute path to `trino.env`.
+The server loads the file only when you pass `--env-file`. Each argument is
+passed separately, so paths with spaces require no additional escaping.
 
-В [Codex](https://developers.openai.com/codex/mcp/) добавьте в
+For [Codex](https://developers.openai.com/codex/mcp/), add this to
 `~/.codex/config.toml`:
 
 ```toml
@@ -101,9 +106,9 @@ command = "/absolute/path/to/just-another-mcp-trino"
 args = ["--env-file", "/absolute/path/to/trino.env"]
 ```
 
-В [Claude Desktop](https://py.sdk.modelcontextprotocol.io/get-started/real-host/#claude-desktop)
-добавьте запись `trino` в `mcpServers` файла `claude_desktop_config.json` и
-перезапустите клиент:
+For [Claude Desktop](https://py.sdk.modelcontextprotocol.io/get-started/real-host/#claude-desktop),
+add the `trino` entry under `mcpServers` in `claude_desktop_config.json`,
+then restart the client:
 
 ```json
 {
@@ -116,72 +121,76 @@ args = ["--env-file", "/absolute/path/to/trino.env"]
 }
 ```
 
-Сервер общается с клиентом по stdio. При ручном запуске без `--version`
-он ожидает сообщений на stdin; отдельного HTTP-адреса для MCP-клиента нет.
+The server communicates with the client over stdio. When started manually
+without `--version`, it waits for messages on stdin. The MCP client does
+not connect to a separate HTTP endpoint.
 
-## Проверить режим и доступ
+## Verify the access mode and connection
 
-1. Вызовите `get_capabilities` с `{}`. В `structuredContent.access_mode`
-   ожидается `read-only`. `tested_trino_version` показывает версию стенда, на
-   котором проверяли сервер. Для этого вызова и `tools/list` доступ к Trino не нужен.
-2. Вызовите `execute` с аргументами ниже. Он отправит SQL в Trino, так что
-   успешный ответ проверяет сеть и вход. `current_catalog` и `current_schema`
-   могут быть `null`, если начальный контекст не задан.
+1. Call `get_capabilities` with `{}`. Expect
+   `structuredContent.access_mode` to be `read-only`.
+   `tested_trino_version` identifies the Trino version used for testing.
+   Neither this call nor `tools/list` needs a connection to Trino.
+2. Call `execute` with the following arguments. A successful response
+   confirms that the MCP server can reach Trino and authenticate.
+   `current_catalog` and `current_schema` may be `null` if you did not set
+   an initial context.
 
 ```json
 {"sql":"SELECT current_user, current_catalog, current_schema","max_rows":1}
 ```
 
-Далее используйте `list_catalogs`, `list_schemas` и `list_tables`, чтобы найти
-доступные объекты. Trino отдельно проверяет права на чтение каждой таблицы.
+Use `list_catalogs`, `list_schemas`, and `list_tables` to find available
+objects. Trino checks read permissions for each table independently.
 
-## Инструменты и результаты
+## Tools and results
 
-| Инструмент | Для чего нужен |
+| Tool | Purpose |
 | --- | --- |
-| `list_catalogs()`, `list_schemas(catalog)` | Найти каталоги и схемы. |
-| `list_tables(catalog, schema)`, `describe_table(catalog, schema, table)` | Посмотреть таблицы, представления и типы колонок. |
-| `query(sql, max_rows?)`, `explain(sql)` | Выполнить один запрос чтения или получить план без выполнения запроса. |
-| `execute(sql, parameters?, session_id?, max_rows?)` | Выполнить один оператор в текущем режиме доступа. |
-| `open_session(catalog?, schema?, timezone?, session_properties?)`, `close_session(session_id)` | Открыть и закрыть управляемую сессию. |
-| `get_capabilities()` | Проверить режим, ограничения и проверенные версии. |
+| `list_catalogs()`, `list_schemas(catalog)` | Find catalogs and schemas. |
+| `list_tables(catalog, schema)`, `describe_table(catalog, schema, table)` | Look up tables, views, and column types. |
+| `query(sql, max_rows?)`, `explain(sql)` | Run one read query or get its plan without executing the query. |
+| `execute(sql, parameters?, session_id?, max_rows?)` | Run one statement in the configured access mode. |
+| `open_session(catalog?, schema?, timezone?, session_properties?)`, `close_session(session_id)` | Open or close a managed session. |
+| `get_capabilities()` | Check the access mode, limits, and tested versions. |
 
-В `structuredContent.columns` указаны имена и типы колонок Trino,
-а в `rows` — значения по позициям. Например, этот вызов `query`
-проверяет точность `timestamp(12)`:
+`structuredContent.columns` contains Trino column names and types. Each
+entry in `rows` contains the corresponding positional values. For example,
+this `query` call checks `timestamp(12)` precision:
 
 ```json
 {"sql": "SELECT TIMESTAMP '2024-01-02 03:04:05.123456789012' AS precise"}
 ```
 
-В ответе `rows = [["2024-01-02T03:04:05.123456789012"]]`. Если `truncated`
-равен `true`, ответ содержит только часть строк. Подробнее:
-[типы и JSON-представления](result-codecs.md),
-[поля и ошибки `execute`](mcp-execution.md).
+The response contains `rows = [["2024-01-02T03:04:05.123456789012"]]`.
+If `truncated` is `true`, the result contains only some of the rows. See
+[types and JSON representations](result-codecs.md) and
+[`execute` fields and errors](mcp-execution.md).
 
-## Разрешить запись
+## Enable writes
 
-В тестовом профиле задайте `TRINO_ACCESS_MODE=full`, перезапустите MCP-клиент
-и проверьте `access_mode` через `get_capabilities`. Запись, DDL, `CALL` и
-транзакционные команды выполняются через `execute`. `query` и `explain`
-сохраняют политику чтения. Фактические права определяет пользователь Trino,
-а доступные операции — коннектор. Для транзакций сохраните один `session_id`
-между `START TRANSACTION` и `COMMIT` либо `ROLLBACK`.
+Set `TRINO_ACCESS_MODE=full` in a test profile, restart the MCP client, and
+check `access_mode` with `get_capabilities`. Use `execute` for writes, DDL,
+`CALL`, and transaction commands. `query` and `explain` still apply the
+read policy. Trino enforces the user's permissions, and the connector
+determines which operations are available. For transactions, pass the same
+`session_id` from `START TRANSACTION` through `COMMIT` or `ROLLBACK`.
 
-Первую запись попробуйте на [одноразовом локальном Trino](local-trino.md).
-См. [первую запись и настройку отдельного подключения Codex](codex.md)
-и [справочник по сессиям](mcp-sessions.md).
+Try your first write on a [disposable local Trino instance](local-trino.md).
+See the [Codex guide](codex.md) to set up a separate profile and run your
+first write, and the [managed session reference](mcp-sessions.md).
 
-## Если что-то пошло не так
+## Troubleshooting
 
-| Симптом | Что проверить |
+| Symptom | What to check |
 | --- | --- |
-| Сервер не появился в клиенте | Проверьте абсолютные пути в `command` и `args`. Запустите тот же исполняемый файл с `--version`. Ошибки запуска и конфигурации смотрите в журнале клиента. |
-| Инструменты доступны, но первый SQL возвращает `TRINO_CONNECTION_ERROR` | Проверьте адрес, порт, доступ к сети Trino и VPN. `get_capabilities` не открывает сетевое соединение. |
-| `TRINO_TLS_ERROR` | Проверьте, что сертификат выдан на имя из `TRINO_HOST`, и укажите доверенный CA в `TRINO_CA_BUNDLE`, если он нужен. |
-| `TRINO_AUTHENTICATION_ERROR` или HTTP 401 | Проверьте логин Basic, пароль и возможное переопределение настроек окружением. Если используется `TRINO_AUTH_USER`, пароль должен соответствовать ему. |
-| Вход прошёл, но Trino отклоняет запрос к таблице | Проверьте права пользователя на каталог, схему, таблицу или процедуру. Смотрите нативное имя ошибки и `query_id` в ответе `execute`. |
-| `outcome: "outcome_unknown"` после записи или COMMIT | Проверьте итог в Trino по `query_id`, если он известен, и независимым чтением. Пока итог неизвестен, повтор запроса может продублировать изменение. |
+| The server does not appear in the client | Check the absolute paths in `command` and `args`. Run the same executable with `--version`. Look for startup and configuration errors in the client log. |
+| The tools appear, but the first SQL call returns `TRINO_CONNECTION_ERROR` | Check the host, port, access to the Trino network, and VPN. `get_capabilities` does not connect to Trino. |
+| `TRINO_TLS_ERROR` | Check that the certificate matches `TRINO_HOST` and set `TRINO_CA_BUNDLE` if you need a private CA. |
+| `TRINO_AUTHENTICATION_ERROR` or HTTP 401 | Check the Basic username, password, and any environment overrides. If you set `TRINO_AUTH_USER`, the password must match that account. |
+| Authentication succeeds, but Trino rejects the query | Check the user's permissions on the catalog, schema, table, or procedure. Look at the native error name and `query_id` in the `execute` response. |
+| `outcome: "outcome_unknown"` after a write or COMMIT | Check Trino using the `query_id`, if available, and verify independently with a read. Repeating the request before you know the outcome could duplicate the change. |
 
-Подробнее: [результаты и ошибки `execute`](mcp-execution.md),
-[миграция с 0.1.1](migration.md), [проверенные версии и ограничения](compatibility-matrix.md).
+See [`execute` results and errors](mcp-execution.md),
+[upgrading from 0.1.1](migration.md), and
+[tested versions and limitations](compatibility-matrix.md).

@@ -1,130 +1,142 @@
-# Opaque, NUMBER и VARIANT в Trino 484
+# Opaque types, NUMBER, and VARIANT in Trino 484
 
-Проверка задачи 2.4 использует настоящий MCP stdio, официальный driver 0.341.0,
-CPython 3.13.14 и одноразовый Trino 484 с проверяемым TLS и Basic.
-[Зафиксированный отчёт](evidence/opaque-trino-484.json): **20/20 MCP-вызовов**,
-156/156 проверок, включая 17 результатов со значениями и 3 ожидаемые ошибки.
-Каждый case отдельно проверен прямым raw driver; есть ещё один stock-driver
-reference для legacy VARIANT. Это проверка конкретной конфигурации и версии,
-не сертификат всех плагинов или будущих Trino.
+The task 2.4 check uses actual MCP stdio, the official driver 0.341.0,
+CPython 3.13.14, and a disposable Trino 484 instance with verified TLS and Basic
+authentication. The [recorded report](evidence/opaque-trino-484.json) shows
+**20/20 MCP calls** and 156/156 checks, including 17 value results and 3
+expected errors. A direct raw-driver call verifies each case independently,
+with an additional stock-driver reference for legacy VARIANT. The run covers
+this configuration and version, and does not establish support for all
+plugins or future versions of Trino.
 
-## Воспроизведение
+## Reproduce the checks
 
-После запуска [локальной fixture](local-trino.md):
+After starting the [local fixture](local-trino.md):
 
 ```console
 .venv/bin/python scripts/trino_opaque_smoke.py
 .venv/bin/python -m pytest -q tests/test_opaque_results.py
 ```
 
-Скрипт читает только созданный fixture state, без пользовательского `.env`.
-По умолчанию он создаёт новый приватный JSON-отчёт внутри runtime;
-`--output PATH` выбирает другое, ещё не существующее имя. Для P4HyperLogLog
-и KdbTree прямой fixture driver создаёт одну уникальную Memory schema и одну
-seed table. MCP выполняет только SELECT; finally удаляет ровно эти объекты.
-В финальном прогоне подтверждены создание и удаление обоих объектов.
-Лимиты: 10 rows / 8192 bytes, query/request timeout 20/5 s; все value cases
-вернули одну строку без усечения. Длительности не используются как benchmark.
+The script reads only state created by the fixture, without reading the user's
+`.env`. By default, it creates a new private JSON report in the runtime
+directory. Use `--output PATH` to select a different path that does not
+already exist. For P4HyperLogLog and KdbTree, the direct fixture driver creates
+one unique Memory schema and one seed table. MCP runs only SELECT; a
+`finally` block removes exactly those objects. The final run confirmed that
+both objects were created and removed. The limits were 10 rows and 8192 bytes
+with 20 s query and 5 s request timeouts. Every value case returned one row
+without truncation. Call durations are not used as benchmarks.
 
-## Проверенные сырые представления
+## Verified raw representations
 
-Обычные opaque values сохраняют контракт 0.1.1: точное raw JSON-значение,
-объявленный тип — в columns и структуре родительского типа. Кодировка указана
-ниже и в [opaque_encoding](../src/just_another_mcp_trino/opaque.py).
-Сервер не угадывает её по содержимому похожей строки и не добавляет оболочку
-к прежним sketch/spatial values. Semantic decoder этих типов не заявлен.
+Ordinary opaque values retain the 0.1.1 contract: the exact raw JSON value
+passes through, and the declared type stays in the column metadata and the
+parent type structure. See the table below and
+[`opaque_encoding`](../src/just_another_mcp_trino/opaque.py). The server does
+not infer encoding from what a string looks like or add a wrapper to existing
+sketch and spatial values. These types do not have a promised semantic decoder.
 
-| Trino type | Raw JSON value / кодировка | Live-проверка |
+| Trino type | Raw JSON value / encoding | Live verification |
 | --- | --- | --- |
-| HyperLogLog, P4HyperLogLog | Base64 сериализованных sketch bytes | Непустой raw совпадает с VARBINARY reference; typed NULL сохранён |
-| qdigest(bigint), qdigest(real), qdigest(double) | Base64 сериализованных digest bytes | Все три subtype, binary reference и typed NULL |
-| tdigest, SetDigest | Base64 сериализованных digest bytes | Binary reference и typed NULL |
-| Geometry, SphericalGeography | WKT coordinator, строка | POINT (1 2), typed NULL |
-| BingTile | JSON object с x/y/zoom | Точные координаты и zoom, typed NULL |
-| KdbTree | JSON object с root/extents/leaf fields | Точный однолистовой объект, typed NULL |
-| color | Имя цвета либо #rrggbb, строка | #ff007f и typed NULL; именованный цвет отдельно не проверялся |
+| HyperLogLog, P4HyperLogLog | Base64 of serialized sketch bytes | Nonempty raw value matches the VARBINARY reference; typed NULL is preserved |
+| qdigest(bigint), qdigest(real), qdigest(double) | Base64 of serialized digest bytes | All three subtypes, binary reference, and typed NULL |
+| tdigest, SetDigest | Base64 of serialized digest bytes | Binary reference and typed NULL |
+| Geometry, SphericalGeography | WKT string supplied by the coordinator | POINT (1 2), typed NULL |
+| BingTile | JSON object with x/y/zoom | Exact coordinates and zoom, typed NULL |
+| KdbTree | JSON object with root/extents/leaf fields | Exact single-leaf object, typed NULL |
+| color | Color name or #rrggbb string | #ff007f and typed NULL; named colors were not tested separately |
 
-P4HyperLogLog не имеет прямого CAST в VARBINARY в этой конфигурации: reference
-получен поддерживаемым P4HyperLogLog → HyperLogLog → VARBINARY. Нативный MAP
-с P4-ключом отдельно даёт FUNCTION_NOT_FOUND, code 6, и MCP сохраняет ошибку.
-Это ограничение сравнимости ключа, а не недоступность P4 value.
+This configuration has no direct P4HyperLogLog-to-VARBINARY CAST. The
+reference uses the supported P4HyperLogLog → HyperLogLog → VARBINARY
+conversion. A native MAP with a P4 key separately produces FUNCTION_NOT_FOUND,
+code 6, and MCP preserves that error. This is a key comparability limit;
+P4 values are available.
 
-Constructor CAST для P4HyperLogLog и KdbTree намеренно остаётся за пределами
-консервативного read-only guard. Чтение колонок через MCP проверено после
-прямого fixture setup. На том же Trino 484
-[full execute](../scripts/trino_mcp_opaque_native_smoke.py) передал оба
-выражения нативно: значения и typed NULL совпали с прямым драйвером.
-Оба read-only пути и legacy query в режиме full отклонили constructor SQL
-до отправки. Политика чтения не означает недоступность типа в Trino.
+Constructor casts for P4HyperLogLog and KdbTree are intentionally outside the
+conservative read-only guard. MCP column reads were verified after setup with
+the direct fixture driver. On the same Trino 484 instance,
+[`execute` in `full` mode](../scripts/trino_mcp_opaque_native_smoke.py)
+forwarded both expressions as native SQL; the values and typed NULL matched
+the direct driver. Both read-only paths and legacy `query` in `full` mode
+rejected the constructor SQL before submission. The read policy does not imply
+that a type is unavailable in Trino.
 
-Geometry WKT не обещает восстановление исходных внутренних geometry bytes,
-SRID или дополнительных измерений. BingTile не выдаётся за его backing long;
-KdbTree сохраняется без сужения в придуманную схему полей. Дополнительные
-модули вне этой fixture не проверялись; все перечисленные семейства здесь доступны.
+Geometry WKT does not promise to recover the original internal geometry bytes,
+SRID, or additional dimensions. BingTile is not emitted as its backing long
+integer, and KdbTree is not narrowed to an inferred field schema. Additional
+modules outside this fixture were not tested; all families listed here were
+available in the fixture.
 
 ## NUMBER
 
-NUMBER возвращается точной строкой без дополнительного float-преобразования.
-Capability NUMBER сохраняет declared type; значение в Trino 484 остаётся
-строкой и с capability, и без неё. Live corpus проверил 50 значащих цифр,
-отрицательное значение, 200 цифр, coordinator rounding на 201-й цифре,
-trailing-zero normalization, ноль, +Infinity, -Infinity, NaN и SQL NULL.
+NUMBER is returned as an exact string without conversion to floating point.
+The NUMBER capability preserves the declared type. In Trino 484, the value
+remains a string with or without the capability. The live corpus covered
+50 significant digits, a negative value, 200 digits, coordinator rounding
+at the 201st digit, trailing-zero normalization, zero, +Infinity, -Infinity,
+NaN, and SQL NULL.
 
-В реализации **484** максимальная precision равна **200**, лишние цифры
-округляются coordinator по HALF_UP. Например, `1.` и 199 единиц сохраняются,
-а добавленная 201-я цифра 5 округляет последнюю сохранённую единицу до 2.
-Это подтверждённое поведение engine, не потеря точности в MCP.
-Нормализованный scale лежит в [-16384, 16383]. Для коэффициента 1 проверены
-`1e16384` и `1e-16383`; соседние `1e16385` и `1e-16384` дают
-INVALID_LITERAL, code 59, через direct driver и MCP. Граница scale не является
-одним универсальным диапазоном exponent для любого коэффициента.
-Это implementation limits выбранного Trino, их нужно перепроверять при обновлении.
+In **484**, maximum precision is **200**, with excess digits rounded by the
+coordinator using HALF_UP. For example, `1.` followed by 199 ones is
+preserved. Appending a 5 as the 201st digit rounds the last retained 1 to 2.
+This is verified engine behavior rather than a loss of precision in MCP.
 
-## VARIANT: точные bytes вместо преобразования в JSON
+Normalized scale ranges from -16384 through 16383. With a coefficient of 1,
+the check covered `1e16384` and `1e-16383`; the adjacent values `1e16385`
+and `1e-16384` return INVALID_LITERAL, code 59, through both the direct driver
+and MCP. The scale limits do not define a universal exponent range for every
+coefficient. These implementation limits belong to this version of Trino and
+should be checked after upgrades.
 
-Production ResultSession явно включает только VARIANT_BINARY вместе с
-PARAMETRIC_INTERVAL и stock-driver capabilities; VARIANT не требуется.
-Без обоих variant flags coordinator понижает metadata до json и возвращает
-JSON-текст: `CAST(X'00FF' AS VARIANT)` и `CAST('AP8=' AS VARIANT)` дают одинаковое
-текстовое значение. Такой путь теряет различие binary/string.
+## VARIANT: exact bytes rather than JSON conversion
 
-VARIANT_BINARY сохраняет две последовательности bytes формата Parquet Variant:
-metadata и value, каждая в base64. Новый VARIANT value получает явную оболочку:
+The production ResultSession explicitly enables VARIANT_BINARY alongside
+PARAMETRIC_INTERVAL and the stock driver's capabilities. VARIANT is not
+required. Without either variant capability, the coordinator degrades the
+metadata to json and returns JSON text: `CAST(X'00FF' AS VARIANT)` and
+`CAST('AP8=' AS VARIANT)` produce identical text, losing the distinction
+between binary and string values.
+
+VARIANT_BINARY preserves both Parquet Variant byte sequences: metadata and
+value, each in base64. A new VARIANT value uses an explicit wrapper:
 
 ```json
 {"trino_type":"variant","encoding":"parquet-variant","value":{"metadata":"AQAA","value":"PAIAAAAA/w=="}}
 ```
 
-Проверяются форма объекта и base64; семантика бинарного формата не декодируется.
-Некорректное представление вызывает ResultEncodingError с типом и доступным
-query_id, без raw cell в сообщении. SQL NULL остаётся null. Вариантное null
-сохраняет отдельную оболочку с metadata AQAA и value AA==.
+The server validates the object shape and base64 without decoding the binary
+format's semantics. Invalid representations raise ResultEncodingError with
+the type and query_id when available, omitting raw cell content from the
+message. SQL NULL stays null. Variant null retains a separate wrapper with
+metadata AQAA and value AA==.
 
-Live-проверки охватывают object/array с nested JSON null, binary/string,
-DATE/TIMESTAMP/BIGINT/DECIMAL, SQL NULL и ARRAY/ROW рядом с VARBINARY и
-внешним timestamp(12). Эти bytes сохраняют результат coordinator; SQL CAST
-к VARIANT сам может сузить temporal precision до отправки. Оболочка не обещает
-восстановить исходные picoseconds после такого CAST.
+The live checks cover objects and arrays with nested JSON null, binary and
+strings, DATE/TIMESTAMP/BIGINT/DECIMAL, SQL NULL, and ARRAY/ROW alongside
+VARBINARY and a separate timestamp(12). These bytes preserve the result
+Trino sends. A SQL CAST to VARIANT can reduce temporal precision before
+the coordinator returns the value; the wrapper cannot recover discarded picoseconds.
 
-MAP keys имеют другой wire-контракт: capability не меняет Java toString()
-для ключа. VARIANT key может передать только имя primitive type без значения;
-такой текст не декодируется этой оболочкой. Политика raw keys и отказ при
-colliding JSON names описаны в [контракте результатов](result-codecs.md).
-Spooling пока отключён: segment decoding должен получить отдельное доказательство
-сохранности до повторного включения.
+MAP keys have a different wire contract: the capability does not change
+Java toString() for keys. A VARIANT key can carry only the primitive type
+name without its value. This wrapper does not decode that text. See the
+[result contract](result-codecs.md) for raw keys and duplicate JSON field
+rejection. This checkpoint predates spooling support; it did not establish
+preservation through segment decoding.
 
-## Контрактные проверки и источники
+## Contract tests and sources
 
-33 теста в [test_opaque_results.py](../tests/test_opaque_results.py) проверяют
-registry, сохранение прежних leaf codecs, точные Variant bytes/NULL, отказ
-неверному формату, реальные driver/MCP pages и origin/redirect boundaries.
-Вместе с 20 interval cases прошло 53 теста. Это wire proof, отдельно от live.
+The 33 tests in [test_opaque_results.py](../tests/test_opaque_results.py)
+cover the registry, legacy leaf codecs, exact Variant bytes and NULL, rejection
+of invalid formats, actual driver and MCP pages, and origin and redirect
+boundaries. Together with 20 interval cases, 53 tests passed. This wire
+evidence is separate from the live run.
 
-- [JSON и VARIANT encoder 484](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/server/protocol/JsonEncodingUtils.java)
-- [VARIANT binary/null coordinator tests](https://github.com/trinodb/trino/blob/484/core/trino-main/src/test/java/io/trino/server/protocol/TestJsonEncodingUtils.java)
+- [Trino 484 JSON and VARIANT encoder](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/server/protocol/JsonEncodingUtils.java)
+- [VARIANT binary and null coordinator tests](https://github.com/trinodb/trino/blob/484/core/trino-main/src/test/java/io/trino/server/protocol/TestJsonEncodingUtils.java)
 - [NUMBER metadata negotiation](https://github.com/trinodb/trino/blob/484/core/trino-main/src/main/java/io/trino/server/protocol/ProtocolUtil.java)
 - [NUMBER precision](https://github.com/trinodb/trino/blob/484/core/trino-spi/src/main/java/io/trino/spi/type/NumberType.java)
-- [NUMBER normalization/scale](https://github.com/trinodb/trino/blob/484/core/trino-spi/src/main/java/io/trino/spi/type/TrinoNumber.java)
+- [NUMBER normalization and scale](https://github.com/trinodb/trino/blob/484/core/trino-spi/src/main/java/io/trino/spi/type/TrinoNumber.java)
 - [Geometry WKT](https://github.com/trinodb/trino/blob/484/plugin/trino-geospatial/src/main/java/io/trino/plugin/geospatial/AbstractGeometryType.java)
 - [BingTile object](https://github.com/trinodb/trino/blob/484/plugin/trino-geospatial/src/main/java/io/trino/plugin/geospatial/BingTile.java)
 - [KdbTree object](https://github.com/trinodb/trino/blob/484/lib/trino-geospatial-toolkit/src/main/java/io/trino/geospatial/KdbTree.java)
