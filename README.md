@@ -12,11 +12,16 @@ SQL автоматически, чтобы клиент мог сначала п
 
 ## Быстрый старт
 
-Скачайте wheel или sdist из [релиза 0.2.0 на GitHub](https://github.com/wa-pis/just-another-mcp-trino/releases/tag/v0.2.0)
-или установите сервер из исходников. Пакет пока не опубликован на PyPI.
+Установите [версию 0.2.0 из PyPI](https://pypi.org/project/just-another-mcp-trino/0.2.0/):
+
+```sh
+uv tool install --python 3.13 'just-another-mcp-trino==0.2.0'
+```
+
 [Установка и первый запрос](docs/getting-started.md) покажет, как подключить
-Codex или Claude Desktop. Все параметры Trino описаны в
-[справочнике подключения](docs/configuration.md).
+Codex или Claude Desktop. Wheel и sdist также доступны в
+[релизе на GitHub](https://github.com/wa-pis/just-another-mcp-trino/releases/tag/v0.2.0).
+Все параметры Trino описаны в [справочнике подключения](docs/configuration.md).
 
 ## Чтение и результаты
 

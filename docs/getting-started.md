@@ -7,6 +7,21 @@ CPython 3.11–3.14. Команды рассчитаны на macOS и Linux.
 
 ## Установить сервер
 
+### Из PyPI
+
+Установите [пакет с PyPI](https://pypi.org/project/just-another-mcp-trino/0.2.0/)
+в изолированное окружение через [uv tool](https://docs.astral.sh/uv/guides/tools/):
+
+```sh
+uv tool install --python 3.13 'just-another-mcp-trino==0.2.0'
+server="$(uv tool dir --bin)/just-another-mcp-trino"
+"$server" --version
+```
+
+Значение `server` — абсолютный путь к исполняемому файлу для MCP-клиента.
+Если у вас уже есть активное виртуальное окружение, можно установить пакет
+в него командой `python -m pip install 'just-another-mcp-trino==0.2.0'`.
+
 ### Из релиза на GitHub
 
 Скачайте wheel из [релиза v0.2.0](https://github.com/wa-pis/just-another-mcp-trino/releases/tag/v0.2.0).
@@ -38,19 +53,6 @@ uv sync --locked --no-default-groups
 Тег `v0.2.0` фиксирует версию исходников, `uv.lock` — версии зависимостей.
 Последняя команда выводит версию сервера без обращения к Trino. Для настройки
 MCP-клиента понадобится абсолютный путь к `.venv/bin/just-another-mcp-trino`.
-
-### Из PyPI после публикации
-
-Пакет пока не опубликован на PyPI. Когда версия 0.2.0 там появится, её можно
-будет установить через [uv tool](https://docs.astral.sh/uv/guides/tools/):
-
-```sh
-uv tool install --python 3.13 'just-another-mcp-trino==0.2.0'
-server="$(uv tool dir --bin)/just-another-mcp-trino"
-"$server" --version
-```
-
-Значение `server` — абсолютный путь к исполняемому файлу для MCP-клиента.
 
 ## Сохранить настройки Trino
 
