@@ -24,6 +24,6 @@ The wheel and source distribution are also available in the
 
 ## Documentation
 
-- [Documentation index](https://github.com/wa-pis/just-another-mcp-trino/tree/main/docs): setup, authentication, SQL, sessions, results, and troubleshooting.
+- [Documentation index](https://github.com/wa-pis/just-another-mcp-trino/blob/main/docs/README.md): setup, authentication, SQL, sessions, results, and troubleshooting.
 - [MCP tool reference](https://github.com/wa-pis/just-another-mcp-trino/blob/main/docs/mcp-tools.md): all ten tools, with examples and access requirements.
 - [Compatibility matrix](https://github.com/wa-pis/just-another-mcp-trino/blob/main/docs/compatibility-matrix.md): tested versions, connectors, and known limits.
