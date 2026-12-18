@@ -137,6 +137,9 @@ DEALLOCATE PREPARE add_total
 
 ## Транзакции
 
+Пошаговые примеры записи и отката на Hive собраны в
+[руководстве по Codex](codex.md#запись-в-транзакции-через-codex).
+
 В режиме `full` `get_capabilities` включает `transactions` в `statement_families`.
 Передавайте тот же `session_id` в каждую команду. Например, выполните три
 отдельных вызова `execute`:

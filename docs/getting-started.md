@@ -135,6 +135,30 @@ args = ["--env-file", "/absolute/path/to/trino.env"]
 Далее используйте `list_catalogs`, `list_schemas` и `list_tables`, чтобы найти
 доступные объекты. Trino отдельно проверяет права на чтение каждой таблицы.
 
+## Инструменты и результаты
+
+| Инструмент | Для чего нужен |
+| --- | --- |
+| `list_catalogs()`, `list_schemas(catalog)` | Найти каталоги и схемы. |
+| `list_tables(catalog, schema)`, `describe_table(catalog, schema, table)` | Посмотреть таблицы, представления и типы колонок. |
+| `query(sql, max_rows?)`, `explain(sql)` | Выполнить один запрос чтения или получить план без выполнения запроса. |
+| `execute(sql, parameters?, session_id?, max_rows?)` | Выполнить один оператор в текущем режиме доступа. |
+| `open_session(catalog?, schema?, timezone?, session_properties?)`, `close_session(session_id)` | Открыть и закрыть управляемую сессию. |
+| `get_capabilities()` | Проверить режим, ограничения и проверенные версии. |
+
+В `structuredContent.columns` указаны имена и типы колонок Trino,
+а в `rows` — значения по позициям. Например, этот вызов `query`
+проверяет точность `timestamp(12)`:
+
+```json
+{"sql": "SELECT TIMESTAMP '2024-01-02 03:04:05.123456789012' AS precise"}
+```
+
+В ответе `rows = [["2024-01-02T03:04:05.123456789012"]]`. Если `truncated`
+равен `true`, ответ содержит только часть строк. Подробнее:
+[типы и JSON-представления](result-codecs.md),
+[поля и ошибки `execute`](mcp-execution.md).
+
 ## Разрешить запись
 
 В тестовом профиле задайте `TRINO_ACCESS_MODE=full`, перезапустите MCP-клиент
@@ -145,9 +169,8 @@ args = ["--env-file", "/absolute/path/to/trino.env"]
 между `START TRANSACTION` и `COMMIT` либо `ROLLBACK`.
 
 Первую запись попробуйте на [одноразовом локальном Trino](local-trino.md).
-В [примере CREATE и INSERT](../README.md#запись-ddl-и-процедуры) показано,
-как проверить `update_count` и прочитать результат обратно. Для транзакций
-см. [руководство по сессиям](mcp-sessions.md).
+См. [первую запись и настройку отдельного подключения Codex](codex.md)
+и [справочник по сессиям](mcp-sessions.md).
 
 ## Если что-то пошло не так
 
