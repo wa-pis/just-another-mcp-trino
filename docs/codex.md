@@ -8,6 +8,31 @@
 Для изменений используйте `execute`. Доступные операции зависят от коннектора,
 а фактические права проверяет Trino. Выдавайте подключению только нужные права.
 
+## Поднимите одноразовый стенд Hive
+
+Для примеров нужен локальный Docker с образом `trinodb/trino:484`. Выполните
+команды в корне checkout. Для Colima укажите сокет своего локального профиля,
+как в [руководстве по стенду](local-trino.md).
+
+```sh
+uv sync --locked
+mkdir -p .local
+run_dir="$(mktemp -d "$PWD/.local/trino-hive-codex.XXXXXXXX")"
+runtime="$run_dir/hive"
+docker_host=unix:///var/run/docker.sock
+.venv/bin/python scripts/trino_mcp_ambiguous_write_smoke.py \
+  --runtime-dir "$runtime" --docker-host "$docker_host" up
+.venv/bin/python scripts/codex_hive_fixture.py --runtime-dir "$runtime" env
+```
+
+Последняя команда напечатает абсолютный путь к `$runtime/trino-full.env`.
+Она переносит `host`, `port`, `user`, `password` и `ca_bundle` из приватного
+`state.json` в `TRINO_HOST`, `TRINO_PORT`, `TRINO_USER`, `TRINO_PASSWORD`
+и `TRINO_CA_BUNDLE` соответственно, задаёт HTTPS, Basic и `full`. Файл
+создаётся с правами `0600`; значения не выводятся. Передайте этот путь
+в `--env-file`. Параметры `TRINO_*` в окружении процесса имеют приоритет
+над файлом: для тестового подключения уберите посторонние переопределения.
+
 ## Подключение `full` в Codex
 
 Добавьте отдельный MCP-сервер в [конфигурацию Codex](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#configure-with-configtoml) (`~/.codex/config.toml`):
@@ -22,23 +47,24 @@ TRINO_ACCESS_MODE = "full"
 ```
 
 Если пакет установлен через `uv tool install`, каталог для `command` покажет
-`uv tool dir --bin`. В `trino-full.env` укажите
-[параметры отдельного тестового Trino](configuration.md), включая данные
-для входа. Существующее подключение для чтения можно оставить как есть.
+`uv tool dir --bin`. Используйте созданный выше `trino-full.env` или
+укажите [параметры другого тестового Trino](configuration.md).
+Существующее подключение для чтения можно оставить как есть.
 Перезапустите Codex и вызовите `get_capabilities` у `trino-full`: поле
 `access_mode` должно быть `full`. Для записи, DDL и `CALL` используйте `execute`.
 
 ## Первая запись на локальном Trino
 
-На [одноразовом локальном стенде](local-trino.md) замените
-`docs_example` на собственную существующую тестовую схему в каталоге
-`memory` и выполните каждую строку отдельным вызовом `execute`:
+В каталоге `memory` замените `docs_example` на имя новой тестовой схемы.
+Выполните каждую строку отдельным вызовом `execute` без `session_id`:
 
 ```sql
+CREATE SCHEMA memory.docs_example
 CREATE TABLE memory.docs_example.mcp_demo (value bigint)
 INSERT INTO memory.docs_example.mcp_demo VALUES (42)
 SELECT value FROM memory.docs_example.mcp_demo
 DROP TABLE memory.docs_example.mcp_demo
+DROP SCHEMA memory.docs_example
 ```
 
 В этом примере `INSERT` сообщает `update_count: 1`, а `SELECT` возвращает
@@ -49,9 +75,8 @@ DROP TABLE memory.docs_example.mcp_demo
 Если хотите сначала проверить работу сессии, начните с
 [транзакции чтения на TPCH](migration.md#когда-нужен-session_id).
 
-Для записи используйте `trino-full` и [одноразовый Trino с Hive](live-corpus.md)
-(профиль `ambiguous_write`). В этом профиле запись в многооператорной
-транзакции включена настройкой
+Для записи используйте `trino-full` на поднятом стенде Hive. В этом профиле
+запись в многооператорной транзакции включена настройкой
 `hive.single-statement-writes=false`. Замените `docs_tx_example` на имя своей
 новой тестовой схемы и выполните два отдельных вызова `execute` без `session_id`:
 
@@ -111,31 +136,73 @@ INSERT INTO hive.docs_tx_example.events VALUES (3)
 
 ### Откат при разрыве MCP-соединения
 
-На том же тестовом Hive-стенде, где уже сохранена строка `1`, используйте
-отдельное MCP-подключение к Codex. Откройте сессию с теми же аргументами
-и выполните две команды отдельными вызовами `execute` с её `session_id`:
+Добавьте **второй** тестовый MCP-сервер в `~/.codex/config.toml`.
+В `command` укажите абсолютный путь к `.venv/bin/python` из checkout;
+в аргументах — абсолютные пути к скрипту, `$runtime` и установленному
+из PyPI `just-another-mcp-trino`, который использует `trino-full`.
+
+```toml
+[mcp_servers.trino-hive-eof]
+command = "/absolute/path/to/checkout/.venv/bin/python"
+args = [
+  "/absolute/path/to/checkout/scripts/codex_hive_fixture.py",
+  "--runtime-dir", "/absolute/path/to/hive-runtime",
+  "relay", "--server", "/absolute/path/to/just-another-mcp-trino",
+]
+```
+
+Перезапустите Codex и вызовите `get_capabilities` у `trino-hive-eof`: ожидаются
+`access_mode: full` и `server_version: 0.2.0`. Обёртка передаёт MCP-сообщения
+установленному пакету и берёт настройки соединения только из состояния Hive.
+Оставьте `trino-full` доступным для независимого чтения.
+
+На `trino-hive-eof` откройте сессию с теми же аргументами и выполните команды
+отдельными вызовами `execute` с её `session_id`:
 
 ```sql
 START TRANSACTION
 INSERT INTO hive.docs_tx_example.events VALUES (4)
 ```
 
-Дождитесь ответа `INSERT` с `update_count: 1`. Оставьте транзакцию открытой
-и закройте входной канал MCP-процесса (EOF) без `close_session`, `COMMIT`
-или `ROLLBACK`. В [проверке через Codex](evidence/codex-pypi-020-hive-eof-trino-484.json)
-это сделала тестовая stdio-обёртка: она закрыла `stdin` MCP-процесса
-и дождалась его штатного выхода.
+Дождитесь `update_count: 1`. Не отправляйте `close_session`, `COMMIT` или
+`ROLLBACK`. Пока транзакция открыта, в терминале с тем же `$runtime` выполните:
 
-Повторите `SELECT` из примера через независимое подключение к Trino.
-Он вернёт `[[1]]`: строка `4` не сохранилась. В проверке Trino зарегистрировал
-один `ROLLBACK` со статусом `FINISHED`. Сценарий проверяет EOF, полученный
-работающим MCP-процессом; закрытие приложения Codex и завершение процесса
-сигналом не проверялись.
+```sh
+.venv/bin/python scripts/codex_hive_fixture.py --runtime-dir "$runtime" eof
+```
 
-Удалите созданные объекты через действующее подключение к тестовому Trino.
-В MCP отправьте каждую команду отдельно через `execute` без `session_id`:
+Команда закроет `stdin` запущенного MCP-процесса и дождётся его выхода.
+В JSON ожидаются `stdin_eof: true`, `mcp_exit_code: 0` и `close_session_calls: 0`.
+Прогон одноразовый: для повторения создайте новый стенд.
+
+На `trino-full` повторите `query` без `session_id`: результат `[[1]]`
+подтверждает, что строка `4` не сохранилась. Для проверки координатора
+подставьте `trino_source` из JSON и выполните на `trino-full`:
+
+```sql
+SELECT query, state
+FROM system.runtime.queries
+WHERE source = '<trino_source>' AND query IN ('COMMIT', 'ROLLBACK')
+```
+
+Ожидается одна строка `['ROLLBACK', 'FINISHED']`. В
+[прогоне на Hive](evidence/codex-pypi-020-hive-eof-trino-484.json) именно EOF
+запустил откат. Штатное закрытие приложения Codex и завершение сигналом
+не входят в этот сценарий.
+
+## Удалите тестовые ресурсы
+
+На `trino-full` удалите объекты отдельными вызовами `execute` без `session_id`:
 
 ```sql
 DROP TABLE hive.docs_tx_example.events
 DROP SCHEMA hive.docs_tx_example
+```
+
+Затем остановите стенд; `down` удалит его приватный runtime. В Codex удалите
+временные записи `trino-full` и `trino-hive-eof`.
+
+```sh
+.venv/bin/python scripts/trino_mcp_ambiguous_write_smoke.py --runtime-dir "$runtime" down
+rmdir "$run_dir"
 ```
