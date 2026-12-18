@@ -1,5 +1,7 @@
 # Install the server and run your first Trino query
 
+[Documentation index](README.md)
+
 This guide covers version 0.2.1. Connect the local MCP server to Trino over
 HTTPS with a username and password, verify read access, and enable writes
 in a separate profile if needed. You need
