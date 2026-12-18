@@ -1,0 +1,106 @@
+{
+  "id": "CODEX-PYPI-AUTH-live",
+  "status": "verified-live",
+  "date": "2026-12-18",
+  "package": {
+    "name": "just-another-mcp-trino",
+    "version": "0.2.0",
+    "source": "PyPI",
+    "release_commit": "f74d1e76aa81e661aad142ceac57098d277be365",
+    "install_commands": [
+      "uv pip install --default-index https://pypi.org/simple/ --python <oauth-venv>/bin/python 'just-another-mcp-trino==0.2.0'",
+      "uv pip install --default-index https://pypi.org/simple/ --python <negotiate-venv>/bin/python 'just-another-mcp-trino[kerberos,gssapi]==0.2.0'"
+    ]
+  },
+  "environment": {
+    "client": "Codex App Server",
+    "client_version": "0.179.0-alpha.5.1",
+    "mcp_transport": "stdio",
+    "mcp_sdk": "2.3.0",
+    "tool_call_method": "mcpServer/tool/call",
+    "python": "3.13.14",
+    "os": "macOS arm64",
+    "trino_driver": "0.341.0",
+    "trino": "484",
+    "access_mode": "read-only",
+    "sql": [
+      "SELECT current_user, version(), 73",
+      "SELECT current_user, version(), 74"
+    ],
+    "connector": "None required for the identity and version probes",
+    "fixtures": "Two disposable local HTTPS coordinators verified against their fixture CAs; one OAuth2 coordinator and one Kerberos-only coordinator shared by the two client adapters"
+  },
+  "cases": [
+    {
+      "id": "oauth2_stateless_reads",
+      "profile": "OAuth2 authorization code with local Keycloak 26.4.7",
+      "tools": ["query", "query"],
+      "expected": {"queries_completed": 2, "mapped_user_and_trino_version_match": true},
+      "actual": {
+        "queries_completed": 2,
+        "mapped_user_and_trino_version_match": true,
+        "browser_launches": 2,
+        "keycloak_login_forms_reached": 2,
+        "successful_trino_callbacks": 2
+      }
+    },
+    {
+      "id": "oauth2_managed_session",
+      "profile": "OAuth2 authorization code with local Keycloak 26.4.7",
+      "tools": ["open_session", "execute", "execute", "close_session"],
+      "expected": {"queries_completed": 2, "browser_launches": 1, "session_closed": true},
+      "actual": {
+        "same_session_for_both_queries": true,
+        "queries_completed": 2,
+        "mapped_user_and_trino_version_match": true,
+        "browser_launches": 1,
+        "keycloak_login_forms_reached": 1,
+        "successful_trino_callbacks": 1,
+        "session_closed": true
+      }
+    },
+    {
+      "id": "oauth2_browser_disabled",
+      "tools": ["query"],
+      "expected": {"mcp_is_error": true, "browser_launches": 0},
+      "actual": {
+        "mcp_is_error": true,
+        "browser_launches": 0,
+        "error_text_contains": "Set TRINO_OAUTH2_OPEN_BROWSER=true"
+      }
+    },
+    {
+      "id": "kerberos_mit_kdc",
+      "profile": "kerberos adapter with a local MIT KDC and a FILE ticket cache",
+      "tools": ["query", "query"],
+      "expected": {"queries_completed": 2, "mapped_user_and_trino_version_match": true},
+      "actual": {"queries_completed": 2, "mapped_user_and_trino_version_match": true}
+    },
+    {
+      "id": "gssapi_mit_kdc",
+      "profile": "gssapi adapter against the same local MIT KDC and coordinator",
+      "tools": ["query", "query"],
+      "expected": {"queries_completed": 2, "mapped_user_and_trino_version_match": true},
+      "actual": {"queries_completed": 2, "mapped_user_and_trino_version_match": true}
+    },
+    {
+      "id": "negotiate_without_ticket",
+      "profiles": ["kerberos", "gssapi"],
+      "tools": ["query"],
+      "expected": {"both_modes_rejected": true},
+      "actual": {
+        "kerberos_mcp_is_error": true,
+        "gssapi_mcp_is_error": true,
+        "both_error_texts_contain": "Check the Kerberos ticket (kinit)",
+        "unauthenticated_coordinator_probe": "HTTPS 401 with WWW-Authenticate: Negotiate"
+      }
+    }
+  ],
+  "cleanup": {
+    "fixtures_removed": true,
+    "temporary_codex_profiles_removed": true,
+    "global_codex_config_unchanged": true,
+    "existing_trino_local_mode": "read-only"
+  },
+  "scope": "The OAuth launcher drove the real local Keycloak form and received HTTP 200 on the Trino callback. The run did not exercise a desktop browser or external IdP, client credentials, or live token refresh. Kerberos and GSSAPI used a local MIT realm; external KDCs or Active Directory, delegation and required mutual authentication were not exercised. No SQL writes were submitted."
+}

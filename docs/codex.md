@@ -1,8 +1,144 @@
-# Запись и транзакции в Codex
+# Trino в Codex: вход, запись и транзакции
 
 Установите сервер и настройте подключение для чтения по
-[руководству быстрого старта](getting-started.md). Ниже — отдельное подключение
-для записи, чтобы продолжать пользоваться профилем `read-only`.
+[руководству быстрого старта](getting-started.md). Профили OAuth2, Kerberos и
+GSSAPI ниже работают в режиме `read-only`. Для записи настройте отдельное
+[подключение `full`](#подключение-full-в-codex).
+
+## Подключите OAuth2
+
+Используйте HTTPS-координатор Trino с
+[настроенным OAuth2](https://trino.io/docs/current/security/oauth2.html) и
+потоком authorization code. Создайте `trino-oauth.env` вне репозитория.
+Укажите хост, порт и имя пользователя Trino после сопоставления учётной записи
+провайдера. Строка `TRINO_CA_BUNDLE` нужна, если CA координатора не входит в
+стандартный набор доверенных CA.
+
+```dotenv
+TRINO_HOST=trino.example.com
+TRINO_PORT=443
+TRINO_USER=analyst
+TRINO_HTTP_SCHEME=https
+TRINO_AUTH_MODE=oauth2
+TRINO_OAUTH2_OPEN_BROWSER=true
+TRINO_ACCESS_MODE=read-only
+# TRINO_CA_BUNDLE=/absolute/path/to/ca-bundle.pem
+```
+
+Добавьте профиль в [конфигурацию Codex](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#configure-with-configtoml)
+(`~/.codex/config.toml`). Подставьте абсолютные пути к установленному
+`just-another-mcp-trino` и файлу профиля.
+
+```toml
+[mcp_servers.trino-oauth]
+command = "/absolute/path/to/just-another-mcp-trino"
+args = ["--env-file", "/absolute/path/to/trino-oauth.env"]
+tool_timeout_sec = 150
+```
+
+Перезапустите Codex. При первом SQL-запросе, который требует входа, сервер
+откроет браузер на той же машине. Это вход в Trino; `codex mcp login`
+для этого профиля не нужен. Если входу нужно больше времени, увеличьте
+`TRINO_REQUEST_TIMEOUT_SECONDS` и
+`TRINO_QUERY_TIMEOUT_SECONDS` в профиле. Установите `tool_timeout_sec`
+в Codex больше этих значений.
+
+### Выполните два запроса с одним входом
+
+1. Вызовите `open_session` на `trino-oauth` с
+   `{"catalog":"system","schema":"runtime"}`. Сохраните `session_id`.
+2. Вызовите `execute` с аргументами ниже. Подставьте ID сессии, войдите в
+   браузере и дождитесь результата. `current_user` должен совпасть
+   с именем пользователя Trino.
+
+   ```json
+   {"sql":"SELECT current_user, version()","session_id":"<session_id>"}
+   ```
+
+3. Вызовите `execute` ещё раз с тем же ID. Пока токен действителен, второй
+   запрос в этой сессии использует тот же вход.
+
+   ```json
+   {"sql":"SELECT current_user, current_schema","session_id":"<session_id>"}
+   ```
+
+4. Вызовите `close_session` с `{"session_id":"<session_id>"}`. Ожидается
+   `{"closed":true}`.
+
+Передавайте ID именно в `execute`: `query` не принимает `session_id`.
+В [локальном прогоне](evidence/codex-pypi-020-auth-trino-484.json) два отдельных
+вызова `query` запросили вход дважды, а два чтения в одной управляемой сессии
+потребовали одного входа. Если убрать `TRINO_OAUTH2_OPEN_BROWSER=true`, свежий
+профиль без токена вернёт сообщение о необходимости входа.
+
+## Подключите Kerberos или GSSAPI
+
+Используйте HTTPS-координатор Trino с
+[настроенным Kerberos](https://trino.io/docs/current/security/kerberos.html)
+и нативную библиотеку Kerberos/GSSAPI на машине, где работает Codex.
+Установите extras версии 0.2.0 в отдельное окружение, чтобы сохранить
+обычную установку сервера для других профилей:
+
+```sh
+auth_venv="$HOME/.local/share/just-another-mcp-trino/codex-negotiate-0.2.0"
+mkdir -p "$(dirname "$auth_venv")"
+uv venv --python 3.13 "$auth_venv"
+uv pip install --python "$auth_venv/bin/python" \
+  'just-another-mcp-trino[kerberos,gssapi]==0.2.0'
+printf '%s\n' "$auth_venv/bin/just-another-mcp-trino"
+```
+
+Укажите путь к конфигурации realm и получите билет в отдельный FILE-кеш,
+доступный процессу Codex. Подставьте свои абсолютные пути и principal:
+
+```sh
+umask 077
+export KRB5_CONFIG=/absolute/path/to/krb5.conf
+export KRB5CCNAME=FILE:/absolute/path/to/krb5-cache
+kinit analyst@EXAMPLE.COM
+klist
+```
+
+Создайте `trino-kerberos.env`. Укажите DNS-имя координатора, которое
+соответствует TLS-сертификату и имени сервиса Kerberos (обычно
+`HTTP/<hostname>@<REALM>`). `TRINO_USER` — сопоставленное имя пользователя
+Trino; `TRINO_KERBEROS_PRINCIPAL` — principal полученного билета.
+
+```dotenv
+TRINO_HOST=trino.example.com
+TRINO_PORT=443
+TRINO_USER=analyst
+TRINO_HTTP_SCHEME=https
+TRINO_AUTH_MODE=kerberos
+TRINO_KERBEROS_PRINCIPAL=analyst@EXAMPLE.COM
+TRINO_ACCESS_MODE=read-only
+# TRINO_CA_BUNDLE=/absolute/path/to/ca-bundle.pem
+```
+
+Для GSSAPI скопируйте файл в `trino-gssapi.env` и замените
+`TRINO_AUTH_MODE=kerberos` на `TRINO_AUTH_MODE=gssapi`. В Codex добавьте нужный
+профиль или оба. Подставьте путь к исполняемому файлу из отдельного окружения,
+а в `env` — те же пути, с которыми запускали `kinit`.
+
+```toml
+[mcp_servers.trino-kerberos]
+command = "/absolute/path/to/codex-negotiate-0.2.0/bin/just-another-mcp-trino"
+args = ["--env-file", "/absolute/path/to/trino-kerberos.env"]
+env = { KRB5_CONFIG = "/absolute/path/to/krb5.conf", KRB5CCNAME = "FILE:/absolute/path/to/krb5-cache" }
+
+[mcp_servers.trino-gssapi]
+command = "/absolute/path/to/codex-negotiate-0.2.0/bin/just-another-mcp-trino"
+args = ["--env-file", "/absolute/path/to/trino-gssapi.env"]
+env = { KRB5_CONFIG = "/absolute/path/to/krb5.conf", KRB5CCNAME = "FILE:/absolute/path/to/krb5-cache" }
+```
+
+Перезапустите Codex и вызовите `query` с
+`{"sql":"SELECT current_user, version()"}` на выбранном профиле.
+`get_capabilities` проверяет запуск сервера, но для проверки билета нужен
+SQL-запрос. Если кеш пуст или билет истёк, повторите `kinit` с тем же
+`KRB5CCNAME`. См. [другие настройки сервиса Kerberos](configuration.md#способ-входа-и-доверие-tls).
+
+## Запись через отдельное подключение
 
 `query` и `explain` сохраняют политику чтения даже в режиме `full`.
 Для изменений используйте `execute`. Доступные операции зависят от коннектора,
