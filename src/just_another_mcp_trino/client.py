@@ -166,6 +166,18 @@ def _result_size(result: QueryResult) -> int:
     return len(result.model_dump_json().encode("utf-8"))
 
 
+def _size_with_rows(empty_size: int, rows_size: int, count: int) -> int:
+    # The envelope has rows=[] and row_count=0; add row delimiters and extra count digits.
+    return empty_size + rows_size + max(0, count - 1) + len(str(count)) - 1
+
+
+def _estimated_metadata_size(result: QueryResult) -> int:
+    if isinstance(result, StatementResult) and result.completion == "not_confirmed":
+        # A successful execute result has the shorter, terminal completion value.
+        result = result.model_copy(update={"completion": "completed"})
+    return _result_size(result)
+
+
 @dataclass(frozen=True, slots=True, repr=False)
 class ConnectedTrino:
     """An official DBAPI connection and its scoped HTTP observation hook."""
@@ -395,12 +407,12 @@ class TrinoClient:
             raw_id = query_id or getattr(cursor, "query_id", None)
             return raw_id or (active_http.statement_query_id if active_http else None)
 
-        def unknown_transaction(query_id: str | None = None) -> ExecutionError:
+        def unknown_transaction(query_id: str | None = None, *, detail: str = "") -> ExecutionError:
             assert managed_http is not None
             managed_http.mark_transaction_uncertain()
             return SessionConnectionError(
                 "Trino transaction outcome_unknown: the coordinator did not confirm the "
-                "transaction state. Automatic retry is unsafe.",
+                f"transaction state. Automatic retry is unsafe.{detail}",
                 query_id=safe_id(known_id(query_id)),
                 error_name="TRINO_RESULT_INCOMPLETE",
                 outcome="outcome_unknown",
@@ -422,6 +434,45 @@ class TrinoClient:
             if control == "transaction_start":
                 return active is not None and active != previous_transaction
             return previous_transaction is not None and active is None
+
+        def incomplete_result(result: QueryResult, *, detail: str = "") -> ExecutionError | None:
+            if isinstance(result, StatementResult) and result.completion != "completed":
+                if control is not None or (
+                    previous_transaction is not None
+                    and active_http is not None
+                    and active_http.statement_has_continuation
+                ):
+                    # Cursor cleanup cannot prove that the active transaction is safe to reuse.
+                    return unknown_transaction(result.query_id, detail=detail)
+                return ExecutionError(
+                    self._safe_message(
+                        f"Trino outcome_unknown (query {result.query_id or 'unknown'}): "
+                        "a terminal response was not received. Cancellation or result limits "
+                        f"do not confirm rollback; automatic retry is unsafe.{detail}"
+                    ),
+                    query_id=result.query_id,
+                    error_name="TRINO_RESULT_INCOMPLETE",
+                    outcome="outcome_unknown",
+                )
+            if not transaction_confirmed():
+                return unknown_transaction(result.query_id, detail=detail)
+            return None
+
+        def metadata_limit_failure(result: QueryResult) -> ExecutionError:
+            message = (
+                "Query metadata exceeds TRINO_MAX_RESULT_BYTES. "
+                "Select fewer columns or increase the result limit."
+            )
+            incomplete = incomplete_result(result, detail=f" {message}")
+            if incomplete is not None:
+                return incomplete
+            if isinstance(result, StatementResult):
+                message = (
+                    "Trino completed the statement, but its result was not returned. " + message
+                )
+            return ExecutionError(
+                message, query_id=result.query_id, error_name="TRINO_RESULT_LIMIT"
+            )
 
         def pending_statement(error: BaseException | None = None) -> bool:
             if active_http is None or not possible_submission(error):
@@ -540,12 +591,11 @@ class TrinoClient:
             rows_size = 0
             reason: Literal["row_limit", "byte_limit"] | None = None
 
-            # Validate column and query metadata before fetching potentially large data.
-            empty_result = self._result(
-                cursor, columns, rows, reason, started, connection, detailed
-            )
-            self._require_metadata_fits(empty_result)
-            initial_metadata_size = _result_size(empty_result)
+            byte_limit = self.settings.max_result_bytes
+            result = self._result_metadata(cursor, columns, started, connection, detailed)
+            metadata_size = _estimated_metadata_size(result)
+            if metadata_size > byte_limit:
+                raise metadata_limit_failure(result)
 
             while True:
                 check_deadline()
@@ -559,57 +609,52 @@ class TrinoClient:
                     break
                 row = [convert(value) for convert, value in zip(converters, raw_row, strict=True)]
                 row_size = len(_ROW_ADAPTER.dump_json(row))
-                candidate_size = (
-                    initial_metadata_size
-                    + rows_size
-                    + row_size
-                    + len(rows)
-                    + len(str(len(rows) + 1))
-                    - 1
-                )
-                if candidate_size > self.settings.max_result_bytes:
-                    reason = "byte_limit"
-                    break
+                candidate_count = len(rows) + 1
+                if (
+                    _size_with_rows(metadata_size, rows_size + row_size, candidate_count)
+                    > byte_limit
+                ):
+                    # fetchone() can observe new metadata before yielding a buffered row.
+                    # Recheck at the boundary: the latest snapshot may be smaller.
+                    result = self._result_metadata(cursor, columns, started, connection, detailed)
+                    metadata_size = _estimated_metadata_size(result)
+                    if (
+                        _size_with_rows(metadata_size, rows_size + row_size, candidate_count)
+                        > byte_limit
+                    ):
+                        reason = "byte_limit"
+                        break
                 rows.append(row)
                 row_sizes.append(row_size)
                 rows_size += row_size
 
-            result = self._result(cursor, columns, rows, reason, started, connection, detailed)
-            # Stats and duration can grow while fetching. Recheck the entire final object.
-            while (
-                _result_size(result.model_copy(update={"rows": []}))
-                + rows_size
-                + max(0, len(rows) - 1)
-                > self.settings.max_result_bytes
-                and rows
-            ):
-                rows.pop()
-                rows_size -= row_sizes.pop()
-                result.rows = rows
-                result.row_count = len(rows)
-                result.truncated = True
-                result.truncation_reason = "byte_limit"
-            self._require_metadata_fits(result)
-            check_deadline()
-            if isinstance(result, StatementResult) and result.completion != "completed":
-                if control is not None or (
-                    previous_transaction is not None and active_http.statement_has_continuation
+            # Use the actual final envelope, including stats, warnings and completion.
+            # Serialize it at most once per truncation reason, even when many rows go.
+            result = self._result_metadata(cursor, columns, started, connection, detailed)
+            result.truncated = reason is not None
+            result.truncation_reason = reason
+            metadata_size = _result_size(result)
+            if metadata_size <= byte_limit < _size_with_rows(metadata_size, rows_size, len(rows)):
+                if reason != "byte_limit":
+                    result.truncated = True
+                    result.truncation_reason = "byte_limit"
+                    metadata_size = _result_size(result)
+                while rows and metadata_size <= byte_limit < _size_with_rows(
+                    metadata_size, rows_size, len(rows)
                 ):
-                    # Cursor cleanup cannot prove that the active transaction
-                    # is safe to reuse, particularly if DELETE is declined.
-                    raise unknown_transaction(result.query_id)
-                raise ExecutionError(
-                    self._safe_message(
-                        f"Trino outcome_unknown (query {result.query_id or 'unknown'}): "
-                        "a terminal response was not received. Cancellation or result limits "
-                        "do not confirm rollback; automatic retry is unsafe."
-                    ),
-                    query_id=result.query_id,
-                    error_name="TRINO_RESULT_INCOMPLETE",
-                    outcome="outcome_unknown",
-                )
-            if not transaction_confirmed():
-                raise unknown_transaction(result.query_id)
+                    rows.pop()
+                    rows_size -= row_sizes.pop()
+            if metadata_size > byte_limit:
+                raise metadata_limit_failure(result)
+
+            result.rows = rows
+            result.row_count = len(rows)
+            check_deadline()
+            incomplete = incomplete_result(result)
+            if incomplete is not None:
+                raise incomplete
+            if _result_size(result) > byte_limit:
+                raise metadata_limit_failure(result)
             return result
         except ExecutionError:
             raise
@@ -724,12 +769,10 @@ class TrinoClient:
                 with suppress(Exception):
                     temporary.close()
 
-    def _result(
+    def _result_metadata(
         self,
         cursor: Any,
         columns: list[Column],
-        rows: list[list[Any]],
-        reason: Literal["row_limit", "byte_limit"] | None,
         started: float,
         connection: ConnectedTrino,
         detailed: bool,
@@ -744,10 +787,10 @@ class TrinoClient:
         }
         result = QueryResult(
             columns=columns,
-            rows=rows,
-            row_count=len(rows),
-            truncated=reason is not None,
-            truncation_reason=reason,
+            rows=[],
+            row_count=0,
+            truncated=False,
+            truncation_reason=None,
             query_id=connection.redact_auth(cursor.query_id),
             stats=stats,
             duration_ms=round((time.monotonic() - started) * 1000, 3),
@@ -775,13 +818,6 @@ class TrinoClient:
             warnings=warnings,
             completion=metadata.completion,
         )
-
-    def _require_metadata_fits(self, result: QueryResult) -> None:
-        if _result_size(result) > self.settings.max_result_bytes:
-            raise ExecutionError(
-                "Query metadata exceeds TRINO_MAX_RESULT_BYTES. "
-                "Select fewer columns or increase the result limit."
-            )
 
     def _redact_diagnostic(self, message: str, connection: ConnectedTrino | None) -> str:
         if connection is not None and connection.token_auth is not None:

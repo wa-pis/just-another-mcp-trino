@@ -232,19 +232,34 @@ def test_broken_managed_connection_cancels_then_retires_and_attempts_known_rollb
     ]
 
 
-def test_unconfirmed_cancel_at_result_limit_retires_the_transaction_before_commit() -> None:
+@pytest.mark.parametrize("cutoff", ["rows", "initial_metadata", "later_metadata"])
+def test_unconfirmed_cancel_at_result_limit_retires_the_transaction_before_commit(
+    cutoff: Literal["rows", "initial_metadata", "later_metadata"],
+) -> None:
     sql = "SELECT n FROM fixture"
     query_id = "transaction-limited-result"
     page = f"/v1/statement/{query_id}/1"
     next_page = f"/v1/statement/{query_id}/2"
 
+    huge_warning = {
+        "warningCode": {"code": 1, "name": "LARGE_WARNING"},
+        "message": "雪" * 800,
+    }
+    cancel_path = page if cutoff == "initial_metadata" else next_page
+
     def respond(request: WireRequest) -> WireResponse:
         if request.method == "GET":
             assert request.path == page
             _context(request)
-            return WireResponse(coordinator.page(query_id, next_path=next_page))
+            return WireResponse(
+                coordinator.page(
+                    query_id,
+                    next_path=next_page,
+                    warnings=[huge_warning] if cutoff == "later_metadata" else [],
+                )
+            )
         if request.method == "DELETE":
-            assert request.path == next_page
+            assert request.path == cancel_path
             return WireResponse(status=503)
         if request.body == "START TRANSACTION":
             return _start_response(coordinator, request)
@@ -254,12 +269,18 @@ def test_unconfirmed_cancel_at_result_limit_retires_the_transaction_before_commi
         _post(request, sql, _TX)
         return WireResponse(
             coordinator.page(
-                query_id, columns=[column("n", "bigint")], data=[[1], [2]], next_path=page
+                query_id,
+                columns=[column("n", "bigint")],
+                data=[[1], [2]],
+                next_path=page,
+                warnings=[huge_warning] if cutoff == "initial_metadata" else [],
             )
         )
 
     async def run() -> None:
-        async with mcp_client(coordinator, environment=_FULL) as client:
+        async with mcp_client(
+            coordinator, environment={**_FULL, "TRINO_MAX_RESULT_BYTES": "1024"}
+        ) as client:
             handle = await _start(client)
             result = await client.call_tool(
                 "execute", {"sql": sql, "session_id": handle, "max_rows": 1}
@@ -269,6 +290,9 @@ def test_unconfirmed_cancel_at_result_limit_retires_the_transaction_before_commi
             assert details["error_name"] == "TRINO_RESULT_INCOMPLETE"
             assert details["outcome"] == "outcome_unknown"
             assert "rolled back" not in details["message"].casefold()
+            if cutoff != "rows":
+                assert "metadata exceeds TRINO_MAX_RESULT_BYTES" in details["message"]
+                assert huge_warning["message"] not in result.model_dump_json()
             assert _error(await _execute(client, "COMMIT", handle)) == _error(
                 await _execute(client, "COMMIT", _UNKNOWN)
             )
@@ -278,8 +302,8 @@ def test_unconfirmed_cancel_at_result_limit_retires_the_transaction_before_commi
     assert [(r.method, r.path, r.body) for r in coordinator.requests] == [
         ("POST", "/v1/statement", "START TRANSACTION"),
         ("POST", "/v1/statement", sql),
-        ("GET", page, ""),
-        ("DELETE", next_page, ""),
+        *([("GET", page, "")] if cutoff != "initial_metadata" else []),
+        ("DELETE", cancel_path, ""),
         ("POST", "/v1/statement", "ROLLBACK"),
     ]
 
