@@ -107,7 +107,7 @@ Trino. В режиме `none` адаптер аутентификации не �
 к Trino. `.netrc` не подменяет выбранный метод. Authorization и клиентский
 сертификат не передаются на другой origin при redirect или nextUri.
 Ответ 401, для которого нет поддерживаемого способа входа, выдаёт безопасную
-ошибку аутентификации. Настройки перечислены в [README](../README.md#configuration).
+ошибку аутентификации. Настройки перечислены в [руководстве по настройке](configuration.md#способ-входа-и-доверие-tls).
 
 OAuth2 включается явно через `TRINO_AUTH_MODE=oauth2`. Сервер использует
 [интерактивный flow Trino](https://trino.io/docs/current/security/oauth2.html#authorization-code-flow)

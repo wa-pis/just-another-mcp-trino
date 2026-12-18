@@ -28,7 +28,7 @@ CON-oauth-contract — к OAuth2 в 5.3, CON-negotiate-contract — к Kerberos/
 в 5.4, CON-spool-contract и CON-spool-live — к протоколам результатов в 5.5.
 DEADLINE-contract/live относятся к 6.1, CANCEL-contract/live — к 6.2,
 ERROR-contract — к 6.3, WRITE-FAULT-contract/live — к 6.4, LIMIT-contract — к 6.5,
-LOAD-contract — к 6.6; CORPUS-live — к 7.1; AKKO-live — к 7.2; PY-contract — к 7.3.
+LOAD-contract — к 6.6; CORPUS-live — к 7.1; AKKO-live — к 7.2; PY-contract — к 7.3; DOC-live — к 7.4.
 Строка матрицы не заменяет проверку задачи.
 
 ## Версии и границы доказательств
@@ -65,6 +65,15 @@ LOAD-contract — к 6.6; CORPUS-live — к 7.1; AKKO-live — к 7.2; PY-contr
 
 ## Существующие доказательства
 
+- **DOC-live** — [README](../README.md), [настройка](configuration.md),
+  [миграция](migration.md), [JSON-кодеки](result-codecs.md). В 7.4 разобраны
+  конфигурации Codex/Claude Desktop, их команды выполнены через MCP stdio
+  с `uv run --locked` на одном disposable Trino 484 с HTTPS Basic.
+  59 проверок, 25 вызовов инструментов и один `tools/list`: read-only default,
+  явный full opt-in, точный timestamp(12) и связывание отрицательной даты,
+  CREATE/INSERT/SELECT/DROP в отдельной Memory-схеме, транзакция чтения TPCH
+  с закрытием сессии, явный dotenv и приоритет окружения.
+  Проверены команды из конфигураций, а не интерфейсы приложений.
 - **B-live** — [зафиксированное сравнение 0.1.1 с Akko](comparison.md): 22 MCP-вызова
   на сервер, 96/96 assertions суммарно после исправления временных типов;
   отдельные typed/VARCHAR temporal probes и вложенный SELECT. Число assertions
@@ -659,7 +668,7 @@ Spatial и дополнительные cases сверяются также с �
 | CON-02 None и Basic | `verified-live` CON-auth-live: explicit none по loopback HTTP, explicit и legacy Basic через HTTPS/CA, неверные password/login и отсутствие Basic отвергнуты. `verified-contract` CON-auth-contract: строгий выбор метода, учёт .netrc исключён. | Local no-auth и trusted-CA Basic profiles, valid/invalid credentials; режим не подхватывает секреты другого auth mode. | 1.3, 5.2 |
 | CON-03 JWT/OAuth2/certificate | `verified-contract` CON-auth-contract: JWT Bearer и клиентский PEM через официальный драйвер и TLS wire, проверка конфликтов и недостающих параметров до SQL. `available-unverified`: успешные JWT и mTLS на Trino не проверены. `verified-contract` CON-oauth-contract: ленивый OAuth2, получение/обновление токена после 401, отдельное разрешение браузера и безопасный отказ без provider. Внешний OAuth2-вход — `available-unverified`. | Contract фабрики и early validation, lazy OAuth challenge/refresh без browser на tools/list. Внешний login остаётся unverified до собственной live-среды. | 5.2–5.3 |
 | CON-04 Kerberos/GSSAPI extras | `verified-contract` CON-negotiate-contract: отдельные extras, native prerequisites, конфигурация выбранного driver adapter, TLS challenge и отказ без fallback. `available-unverified`: живой вход через внешний Kerberos/GSSAPI realm не проверялся. | Чистые установки и отсутствие optional packages в базе; контракт выбранного адаптера, KRB5_CONFIG, кеш билетов и скрытие диагностики. Реальный KDC и успешный вход проверяются отдельно при наличии среды. | 5.4 |
-| CON-05 TLS / insecure opt-in | `verified-live` CON-auth-live: private CA принят, недоверенный CA отвергнут. `verified-contract` CA path, HTTPS для всех методов с секретами, валидная клиентская пара, нет credentials на чужом origin. В локальном TLS/MCP тесте тот же доверенный CA принят при совпадении имени, несовпадение отклонено до HTTP. Отключение проверки TLS и HTTP с секретами не поддерживаются. | Invalid hostname/CA, missing cert/key, no silent verify=false; HTTP с secrets разрешается только отдельной осознанной настройкой, никогда автоматически. | 5.1–5.2 |
+| CON-05 TLS / insecure opt-in | `verified-live` CON-auth-live: private CA принят, недоверенный CA отвергнут. `verified-contract` CA path, HTTPS для всех методов с секретами, валидная клиентская пара, нет credentials на чужом origin. В локальном TLS/MCP тесте тот же доверенный CA принят при совпадении имени, несовпадение отклонено до HTTP. Отключение проверки TLS и HTTP с секретами не поддерживаются. | Invalid hostname/CA, missing cert/key, no silent verify=false; HTTP с секретами отклоняется; настройки для отключения TLS-проверки нет. | 5.1–5.2 |
 | CON-06 Identity и headers | `verified-contract` SES-contract: аргументы сессии не меняют адрес, авторизацию или режим; SES-state-contract: SQL user/roles и Original-* обновляются и сбрасываются в одном ID. `verified-live` SES-state-live: Basic fixture сохраняет native отказ impersonation. CON-config-contract: отдельные Basic и extra credentials в TLS, без заголовков авторизации на другом origin. CON-config-live: catalog role NONE принята coordinator. CON-auth-contract: TRINO_AUTH_USER и TRINO_USER раздельны, без изменения пользователя после отказа; CON-auth-live: неверный Basic principal не подменяется TRINO_USER. CON-negotiate-contract: Kerberos principal не меняет SQL user. Connector с extra credentials и вход через внешнего provider не проверялись. | principal vs user, roles/extra credentials, protected headers и server ACCESS_DENIED; два connections не делятся credentials/context. | 4.1, 4.3, 5.1–5.4 |
 | CON-07 Response state updates | SES-state/SES-prepared/SES-tx-contract и live: terminal context/prepare updates, PATH, и STARTED/CLEAR для ручного SQL; успешная смена identity только wire. Валидный terminal error с CLEAR отдельно проверен wire. SES-cleanup-contract/live: terminal CLEAR и результат ROLLBACK учитываются при закрытии сессии, активный broken connection проверен wire. CON-spool-contract/live: сохраняются заголовки SET SESSION и зона при negotiated spooling. | Audit set/clear catalog/schema/session/role/auth/prepared/transaction/path headers и следующий запрос. Проверены изменения контекста, подготовки и transaction ID через scoped HTTP adapter. | 1.2, 4.1, 4.3–4.6, 5.5 |
 | CON-08 Direct/spooled encodings | `verified-contract` CON-spool-contract: direct/fallback, json/json+lz4/json+zstd inline и scoped TLS storage, точные MAP/temporal/binary, session updates, ошибочная negotiation без повторного DDL. `verified-live` CON-spool-live: все четыре режима, inline и настоящие сегменты через COORDINATOR_PROXY. CORPUS-live: равные значения и нативный TABLE_NOT_FOUND (46), один POST на формат. Внешний storage, SSE-C и worker redirect — `available-unverified` live. | Сравнить значения, типы, лимиты и response headers; отказ на неверном encoding/segment/redirect без повторной отправки SQL. | 5.5, 7.1 |
