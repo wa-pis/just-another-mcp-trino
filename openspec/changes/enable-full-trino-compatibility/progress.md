@@ -1447,3 +1447,44 @@ MCP cancellation и disconnect с реальной отменой исполня
 Отмечена только **6.6: 31/37 complete, 6 осталось**. Далее 7.1:
 полный read-only/full live corpus на одноразовом Trino и обновление матрицы.
 Блокеров нет.
+
+## 2026-12-18 — 7.1: повторный полный корпус Trino 484
+
+- [Сводка и версии](../../../docs/evidence/live-corpus-trino-484.json),
+  [команды](../../../docs/live-corpus.md). Код MCP из `a501bbb`: официальный
+  driver 0.341.0, MCP 2.3.0, Python 3.13.14. Только одноразовые профили на
+  локальном Docker socket. Shared HTTPS Basic + TPCH/Memory: foundation
+  13 сценариев (4 ожидаемых connector ограничения), публичный read-only/full
+  SQL 29 сценариев / 278 проверок; внутренние проверки statement 94 и native 107.
+  Конфигурация 72, начальный контекст и состояние сессии 114, prepare 45,
+  транзакции Memory 55, очистка 46. Для очистки аудит ROLLBACK теперь ограничен
+  уникальным source; этот прогон не принимает прежнюю историю за свой rollback.
+- 147 вызовов MCP для scalar/recursive/MAP/opaque и ещё 14 raw MAP probes.
+  Новый [native opaque smoke](../../../scripts/trino_mcp_opaque_native_smoke.py)
+  прошёл 20 проверок: точное значение и typed NULL для P4/KdbTree, нативная
+  ошибка P4 MAP key, шесть отказов read-only/legacy до отправки SQL.
+- [Hive rollback](../../../scripts/trino_mcp_hive_rollback_smoke.py): 33 проверки.
+  Каждая запись затронула одну строку; независимый SELECT видел первую только
+  после COMMIT. Две другие строки остались невидимыми после явного ROLLBACK
+  и после close_session; Trino подтвердил ровно один COMMIT и два ROLLBACK.
+  Таблица и схема удалены. Повтор потери ответа: 33 проверки, реальные
+  INSERT и COMMIT без повторов; MCP вернул неопределённый исход.
+- Basic/none — 40 проверок, deadlines — 2 сценария, cancellation — 5.
+  Spooling — 35 MCP-вызовов на direct/json/lz4/zstd, одинаковые 72×7
+  значения, 18 загруженных сегментов, 12 сжатых. Legacy query везде
+  вернул первые 5 строк. При том же лимите direct execute не имел terminal
+  proof; три spooled формата завершились с усечением. В каждом профиле
+  один нативный TABLE_NOT_FOUND (46), ID совпал; ошибок бэкенда не скрывали.
+- Все принадлежащие прогонам контейнеры, сеть спулинга, хранилище и runtime
+  удалены. Исходный контейнер остался healthy, Docker context не менялся.
+  Матрица отдельно помечает непроверенные live OAuth2, Kerberos/GSSAPI,
+  JWT/mTLS и внешний storage; hostname mismatch подтверждён только
+  локальным TLS MCP контрактом. Обязательных открытых known-gap/failed
+  пунктов корпуса 7.1 нет.
+- `pytest -q`: **727 passed / 84.93 s**. Ruff check и format (119 файлов),
+  mypy (23 модуля), `uv lock --check --offline`, strict OpenSpec и
+  `git diff --check` прошли. Сводка проверена на отсутствие endpoint,
+  credentials, query IDs и идентификаторов тестовых ресурсов.
+
+Отмечена только **7.1: 32/37 complete, 5 осталось**. Далее 7.2:
+сопоставимое повторное сравнение с Akko. Блокеров нет.

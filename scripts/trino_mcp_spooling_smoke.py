@@ -15,6 +15,8 @@ import re
 import secrets
 import shutil
 import sys
+from collections import Counter
+from contextlib import closing
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any
@@ -25,10 +27,10 @@ from local_trino import (
     IMAGE,
     LABEL,
     STATE_VERSION,
-    FixtureError,
     await_ready,
     check,
     choose_port,
+    connection,
     docker,
     generate_config,
     inspect_owned,
@@ -38,6 +40,7 @@ from local_trino import (
 )
 from mcp import Client
 from mcp.client.stdio import StdioServerParameters
+from mcp.types import CallToolResult
 from trino_mcp_session_state_smoke import CheckFailed, failure_label
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -49,6 +52,7 @@ _STORAGE_IMAGE = (
 )
 _QUERY_ID = re.compile(r"[0-9]{8}_[0-9]{6}_[0-9]{5}_[a-z0-9]{5}")
 _ENCODINGS = ("direct", "json", "json+lz4", "json+zstd")
+_ERROR_FIELDS = {"message", "error_name", "error_code", "query_id", "outcome"}
 _SQL = """
 SELECT orderkey, DATE '2024-02-29' AS leap_date,
        TIMESTAMP '2024-02-29 12:34:56.123456789012 UTC' AS picoseconds,
@@ -323,6 +327,10 @@ def wire(state: dict[str, Any], encoding: str, *, term: str = "spooled") -> dict
     return counts
 
 
+def source(encoding: str) -> str:
+    return f"mcp-spooling-smoke-{encoding}"
+
+
 def stdio(state: dict[str, Any], encoding: str, *, inline: bool = False) -> Client:
     env = {
         "TRINO_HOST": "127.0.0.1",
@@ -333,6 +341,7 @@ def stdio(state: dict[str, Any], encoding: str, *, inline: bool = False) -> Clie
         "TRINO_CA_BUNDLE": state["ca_bundle"],
         "TRINO_ACCESS_MODE": "full",
         "TRINO_RESULT_ENCODING": encoding,
+        "TRINO_SOURCE": source(encoding),
         "TRINO_TIMEZONE": "UTC",
         "TRINO_SESSION_PROPERTIES": json.dumps({"spooling_inlining_enabled": str(inline).lower()}),
         "TRINO_REQUEST_TIMEOUT_SECONDS": "8",
@@ -347,8 +356,20 @@ def stdio(state: dict[str, Any], encoding: str, *, inline: bool = False) -> Clie
     return Client(params, read_timeout_seconds=30, cache=None)
 
 
-async def execute(client: Client, label: str, sql: str, **extra: Any) -> dict[str, Any]:
-    answer = await client.call_tool("execute", {"sql": sql, **extra})
+class McpCalls:
+    def __init__(self) -> None:
+        self.counts: Counter[str] = Counter()
+
+    async def call(self, client: Client, tool: str, arguments: dict[str, Any]) -> CallToolResult:
+        result = await client.call_tool(tool, arguments)
+        self.counts[tool] += 1
+        return result
+
+
+async def execute(
+    calls: McpCalls, client: Client, label: str, sql: str, **extra: Any
+) -> dict[str, Any]:
+    answer = await calls.call(client, "execute", {"sql": sql, **extra})
     if answer.is_error or not isinstance(answer.structured_content, dict):
         raise CheckFailed(label)
     result = answer.structured_content
@@ -387,12 +408,111 @@ def audit_encoding(state: dict[str, Any], result: dict[str, Any], encoding: str)
     return observed or "direct"
 
 
-async def mcp_cases(state: dict[str, Any]) -> dict[str, Any]:
+def audit_submission(
+    state: dict[str, Any], sql: str, encoding: str, result: dict[str, Any]
+) -> tuple[str, str | None]:
+    query_id = result.get("query_id")
+    require(
+        "mcp_own_submission_id",
+        isinstance(query_id, str) and _QUERY_ID.fullmatch(query_id) is not None,
+    )
+    with closing(connection(state)) as conn, closing(conn.cursor()) as cursor:
+        cursor.execute(
+            "SELECT query_id, state, error_code FROM system.runtime.queries "
+            "WHERE source = ? AND query = ?",
+            [source(encoding), sql],
+        )
+        records = cursor.fetchall()
+    require("mcp_single_coordinator_submission", len(records) == 1 and records[0][0] == query_id)
+    return records[0][1], records[0][2]
+
+
+async def limited_cases(
+    calls: McpCalls,
+    client: Client,
+    state: dict[str, Any],
+    encoding: str,
+    detailed_sql: str,
+    expected: tuple[Any, Any],
+) -> dict[str, Any]:
+    legacy = await calls.call(client, "query", {"sql": _SQL, "max_rows": 5})
+    limited = legacy.structured_content or {}
+    require(
+        f"{encoding}_legacy_row_limit",
+        not legacy.is_error
+        and signature(limited) == expected
+        and limited.get("row_count") == 5
+        and limited.get("truncated") is True
+        and limited.get("truncation_reason") == "row_limit"
+        and "completion" not in limited,
+    )
+    await asyncio.to_thread(audit_encoding, state, limited, encoding)
+
+    detailed = await calls.call(client, "execute", {"sql": detailed_sql, "max_rows": 5})
+    details = detailed.structured_content or {}
+    if detailed.is_error:
+        require(
+            f"{encoding}_detailed_unconfirmed_row_limit",
+            set(details) == _ERROR_FIELDS
+            and details.get("error_name") == "TRINO_RESULT_INCOMPLETE"
+            and details.get("error_code") is None
+            and details.get("outcome") == "outcome_unknown",
+        )
+        branch = "TRINO_RESULT_INCOMPLETE"
+    else:
+        require(
+            f"{encoding}_detailed_completed_row_limit",
+            signature(details) == expected
+            and details.get("row_count") == 5
+            and details.get("truncated") is True
+            and details.get("truncation_reason") == "row_limit"
+            and details.get("completion") == "completed",
+        )
+        branch = "completed_truncated"
+    await asyncio.to_thread(audit_encoding, state, details, encoding)
+    await asyncio.to_thread(audit_submission, state, detailed_sql, encoding, details)
+    return {
+        "legacy_prefix_rows": 5,
+        "detailed": branch,
+        "detailed_query_id_matches": True,
+        "detailed_coordinator_submissions": 1,
+    }
+
+
+async def native_error(
+    calls: McpCalls, client: Client, state: dict[str, Any], encoding: str, sql: str
+) -> dict[str, Any]:
+    answer = await calls.call(client, "execute", {"sql": sql})
+    details = answer.structured_content or {}
+    require(
+        f"{encoding}_native_error",
+        answer.is_error
+        and set(details) == _ERROR_FIELDS
+        and details.get("error_name") == "TABLE_NOT_FOUND"
+        and type(details.get("error_code")) is int
+        and details.get("outcome") is None,
+    )
+    upstream = await asyncio.to_thread(audit_submission, state, sql, encoding, details)
+    require(f"{encoding}_native_error_coordinator", upstream == ("FAILED", "TABLE_NOT_FOUND"))
+    return {
+        "error_name": details["error_name"],
+        "error_code": details["error_code"],
+        "outcome": details["outcome"],
+        "query_id_matches_coordinator": True,
+        "coordinator_submissions": 1,
+    }
+
+
+async def mcp_cases(state: dict[str, Any], calls: McpCalls) -> dict[str, Any]:
     evidence: dict[str, Any] = {}
     baseline = None
+    baseline_error = None
+    marker = secrets.token_hex(8)
+    missing_sql = f"SELECT * FROM tpch.tiny.mcp_spool_missing_{marker}"
+    detailed_limit_sql = f"{_SQL} /* mcp_spool_limit_{marker} */"
     for encoding in _ENCODINGS:
         async with stdio(state, encoding) as client:
-            result = await execute(client, f"{encoding}_execute", _SQL)
+            result = await execute(calls, client, f"{encoding}_execute", _SQL)
             negotiated = await asyncio.to_thread(audit_encoding, state, result, encoding)
             columns, rows = signature(result)
             require(f"{encoding}_complete", len(rows) == 72 and result.get("truncated") is False)
@@ -405,24 +525,32 @@ async def mcp_cases(state: dict[str, Any]) -> dict[str, Any]:
             if baseline is None:
                 baseline = columns, rows
             require(f"{encoding}_equivalence", baseline == (columns, rows))
-            limited = await execute(client, f"{encoding}_row_limit", _SQL, max_rows=5)
-            require(
-                f"{encoding}_bounded_rows",
-                signature(limited) == (columns, rows[:5]) and limited.get("truncated") is True,
+            limits = await limited_cases(
+                calls, client, state, encoding, detailed_limit_sql, (columns, rows[:5])
             )
-            opened = await client.call_tool("open_session", {})
+            missing = await native_error(calls, client, state, encoding, missing_sql)
+            if baseline_error is None:
+                baseline_error = missing
+            require(f"{encoding}_native_error_parity", missing == baseline_error)
+            opened = await calls.call(client, "open_session", {})
             handle = (opened.structured_content or {}).get("session_id")
             require(f"{encoding}_managed_session", not opened.is_error and isinstance(handle, str))
             await execute(
-                client, f"{encoding}_set_timezone", "SET TIME ZONE 'Asia/Tokyo'", session_id=handle
+                calls,
+                client,
+                f"{encoding}_set_timezone",
+                "SET TIME ZONE 'Asia/Tokyo'",
+                session_id=handle,
             )
-            managed = await execute(client, f"{encoding}_managed_execute", _SQL, session_id=handle)
+            managed = await execute(
+                calls, client, f"{encoding}_managed_execute", _SQL, session_id=handle
+            )
             await asyncio.to_thread(audit_encoding, state, managed, encoding)
             require(
                 f"{encoding}_managed_state",
                 signature(managed) == (columns, [row[:-1] + ["Asia/Tokyo"] for row in rows]),
             )
-            closed = await client.call_tool("close_session", {"session_id": handle})
+            closed = await calls.call(client, "close_session", {"session_id": handle})
             require(
                 f"{encoding}_session_closed",
                 not closed.is_error and closed.structured_content == {"closed": True},
@@ -432,13 +560,14 @@ async def mcp_cases(state: dict[str, Any]) -> dict[str, Any]:
             "columns": len(columns),
             "identical_to_direct": True,
             "coordinator_audited_encoding": negotiated,
-            "client_max_rows": 5,
+            "row_limits": limits,
+            "native_missing_table_error": missing,
             "managed_timezone_retained": True,
         }
         if encoding != "direct":
             async with stdio(state, encoding, inline=True) as client:
                 result = await execute(
-                    client, f"{encoding}_inline", _SQL.replace("LIMIT 72", "LIMIT 2")
+                    calls, client, f"{encoding}_inline", _SQL.replace("LIMIT 72", "LIMIT 2")
                 )
                 await asyncio.to_thread(audit_encoding, state, result, encoding)
                 require(
@@ -483,17 +612,12 @@ def main() -> int:
                 },
             }
             if args.action == "verify":
-                report["mcp_stdio"] = asyncio.run(mcp_cases(state))
+                calls = McpCalls()
+                report["mcp_stdio"] = asyncio.run(mcp_cases(state, calls))
+                report["mcp_stdio_calls"] = {"total": calls.counts.total(), "by_tool": calls.counts}
                 args.output.write_text(json.dumps(report, indent=2) + "\n")
             print(json.dumps(report, indent=2))
-    except (
-        CheckFailed,
-        FixtureError,
-        requests.RequestException,
-        OSError,
-        ValueError,
-        KeyError,
-    ) as error:
+    except Exception as error:
         # Never print an upstream exception, URL, response body or fixture state.
         label = failure_label(error)
         print(f"Spooling probe failed: {label}", file=sys.stderr)

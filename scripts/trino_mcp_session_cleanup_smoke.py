@@ -34,6 +34,7 @@ class Probe:
         self.checks: dict[str, bool] = {}
         self.observed: dict[str, Any] = {}
         self.stale_sql: list[str] = []
+        self.source = f"mcp-cleanup-{uuid.uuid4().hex}"
         self.positive_sql = (
             f"SELECT count(*) AS live_cleanup_{uuid.uuid4().hex} FROM tpch.tiny.nation"
         )
@@ -47,6 +48,7 @@ class Probe:
             "TRINO_HTTP_SCHEME": "https",
             "TRINO_CA_BUNDLE": self.state["ca_bundle"],
             "TRINO_ACCESS_MODE": "full",
+            "TRINO_SOURCE": self.source,
             "TRINO_SESSION_IDLE_TTL_SECONDS": str(idle_ttl),
             "TRINO_REQUEST_TIMEOUT_SECONDS": "5",
             "TRINO_QUERY_TIMEOUT_SECONDS": "20",
@@ -81,7 +83,8 @@ class Probe:
     def terminal_commands(self) -> list[list[Any]]:
         return self.direct(
             "SELECT upper(trim(query)), state FROM system.runtime.queries "
-            "WHERE upper(trim(query)) IN ('COMMIT', 'ROLLBACK')"
+            "WHERE source = ? AND upper(trim(query)) IN ('COMMIT', 'ROLLBACK')",
+            [self.source],
         )
 
     async def open(self, client: Client, label: str) -> str:

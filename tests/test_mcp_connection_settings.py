@@ -205,6 +205,41 @@ def _secure_parameters(coordinator: _TlsCoordinator, cert_path: Path) -> StdioSe
     )
 
 
+def test_tls_rejects_mismatched_host_with_trusted_certificate(tmp_path: Path) -> None:
+    cert_path, key_path = _tls_paths(tmp_path)
+
+    def respond(request: WireRequest) -> WireResponse:
+        assert (request.method, request.path, request.body) == (
+            "POST",
+            "/v1/statement",
+            "SELECT 12",
+        )
+        return WireResponse(
+            coordinator.page("verified-host", columns=[column("n", "bigint")], data=[[12]])
+        )
+
+    async def run() -> None:
+        for host in ("127.0.0.1", "localhost"):
+            params = _secure_parameters(coordinator, cert_path)
+            assert params.env is not None
+            params.env.update(TRINO_HOST=host, NO_PROXY="localhost,127.0.0.1")
+            async with Client(params, read_timeout_seconds=8, cache=None) as client:
+                result = await client.call_tool("execute", {"sql": "SELECT 12"})
+                if host == "127.0.0.1":
+                    assert _success(result)["rows"] == [[12]]
+                else:
+                    assert result.is_error
+                    error = result.structured_content
+                    assert isinstance(error, dict)
+                    assert error["error_name"] == "TRINO_TLS_ERROR"
+                    assert error["query_id"] is None
+                    assert _PASSWORD not in result.model_dump_json()
+
+    with _TlsCoordinator(respond, cert_path, key_path) as coordinator:
+        asyncio.run(run())
+    assert len(coordinator.requests) == 1
+
+
 def _assert_credentials(request: WireRequest) -> None:
     basic = b64encode(f"wire-tester:{_PASSWORD}".encode("ascii")).decode("ascii")
     assert request.headers["authorization"] == f"Basic {basic}"

@@ -49,10 +49,13 @@ P4HyperLogLog не имеет прямого CAST в VARBINARY в этой ко�
 с P4-ключом отдельно даёт FUNCTION_NOT_FOUND, code 6, и MCP сохраняет ошибку.
 Это ограничение сравнимости ключа, а не недоступность P4 value.
 
-Constructor CAST для P4HyperLogLog и KdbTree не распознаётся текущим read-only
-SQLGlot guard. Чтение настоящих колонок через MCP проверено после прямого
-fixture setup; поддержка native constructor SQL остаётся задачей 3.2.
-Эта policy gap не обозначена как отсутствие типа в coordinator.
+Constructor CAST для P4HyperLogLog и KdbTree намеренно остаётся за пределами
+консервативного read-only guard. Чтение колонок через MCP проверено после
+прямого fixture setup. На том же Trino 484
+[full execute](../scripts/trino_mcp_opaque_native_smoke.py) передал оба
+выражения нативно: значения и typed NULL совпали с прямым драйвером.
+Оба read-only пути и legacy query в режиме full отклонили constructor SQL
+до отправки. Политика чтения не означает недоступность типа в Trino.
 
 Geometry WKT не обещает восстановление исходных внутренних geometry bytes,
 SRID или дополнительных измерений. BingTile не выдаётся за его backing long;
