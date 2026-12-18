@@ -148,15 +148,15 @@ without a token returns a message saying that login is required.
 Use a Trino HTTPS coordinator configured for
 [Kerberos](https://trino.io/docs/current/security/kerberos.html), and install
 a native Kerberos/GSSAPI library on the machine running Codex. Install
-the 0.2.0 extras in a separate environment so your other profiles can keep
+the 0.2.1 extras in a separate environment so your other profiles can keep
 using the regular installation:
 
 ```sh
-auth_venv="$HOME/.local/share/just-another-mcp-trino/codex-negotiate-0.2.0"
+auth_venv="$HOME/.local/share/just-another-mcp-trino/codex-negotiate-0.2.1"
 mkdir -p "$(dirname "$auth_venv")"
 uv venv --python 3.13 "$auth_venv"
 uv pip install --python "$auth_venv/bin/python" \
-  'just-another-mcp-trino[kerberos,gssapi]==0.2.0'
+  'just-another-mcp-trino[kerberos,gssapi]==0.2.1'
 printf '%s\n' "$auth_venv/bin/just-another-mcp-trino"
 ```
 
@@ -195,12 +195,12 @@ set the same paths in `env` that you used with `kinit`.
 
 ```toml
 [mcp_servers.trino-kerberos]
-command = "/absolute/path/to/codex-negotiate-0.2.0/bin/just-another-mcp-trino"
+command = "/absolute/path/to/codex-negotiate-0.2.1/bin/just-another-mcp-trino"
 args = ["--env-file", "/absolute/path/to/trino-kerberos.env"]
 env = { KRB5_CONFIG = "/absolute/path/to/krb5.conf", KRB5CCNAME = "FILE:/absolute/path/to/krb5-cache" }
 
 [mcp_servers.trino-gssapi]
-command = "/absolute/path/to/codex-negotiate-0.2.0/bin/just-another-mcp-trino"
+command = "/absolute/path/to/codex-negotiate-0.2.1/bin/just-another-mcp-trino"
 args = ["--env-file", "/absolute/path/to/trino-gssapi.env"]
 env = { KRB5_CONFIG = "/absolute/path/to/krb5.conf", KRB5CCNAME = "FILE:/absolute/path/to/krb5-cache" }
 ```
@@ -402,7 +402,7 @@ args = [
 ```
 
 Restart Codex and call `get_capabilities` on `trino-hive-eof`. Expect
-`access_mode: full` and `server_version: 0.2.0`. The wrapper forwards MCP
+`access_mode: full` and a `server_version` matching the installed package. The wrapper forwards MCP
 messages to the installed package and reads connection settings only from
 the Hive fixture state. Keep `trino-full` available for independent reads.
 

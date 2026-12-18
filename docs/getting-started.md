@@ -1,6 +1,6 @@
 # Install the server and run your first Trino query
 
-This guide covers version 0.2.0. Connect the local MCP server to Trino over
+This guide covers version 0.2.1. Connect the local MCP server to Trino over
 HTTPS with a username and password, verify read access, and enable writes
 in a separate profile if needed. You need
 [uv](https://docs.astral.sh/uv/getting-started/installation/) and
@@ -10,11 +10,11 @@ CPython 3.11–3.14. The commands work on macOS and Linux.
 
 ### From PyPI
 
-Install the [PyPI package](https://pypi.org/project/just-another-mcp-trino/0.2.0/)
+Install the [PyPI package](https://pypi.org/project/just-another-mcp-trino/0.2.1/)
 in an isolated environment with [uv tool](https://docs.astral.sh/uv/guides/tools/):
 
 ```sh
-uv tool install --python 3.13 'just-another-mcp-trino==0.2.0'
+uv tool install --python 3.13 'just-another-mcp-trino==0.2.1'
 server="$(uv tool dir --bin)/just-another-mcp-trino"
 "$server" --version
 ```
@@ -22,22 +22,22 @@ server="$(uv tool dir --bin)/just-another-mcp-trino"
 `server` holds the absolute path to the executable you will give to your
 MCP client. If you already have an active virtual environment, you can install
 the package into it with
-`python -m pip install 'just-another-mcp-trino==0.2.0'`.
+`python -m pip install 'just-another-mcp-trino==0.2.1'`.
 
 ### From a GitHub release
 
 Download the wheel from the
-[v0.2.0 release](https://github.com/wa-pis/just-another-mcp-trino/releases/tag/v0.2.0).
+[v0.2.1 release](https://github.com/wa-pis/just-another-mcp-trino/releases/tag/v0.2.1).
 Run the following commands in the directory containing the download:
 
 ```sh
 trino_venv="$HOME/.local/share/just-another-mcp-trino/venv"
 uv venv --python 3.13 "$trino_venv"
-uv pip install --python "$trino_venv/bin/python" ./just_another_mcp_trino-0.2.0-py3-none-any.whl
+uv pip install --python "$trino_venv/bin/python" ./just_another_mcp_trino-0.2.1-py3-none-any.whl
 "$trino_venv/bin/just-another-mcp-trino" --version
 ```
 
-You can download the source distribution (`just_another_mcp_trino-0.2.0.tar.gz`)
+You can download the source distribution (`just_another_mcp_trino-0.2.1.tar.gz`)
 from the same release and pass it in place of the wheel. Use the absolute path
 to the executable in the new environment when configuring your MCP client.
 You do not need to clone the repository.
@@ -48,13 +48,13 @@ Clone the public
 [GitHub repository](https://github.com/wa-pis/just-another-mcp-trino) over HTTPS:
 
 ```sh
-git clone --branch v0.2.0 https://github.com/wa-pis/just-another-mcp-trino.git
+git clone --branch v0.2.1 https://github.com/wa-pis/just-another-mcp-trino.git
 cd just-another-mcp-trino
 uv sync --locked --no-default-groups
 .venv/bin/just-another-mcp-trino --version
 ```
 
-The `v0.2.0` tag pins the source version, and `uv.lock` pins the dependencies.
+The `v0.2.1` tag pins the source version, and `uv.lock` pins the dependencies.
 The last command prints the MCP server version without contacting Trino. Use
 the absolute path to `.venv/bin/just-another-mcp-trino` in your MCP client.
 
