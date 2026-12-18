@@ -87,9 +87,9 @@ uv run --locked --extra kerberos just-another-mcp-trino --env-file .env
 `optional`, отправка токена до запроса координатора и делегирование выключены.
 Другие настройки перечислены в [шаблоне](../.env.example).
 
-На Trino 484 проверены `none`, Basic с доверенным CA, OAuth2 с локальным
-Keycloak и Kerberos/GSSAPI с локальным MIT KDC. JWT и клиентские сертификаты
-проверены на уровне протокола. См. [профили для Codex](codex.md#подключите-oauth2)
+На Trino 484 проверены `none`, Basic с доверенным CA, JWT RS256, mTLS,
+OAuth2 с локальным Keycloak и Kerberos/GSSAPI с локальным MIT KDC.
+См. [профили для Codex](codex.md#подключите-jwt-или-mtls)
 и [границы проверки](compatibility-matrix.md#5-trino-connections).
 
 ## Контекст, режим SQL и сессии

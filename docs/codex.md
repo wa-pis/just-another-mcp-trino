@@ -1,9 +1,78 @@
 # Trino в Codex: вход, запись и транзакции
 
 Установите сервер и настройте подключение для чтения по
-[руководству быстрого старта](getting-started.md). Профили OAuth2, Kerberos и
-GSSAPI ниже работают в режиме `read-only`. Для записи настройте отдельное
+[руководству быстрого старта](getting-started.md). Профили входа ниже работают
+в режиме `read-only`. Для записи настройте отдельное
 [подключение `full`](#подключение-full-в-codex).
+
+## Подключите JWT или mTLS
+
+Для JWT используйте HTTPS-координатор Trino с
+[настроенной проверкой JWT](https://trino.io/docs/current/security/jwt.html).
+Создайте `trino-jwt.env` вне репозитория и укажите действующий токен,
+выданный для этого координатора. Вставьте только сам токен, без префикса
+`Bearer`. `TRINO_USER` — имя пользователя после сопоставления в Trino.
+
+```dotenv
+TRINO_HOST=trino-jwt.example.com
+TRINO_PORT=443
+TRINO_HTTP_SCHEME=https
+TRINO_USER=analyst
+TRINO_AUTH_MODE=jwt
+TRINO_JWT_TOKEN=replace_with_access_token
+TRINO_ACCESS_MODE=read-only
+# TRINO_CA_BUNDLE=/absolute/path/to/trino-server-ca.pem
+```
+
+Для mTLS используйте HTTPS-координатор с
+[настроенным входом по клиентскому сертификату](https://trino.io/docs/current/security/certificate.html).
+Создайте `trino-mtls.env`. Укажите отдельные PEM-файлы клиентского сертификата
+и соответствующего незашифрованного ключа. Координатор должен доверять CA
+клиентского сертификата и сопоставлять его с указанным `TRINO_USER`.
+
+```dotenv
+TRINO_HOST=trino-mtls.example.com
+TRINO_PORT=443
+TRINO_HTTP_SCHEME=https
+TRINO_USER=analyst
+TRINO_AUTH_MODE=certificate
+TRINO_CLIENT_CERT=/absolute/path/to/client-cert.pem
+TRINO_CLIENT_KEY=/absolute/path/to/client-key.pem
+TRINO_ACCESS_MODE=read-only
+# TRINO_CA_BUNDLE=/absolute/path/to/trino-server-ca.pem
+```
+
+В обоих профилях `TRINO_CA_BUNDLE` нужен, если стандартный набор CA
+не доверяет сертификату **координатора**. Это отдельная настройка
+от доверия координатора к клиентскому сертификату. Храните JWT и приватный
+ключ в файлах с доступом только для вашего пользователя.
+
+Добавьте нужный профиль или оба в
+[конфигурацию Codex](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#configure-with-configtoml)
+(`~/.codex/config.toml`). Подставьте абсолютные пути к установленному серверу
+и файлам профилей.
+
+```toml
+[mcp_servers.trino-jwt]
+command = "/absolute/path/to/just-another-mcp-trino"
+args = ["--env-file", "/absolute/path/to/trino-jwt.env"]
+
+[mcp_servers.trino-mtls]
+command = "/absolute/path/to/just-another-mcp-trino"
+args = ["--env-file", "/absolute/path/to/trino-mtls.env"]
+```
+
+Перезапустите Codex и вызовите `query` на выбранном профиле:
+
+```json
+{"sql":"SELECT current_user, version()"}
+```
+
+Проверьте, что `current_user` совпадает с ожидаемым пользователем Trino.
+`get_capabilities` проверяет запуск MCP-сервера без подключения к Trino.
+Для замены истёкшего JWT получите новый токен, обновите файл и перезапустите
+Codex: профиль JWT использует токен из настроек процесса.
+См. [результаты проверки на Trino 484](evidence/codex-pypi-020-jwt-mtls-trino-484.json).
 
 ## Подключите OAuth2
 

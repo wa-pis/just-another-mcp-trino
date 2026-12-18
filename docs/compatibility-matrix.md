@@ -120,6 +120,19 @@ DOC-live — к 7.4; PKG-contract и PKG-live — к 7.5.
   локального MIT KDC и отказали при пустом кеше. Во всех успешных запросах
   подтверждены `current_user` и версия Trino. Стенды удалены, `trino-local`
   остался в `read-only`.
+- **CODEX-PYPI-JWT-MTLS-live** — [отчёт прогона](evidence/codex-pypi-020-jwt-mtls-trino-484.json):
+  Codex App Server 0.179.0-alpha.5.1 запустил по stdio wheel 0.2.0 из PyPI
+  в `read-only` на двух отдельных локальных HTTPS-стендах Trino 484.
+  На каждом `query` и `execute` в управляемой сессии подтвердили
+  `current_user` и версию Trino; сессии закрылись.
+  На стенде JWT действительный RS256-токен принят. Без токена, при неверном
+  `issuer` или `audience` и после истечения срока действия Trino вернул
+  HTTP 401. На стенде mTLS доверенный клиентский сертификат принят. Без
+  сертификата Trino вернул HTTP 401, а сертификат с тем же именем от
+  недоверенного CA был отклонён во время TLS-рукопожатия. В Codex `execute`
+  вернул `TRINO_AUTHENTICATION_ERROR` для отказов HTTP 401 и
+  `TRINO_TLS_ERROR` для отказа TLS; ни один отказ не вернул ID запроса.
+  Стенды удалены, `trino-local` остался в `read-only`.
 - **DOC-live** — [README](../README.md), [настройка](configuration.md),
   [миграция](migration.md), [JSON-кодеки](result-codecs.md). В 7.4 разобраны
   конфигурации Codex/Claude Desktop, их команды выполнены через MCP stdio
@@ -449,8 +462,9 @@ DOC-live — к 7.4; PKG-contract и PKG-live — к 7.5.
   режима подтверждён legacy query. Неверный пароль, отдельный неверный
   Basic login, отсутствие аутентификации на защищённом Trino и недоверенный
   CA дают безопасные ошибки. Аудит: один успешный контроль, ноль SQL
-  для отклонённых вызовов. Данные не менялись. JWT и сертификат на Trino,
-  внешние провайдеры и hostname mismatch на живом Trino не проверялись.
+  для отклонённых вызовов. Данные не менялись. Эта проверка охватывает только
+  none и Basic; JWT и mTLS на живом Trino проверены отдельно в
+  CODEX-PYPI-JWT-MTLS-live. Несовпадение имени на живом Trino не проверялось.
   [Контроль имени](../tests/test_mcp_connection_settings.py) через локальный
   TLS и MCP: доверенный сертификат принят по IP, но отклонён для localhost,
   до отправки HTTP.
@@ -722,7 +736,7 @@ Spatial и дополнительные cases сверяются также с �
 | --- | --- | --- | --- |
 | CON-01 Явная конфигурация | `verified-contract` host/port/user/catalog/schema/CA/timeouts и native SQL input cap; SES-contract: начальные overrides и наследование для управляемой сессии; SES-limits-contract: квоты и сроки задаются при запуске и не становятся свойствами Trino. `verified-live` tiny/UTC; CON-config-contract/live: source, roles, tags и свойства переданы в stateless и managed запросах; catalog/schema/timezone подтверждены SQL. Поведение ограничения и отклонения проверено контрактом. | Current-context query плюс recorded headers; invalid/mutually exclusive settings отвергаются до SQL. | 4.1–4.2, 5.1 |
 | CON-02 None и Basic | `verified-live` CON-auth-live: explicit none по loopback HTTP, explicit и legacy Basic через HTTPS/CA, неверные password/login и отсутствие Basic отвергнуты. `verified-contract` CON-auth-contract: строгий выбор метода, учёт .netrc исключён. | Local no-auth и trusted-CA Basic profiles, valid/invalid credentials; режим не подхватывает секреты другого auth mode. | 1.3, 5.2 |
-| CON-03 JWT/OAuth2/certificate | `verified-contract` CON-auth-contract: JWT Bearer, клиентский PEM и проверка параметров до SQL; CON-oauth-contract: ленивый OAuth2, обновление токена после 401, явное разрешение браузера и безопасный отказ. `verified-live` [CODEX-PYPI-AUTH-live](evidence/codex-pypi-020-auth-trino-484.json): локальный Keycloak, авторизованное чтение, один вход на два запроса в одной сессии и отказ без разрешения открыть браузер. `available-unverified`: внешний OAuth2-провайдер и успешные JWT/mTLS на Trino. | OAuth2 authorization code: проверить вход, результат SQL, число входов в управляемой сессии и отказ с выключенным браузером; обновление токена проверяется контрактом. | 5.2–5.3 |
+| CON-03 JWT/OAuth2/certificate | `verified-contract` CON-auth-contract и CON-oauth-contract: проверка параметров, разрешение браузера и обновление OAuth2-токена. `verified-live` [CODEX-PYPI-AUTH-live](evidence/codex-pypi-020-auth-trino-484.json): локальный Keycloak, один вход на два запроса в одной сессии и отказ с выключенным браузером. `verified-live` [CODEX-PYPI-JWT-MTLS-live](evidence/codex-pypi-020-jwt-mtls-trino-484.json): локальный JWT RS256 и mTLS, успешное чтение и отказы. `available-unverified`: внешний OAuth2-провайдер, JWT issuer/JWKS и внешняя PKI. | JWT: проверить действительный токен, отсутствие токена и отказы по issuer, audience и сроку действия. mTLS: проверить доверенный, отсутствующий и недоверенный сертификаты. OAuth2: проверить вход, повторное чтение в сессии и отказ без браузера. | 5.2–5.3 |
 | CON-04 Kerberos/GSSAPI extras | `verified-contract` CON-negotiate-contract: отдельные extras, нативные зависимости, настройки адаптеров, TLS challenge и отказ без смены метода. `verified-live` [CODEX-PYPI-AUTH-live](evidence/codex-pypi-020-auth-trino-484.json): чтение обоими адаптерами с билетом локального MIT KDC, отказ с пустым кешем. `available-unverified`: внешний realm. | Проверить оба адаптера по HTTPS с действующим билетом и пустым кешем; базовая установка не требует Kerberos/GSSAPI. | 5.4 |
 | CON-05 TLS / insecure opt-in | `verified-live` CON-auth-live: private CA принят, недоверенный CA отвергнут. `verified-contract` CA path, HTTPS для всех методов с секретами, валидная клиентская пара, нет credentials на чужом origin. В локальном TLS/MCP тесте тот же доверенный CA принят при совпадении имени, несовпадение отклонено до HTTP. Отключение проверки TLS и HTTP с секретами не поддерживаются. | Invalid hostname/CA, missing cert/key, no silent verify=false; HTTP с секретами отклоняется; настройки для отключения TLS-проверки нет. | 5.1–5.2 |
 | CON-06 Identity и headers | `verified-contract` SES-contract: аргументы сессии не меняют адрес, авторизацию или режим; SES-state-contract: SQL user/roles и Original-* обновляются и сбрасываются в одном ID. `verified-live` SES-state-live: Basic fixture сохраняет native отказ impersonation. CON-config-contract: отдельные Basic и extra credentials в TLS, без заголовков авторизации на другом origin. CON-config-live: catalog role NONE принята coordinator. CON-auth-contract: TRINO_AUTH_USER и TRINO_USER раздельны, без изменения пользователя после отказа; CON-auth-live: неверный Basic principal не подменяется TRINO_USER. CON-negotiate-contract: Kerberos principal не меняет SQL user. Connector с extra credentials и вход через внешнего provider не проверялись. | principal vs user, roles/extra credentials, protected headers и server ACCESS_DENIED; два connections не делятся credentials/context. | 4.1, 4.3, 5.1–5.4 |
@@ -755,7 +769,7 @@ Spatial и дополнительные cases сверяются также с �
 | VER-03 SQL corpus | `verified-live` B/S/R/M/O-live read corpus, N-live UDF/batch/binding, X-live (29 случаев, 278 проверок) SELECT/metadata/DML/DDL/CALL и ошибки; SES-state 114/114, SES-prepared 45/45, SES-tx 55/55 через stdio. CORPUS-live повторил эти сценарии на текущей реализации и добавил Hive rollback записанных данных. | SQL-01..05 и native connector errors; успешные count/no-data cases, UDF/batch, controlled CALL. | 3.2–3.4, 4.3–4.5, 7.1 |
 | VER-04 Полный каталог типов | `verified-live` S/R/M/O-live: 30 scalar MCP calls/300 values, 5 recursive cases/31 checks, 92 MAP calls/14 raw probes, 20 opaque/NUMBER/VARIANT cases/156 checks. Все 15 listed families имеют scoped evidence; необратимые MAP keys и coordinator CAST limits отмечены явно. CON-spool-contract/live подтверждает отдельные representative typed cases; эквивалентность каждой комбинации тип × формат отдельно не проверялась. | ENC-01..10/T-01..15 с actual values и negotiation metadata; не пропускать недоступный тип без причины. | 2.1–2.4 |
 | VER-05 Stateful/transaction proof | SES-state/SES-prepared/SES-tx contract/live: контекст, подготовка, транзакции, изоляция и pre-wire/native отказы; смена user только wire. F-live/SES-tx-live: подтверждённый read COMMIT/ROLLBACK и Memory write conflict с неизменными данными. SES-cleanup-contract/live: ROLLBACK при освобождении сессий; CANCEL-live подтвердил DELETE на активном EOF; отказ транспорта при очистке отдельно проверен по wire. CORPUS-live: отдельные транзакции Hive подтверждают COMMIT, явный ROLLBACK и ROLLBACK при close_session по наблюдаемым данным. | SES-01..06 через real-driver wire fixtures; live cases где доступны; mock rollback не считается live изменением данных. | 4.1–4.6, 7.1 |
-| VER-06 Connections/protocol proof | CON-auth-live: 40/40 для none и Basic, включая прежнюю конфигурацию и отказы. JWT и mTLS подтверждены на wire. CON-oauth-contract и CON-negotiate-contract проверяют обмен на уровне протокола; `verified-live` CODEX-PYPI-AUTH-live подтверждает OAuth2 с локальным Keycloak и Kerberos/GSSAPI с локальным MIT KDC через Codex и пакет из PyPI. CON-config-contract/live: начальные настройки и защита extra credentials на wire; 72/72 на Trino 484 подтверждают несекретные свойства. CON-spool-live подтверждает direct и все три формата через COORDINATOR_PROXY; внешние способы получения сегментов описаны в CON-08. | Локальные auth profiles и отказы, optional adapter tests, direct/spooled equivalence; внешние провайдеры имеют отдельный статус. | 5.1–5.5 |
+| VER-06 Connections/protocol proof | CON-auth-live: 40/40 для none и Basic, включая прежнюю конфигурацию и отказы. Контрактные тесты охватывают аутентификацию на уровне протокола; `verified-live` CODEX-PYPI-AUTH-live и CODEX-PYPI-JWT-MTLS-live подтверждают локальные OAuth2, Kerberos/GSSAPI, JWT и mTLS через Codex и пакет из PyPI. CON-config-contract/live: начальные настройки и защита extra credentials на wire; 72/72 на Trino 484 подтверждают несекретные свойства. CON-spool-live подтверждает direct и все три формата через COORDINATOR_PROXY; внешние способы получения сегментов описаны в CON-08. | Локальные auth profiles и отказы, optional adapter tests, direct/spooled equivalence; внешние провайдеры имеют отдельный статус. | 5.1–5.5 |
 | VER-07 Timeout/cancel/write ambiguity | `verified-contract` и `verified-live` DEADLINE/CANCEL: два лимита, единственная отправка, отложенные и выполняющиеся запросы отменяются по таймауту, MCP notification или EOF. `verified-contract` ERROR-contract: категории ошибок до и после возможной отправки SQL; WRITE-FAULT-contract: отказ DELETE и поздняя нативная ошибка. `verified-live` WRITE-FAULT-live: один INSERT и один COMMIT действительно завершились; MCP не подтвердил неизвестный ему исход. `verified-contract` LOAD-contract: насыщенный stdio EOF подтверждает отмену каждой активной операции и очистку транзакций. | Controlled coordinator failures, accepted write with lost response, lost rollback/cancel; bounded cleanup, единственный submission, truthful outcome_unknown. | 6.1–6.4, 6.6 |
 | VER-08 Limits/concurrency | LIMIT-contract проверяет точные лимиты строк и байтов и целостность результата; SES-contract подтверждает изоляцию двух MCP-подключений. SES-limits-contract охватывает квоты сессий, истечение срока и параллельные операции на разных подключениях к Trino. `verified-contract` LOAD-contract: предел активных/ожидающих операций, перегрузка, дедлайн очереди, изоляция managed/stateless/legacy и штатный EOF. | Boundary bytes/metadata/rows плюс bounded parallel workload, quotas, same-ID serialization, shutdown; ни одной утечки состояния. | 4.2, 6.5–6.6 |
 | VER-09 MCP/Python/packaging | `verified-contract` X-contract и `verified-live` X-live совместимых read tools и нового execute через stdio. PY-contract: матрица Python 3.11–3.14 для checkout. `verified-contract` PKG-contract: чистые установки wheel и sdist 0.2.0 на всех четырёх версиях, без auth extras. `verified-live` PKG-live: оба установленных пакета на CPython 3.13.14 и Trino 484 HTTPS Basic. [CODEX-PYPI-live](evidence/codex-pypi-020-trino-484.json): пакет из PyPI через Codex App Server, `INSERT`, DDL и `CALL` на отдельном Trino 484. | Existing read-tools и new execute по MCP; Python table ниже, wheel+sdist clean install и representative read/full call из установленного пакета. | 7.3, 7.5 |
@@ -792,14 +806,15 @@ COMMIT и ROLLBACK проверен отдельно на Hive. Для сост�
 используется tagged raw с ограниченной обратимостью. Округление VARIANT или
 других значений на стороне coordinator нельзя исправить после получения raw.
 
-Живые подключения проверены без авторизации, с HTTPS Basic, через OAuth2
-с локальным Keycloak и через Kerberos/GSSAPI с локальным MIT KDC. JWT и mTLS
-проверены на уровне протокола. Внешние OAuth2-провайдеры, внешние KDC/AD,
-делегирование, обязательная взаимная аутентификация и внешняя авторизация
-коннекторов остаются `available-unverified`. Тест OAuth2 использовал
-браузерный помощник; обычный браузер и обновление токена с реальным
-провайдером в этом прогоне не проверялись. Для
-spooling на Trino проверен COORDINATOR_PROXY; внешний storage, worker redirect
+Живые подключения проверены без авторизации, с HTTPS Basic, JWT RS256 и
+mTLS, через OAuth2 с локальным Keycloak и через Kerberos/GSSAPI с локальным
+MIT KDC. Внешние OAuth2-провайдеры, JWT issuer/JWKS, внешняя PKI, внешние
+KDC/AD, делегирование, обязательная взаимная аутентификация Kerberos и внешняя
+авторизация коннекторов остаются `available-unverified`. Тест OAuth2
+использовал браузерный помощник; обычный браузер и обновление токена с реальным
+провайдером в этом прогоне не проверялись.
+
+Для spooling на Trino проверен COORDINATOR_PROXY; внешний storage, worker redirect
 и SSE-C отдельно остаются `available-unverified`. Проверки закрытия относятся
 к штатному MCP EOF и обработанным ошибкам транспорта. В CODEX-PYPI-HIVE-EOF-live
 EOF подан на `stdin` работающего MCP-процесса; закрытие приложения Codex

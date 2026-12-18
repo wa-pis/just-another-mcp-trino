@@ -1,0 +1,72 @@
+{
+  "id": "CODEX-PYPI-JWT-MTLS-live",
+  "status": "verified-live",
+  "date": "2026-12-18",
+  "package": {
+    "name": "just-another-mcp-trino",
+    "version": "0.2.0",
+    "source": "PyPI wheel",
+    "release_commit": "f74d1e76aa81e661aad142ceac57098d277be365",
+    "wheel": "just_another_mcp_trino-0.2.0-py3-none-any.whl",
+    "sha256_verified_against_pypi": "e3475feb7cdc2c84bafdf3072693a8564c8bc6460e7062831f6db0de068d5ef2",
+    "install_command": "uv pip install --python <venv>/bin/python --default-index https://pypi.org/simple/ ./just_another_mcp_trino-0.2.0-py3-none-any.whl"
+  },
+  "environment": {
+    "client": "Codex App Server",
+    "client_version": "0.179.0-alpha.5.1",
+    "mcp_transport": "stdio",
+    "mcp_sdk": "2.3.0",
+    "tool_call_method": "mcpServer/tool/call",
+    "python": "3.13.14",
+    "os": "macOS arm64",
+    "trino_driver": "0.341.0",
+    "trino": "484",
+    "access_mode": "read-only",
+    "fixtures": "Separate disposable local HTTPS coordinators, one JWT-only and one CERTIFICATE-only. Each coordinator certificate was verified against its fixture CA."
+  },
+  "method": {
+    "positive_tools": ["query", "open_session", "execute", "close_session"],
+    "positive_sql": ["SELECT current_user, version(), 73", "SELECT current_user, version(), 74"],
+    "managed_session_context": {"catalog": "system", "schema": "runtime"},
+    "negative_tool": "execute",
+    "negative_sql": "SELECT current_user",
+    "missing_credentials_control": "A separate client profile used auth_mode=none and the same trusted coordinator CA. This tested the coordinator's response, not validation of incomplete jwt or certificate configuration.",
+    "negative_observations": "The Codex calls returned isError with structured error_name, no rows and no query ID. Independent HTTPS requests corroborated the HTTP or TLS outcomes."
+  },
+  "profiles": [
+    {
+      "id": "jwt",
+      "fixture": "Local RS256 signer; Trino checked a local PEM public key, issuer, audience and expiry.",
+      "positive": {
+        "expected": {"mapped_user": "codex_jwt", "trino_version": "484", "queries_completed": 2, "session_closed": true},
+        "actual": {"mapped_user": "codex_jwt", "trino_version": "484", "queries_completed": 2, "session_closed": true}
+      },
+      "negative_cases": [
+        {"id": "jwt-no-token", "expected": "HTTP 401", "actual": "HTTP 401", "codex_error_name": "TRINO_AUTHENTICATION_ERROR", "query_id_present": false},
+        {"id": "jwt-wrong-issuer", "expected": "HTTP 401", "actual": "HTTP 401", "codex_error_name": "TRINO_AUTHENTICATION_ERROR", "query_id_present": false},
+        {"id": "jwt-wrong-audience", "expected": "HTTP 401", "actual": "HTTP 401", "codex_error_name": "TRINO_AUTHENTICATION_ERROR", "query_id_present": false},
+        {"id": "jwt-expired", "expected": "HTTP 401", "actual": "HTTP 401", "codex_error_name": "TRINO_AUTHENTICATION_ERROR", "query_id_present": false}
+      ]
+    },
+    {
+      "id": "mtls",
+      "fixture": "Distinct coordinator CA and trusted client CA; explicit certificate subject mapping. The untrusted control used the same client subject with a different issuing CA.",
+      "positive": {
+        "expected": {"mapped_user": "codex_mtls", "trino_version": "484", "queries_completed": 2, "session_closed": true},
+        "actual": {"mapped_user": "codex_mtls", "trino_version": "484", "queries_completed": 2, "session_closed": true}
+      },
+      "negative_cases": [
+        {"id": "mtls-no-cert", "expected": "HTTP 401", "actual": "HTTP 401", "codex_error_name": "TRINO_AUTHENTICATION_ERROR", "query_id_present": false},
+        {"id": "mtls-untrusted-ca", "expected": "TLS handshake rejected", "actual": "TLS handshake rejected", "codex_error_name": "TRINO_TLS_ERROR", "query_id_present": false}
+      ]
+    }
+  ],
+  "cleanup": {
+    "fixtures_removed": true,
+    "fixture_credentials_removed": true,
+    "temporary_codex_profiles_removed": true,
+    "global_codex_config_unchanged": true,
+    "existing_trino_local_mode": "read-only"
+  },
+  "scope": "Local authentication and read-only identity probes. External JWT issuers, JWKS retrieval or rotation, and external PKI were not tested. No writes were submitted."
+}
