@@ -12,7 +12,7 @@ spooling — в 5.5, таймауты запросов — в 6.1, отмена 
 классификация ошибок выполнения — в 6.3, неподтверждённая запись и COMMIT — в 6.4,
 ограничения результата — в 6.5, общая параллельность и штатное закрытие — в 6.6.
 В 7.1 корпус повторён на текущей реализации: [сводка](evidence/live-corpus-trino-484.json)
-и [команды](live-corpus.md).
+и [команды](live-corpus.md). В 7.2 отдельно повторено [сравнение с Akko](comparison.md#current-checkout-comparison).
 Foundation write cases используют прямой driver, value probes — read-only MCP,
 E-live/N-live — внутренние методы TrinoClient/StatementExecutor. X-live проверяет
 публичный stateless execute через stdio на `73e8d3e`. SES-contract и SES-live
@@ -28,7 +28,7 @@ CON-oauth-contract — к OAuth2 в 5.3, CON-negotiate-contract — к Kerberos/
 в 5.4, CON-spool-contract и CON-spool-live — к протоколам результатов в 5.5.
 DEADLINE-contract/live относятся к 6.1, CANCEL-contract/live — к 6.2,
 ERROR-contract — к 6.3, WRITE-FAULT-contract/live — к 6.4, LIMIT-contract — к 6.5,
-LOAD-contract — к 6.6; CORPUS-live — к 7.1.
+LOAD-contract — к 6.6; CORPUS-live — к 7.1; AKKO-live — к 7.2.
 Строка матрицы не заменяет проверку задачи.
 
 ## Версии и границы доказательств
@@ -70,6 +70,15 @@ LOAD-contract — к 6.6; CORPUS-live — к 7.1.
   на сервер, 96/96 assertions суммарно после исправления временных типов;
   отдельные typed/VARCHAR temporal probes и вложенный SELECT. Число assertions
   не равно числу SQL-запросов и не доказывает покрытие всех требований.
+- **AKKO-live** — [повторное сравнение](comparison.md#current-checkout-comparison),
+  [отчёт](evidence/akko-comparison-trino-484.json) и
+  [runner](../scripts/trino_mcp_akko_comparison.py): `408fac7` и Akko 0.10.2 на
+  одном Trino 484, TPCH `tiny`, с HTTPS Basic и общим контекстом `tpch`/UTC без
+  схемы по умолчанию. На сервер: один `tools/list`, 19 вызовов инструментов
+  (15 принимают SQL, 4 получают метаданные). Наш сервер прошёл 105 проверок,
+  Akko — 106; число проверок не измеряет скорость и не является рейтингом.
+  Оба сохранили проверенные значения и применили лимиты; форматы, метаданные
+  и признаки ошибок различаются. Фактические отправки SQL и время не измерялись.
 - **CORPUS-live** — [повторная проверка текущей реализации](evidence/live-corpus-trino-484.json)
   на собственных контейнерах Trino 484. Отчёт и [воспроизведение](live-corpus.md)
   разделяют MCP stdio, DBAPI/HTTP и локальные TLS-контракты. Включены оба
@@ -686,7 +695,7 @@ Spatial и дополнительные cases сверяются также с �
 | VER-07 Timeout/cancel/write ambiguity | `verified-contract` и `verified-live` DEADLINE/CANCEL: два лимита, единственная отправка, отложенные и выполняющиеся запросы отменяются по таймауту, MCP notification или EOF. `verified-contract` ERROR-contract: категории ошибок до и после возможной отправки SQL; WRITE-FAULT-contract: отказ DELETE и поздняя нативная ошибка. `verified-live` WRITE-FAULT-live: один INSERT и один COMMIT действительно завершились; MCP не подтвердил неизвестный ему исход. `verified-contract` LOAD-contract: насыщенный stdio EOF подтверждает отмену каждой активной операции и очистку транзакций. | Controlled coordinator failures, accepted write with lost response, lost rollback/cancel; bounded cleanup, единственный submission, truthful outcome_unknown. | 6.1–6.4, 6.6 |
 | VER-08 Limits/concurrency | LIMIT-contract проверяет точные лимиты строк и байтов и целостность результата; SES-contract подтверждает изоляцию двух MCP-подключений. SES-limits-contract охватывает квоты сессий, истечение срока и параллельные операции на разных подключениях к Trino. `verified-contract` LOAD-contract: предел активных/ожидающих операций, перегрузка, дедлайн очереди, изоляция managed/stateless/legacy и штатный EOF. | Boundary bytes/metadata/rows плюс bounded parallel workload, quotas, same-ID serialization, shutdown; ни одной утечки состояния. | 4.2, 6.5–6.6 |
 | VER-09 MCP/Python/packaging | `verified-contract` X-contract и `verified-live` X-live совместимых read tools и нового execute через stdio. Python/package matrix и clean wheel/sdist smoke остаются 7.3/7.5. | Existing read-tools и new execute по MCP; Python table ниже, wheel+sdist clean install и representative read/full call из установленного пакета. | 7.3, 7.5 |
-| VER-10 Сравнение и завершение | `verified-live` baseline comparison, [ограничения](comparison.md#limits-and-interpretation); full repeat ещё нет. | Эквивалентные settings/query corpus с Akko, anonymous reports; actual checks≠queries; не делать throughput claim по трём SELECT 1. Каждый required known-gap/failed закрыт evidence до завершения change. | 7.1–7.2, 7.6 |
+| VER-10 Сравнение и завершение | `verified-live` B-live — исторический baseline; AKKO-live — отдельный повтор на `408fac7` с Akko 0.10.2: 19 общих read-вызовов на сервер; 105 и 106 проверок соответственно. Совпадающие значения, различия форматов и сигнализация ошибок описаны в [сравнении](comparison.md#current-checkout-comparison). | Одинаковые данные, права и запросы; различия формата и сигнализации ошибок отражены отдельно. Отчёт различает вызовы MCP и проверки; производительность не сравнивается. Итоговая сверка задач и доказательств — 7.6. | 7.1–7.2, 7.6 |
 
 ## Python и поставка
 
