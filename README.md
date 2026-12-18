@@ -24,8 +24,6 @@ The wheel and source distribution are also available in the
 
 ## Documentation
 
-- [Configuration and authentication](https://github.com/wa-pis/just-another-mcp-trino/blob/main/docs/configuration.md): Trino settings, TLS, and authentication methods.
-- [Codex guide](https://github.com/wa-pis/just-another-mcp-trino/blob/main/docs/codex.md): authentication profiles, spooling, and transactions in `full` mode.
-- [SQL results](https://github.com/wa-pis/just-another-mcp-trino/blob/main/docs/result-codecs.md) and [MCP execution and errors](https://github.com/wa-pis/just-another-mcp-trino/blob/main/docs/mcp-execution.md).
+- [Documentation index](https://github.com/wa-pis/just-another-mcp-trino/tree/main/docs): setup, authentication, SQL, sessions, results, and troubleshooting.
+- [MCP tool reference](https://github.com/wa-pis/just-another-mcp-trino/blob/main/docs/mcp-tools.md): all ten tools, with examples and access requirements.
 - [Compatibility matrix](https://github.com/wa-pis/just-another-mcp-trino/blob/main/docs/compatibility-matrix.md): tested versions, connectors, and known limits.
-- [Upgrading from 0.1.1](https://github.com/wa-pis/just-another-mcp-trino/blob/main/docs/migration.md) and [contributing](https://github.com/wa-pis/just-another-mcp-trino/blob/main/CONTRIBUTING.md).

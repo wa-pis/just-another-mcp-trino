@@ -1,8 +1,11 @@
 # Trino 484 compatibility matrix
 
-This is the 2026-12-18 snapshot for **0.2.0**, prepared under the OpenSpec
-change `enable-full-trino-compatibility` (`b760250`). The 0.1.1 baseline
-(`dace483`) is kept for comparison.
+The main compatibility corpus is the 2026-12-18 snapshot for **0.2.0**,
+prepared under the OpenSpec change `enable-full-trino-compatibility`
+(`b760250`). It retains the 0.1.1 baseline (`dace483`) for comparison.
+A separate [read-only smoke test](evidence/codex-pypi-021-readonly-trino-484.json)
+covers **0.2.1** from PyPI through Codex. The rest of the matrix keeps the
+versions for which each check was run.
 
 The matrix covers scalar, recursive, MAP, and opaque results (2.1–2.4);
 metadata and completion (2.5); stateless MCP execution (3.1–3.5); and managed
@@ -76,6 +79,12 @@ verified behavior from remaining gaps.
   native CREATE/INSERT/SELECT/DROP in a separate Memory namespace. INSERT
   reported `update_count=1`; SELECT returned 42. This does not replace the
   live corpus.
+- **CODEX-PYPI-021-READONLY-live** — [Run report](evidence/codex-pypi-021-readonly-trino-484.json):
+  A fresh Codex App Server session loaded PyPI 0.2.1 through `trino-local`.
+  `get_capabilities` reported `read-only`. On local Trino 484 with HTTPS
+  Basic, `query` counted 25 TPCH nations and `execute` accepted a SELECT.
+  An `INSERT` targeting a nonexistent TPCH table was rejected by the MCP
+  policy before reaching Trino. This run covers the read-only profile.
 - **CODEX-PYPI-live** — [Run report](evidence/codex-pypi-020-trino-484.json):
   Codex App Server 0.179.0-alpha.5.1 launched PyPI 0.2.0 over stdio. On local
   Trino 484 with HTTPS Basic and `full`, CREATE SCHEMA, CREATE TABLE, ALTER
