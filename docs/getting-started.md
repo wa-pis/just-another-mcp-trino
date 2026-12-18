@@ -7,10 +7,42 @@ CPython 3.11–3.14. Команды рассчитаны на macOS и Linux.
 
 ## Установить сервер
 
+### Из релиза на GitHub
+
+Скачайте wheel из [релиза v0.2.0](https://github.com/wa-pis/just-another-mcp-trino/releases/tag/v0.2.0).
+В каталоге со скачанным файлом выполните:
+
+```sh
+trino_venv="$HOME/.local/share/just-another-mcp-trino/venv"
+uv venv --python 3.13 "$trino_venv"
+uv pip install --python "$trino_venv/bin/python" ./just_another_mcp_trino-0.2.0-py3-none-any.whl
+"$trino_venv/bin/just-another-mcp-trino" --version
+```
+
+Из того же релиза можно скачать sdist (`just_another_mcp_trino-0.2.0.tar.gz`)
+и передать его вместо wheel. Для MCP-клиента используйте абсолютный путь к
+исполняемому файлу из созданного окружения. Клонировать репозиторий не нужно.
+
+### Из исходников на GitHub
+
+[Репозиторий на GitHub](https://github.com/wa-pis/just-another-mcp-trino) можно
+клонировать по HTTPS без авторизации:
+
+```sh
+git clone --branch v0.2.0 https://github.com/wa-pis/just-another-mcp-trino.git
+cd just-another-mcp-trino
+uv sync --locked --no-default-groups
+.venv/bin/just-another-mcp-trino --version
+```
+
+Тег `v0.2.0` фиксирует версию исходников, `uv.lock` — версии зависимостей.
+Последняя команда выводит версию сервера без обращения к Trino. Для настройки
+MCP-клиента понадобится абсолютный путь к `.venv/bin/just-another-mcp-trino`.
+
 ### Из PyPI после публикации
 
-Версия 0.2.0 пока не опубликована. После выхода релиза установите сервер в
-изолированное окружение через [uv tool](https://docs.astral.sh/uv/guides/tools/):
+Пакет пока не опубликован на PyPI. Когда версия 0.2.0 там появится, её можно
+будет установить через [uv tool](https://docs.astral.sh/uv/guides/tools/):
 
 ```sh
 uv tool install --python 3.13 'just-another-mcp-trino==0.2.0'
@@ -19,48 +51,11 @@ server="$(uv tool dir --bin)/just-another-mcp-trino"
 ```
 
 Значение `server` — абсолютный путь к исполняемому файлу для MCP-клиента.
-Для запуска из PyPI отдельный checkout не нужен.
-
-### Из исходников на GitHub
-
-После открытия [репозитория на GitHub](https://github.com/wa-pis/just-another-mcp-trino)
-его можно будет клонировать по HTTPS без авторизации. До этого для клонирования
-нужен GitHub-аккаунт с доступом к репозиторию.
-
-```sh
-git clone https://github.com/wa-pis/just-another-mcp-trino.git
-cd just-another-mcp-trino
-git switch --detach 63cbb32131f63c6fb6c825d5b192ae166b4a1e57
-uv sync --locked --no-default-groups
-.venv/bin/just-another-mcp-trino --version
-```
-
-Коммит фиксирует содержимое версии 0.2.0, а `uv.lock` — версии зависимостей.
-Последняя команда выводит версию сервера без обращения к Trino. Для настройки
-MCP-клиента понадобится абсолютный путь к `.venv/bin/just-another-mcp-trino`.
-
-### Установить из wheel
-
-Если хотите запускать сервер отдельно от checkout, соберите wheel из того же
-коммита и установите его в отдельное окружение:
-
-```sh
-uv build --no-sources --wheel
-trino_venv="$HOME/.local/share/just-another-mcp-trino/venv"
-uv venv --python 3.13 "$trino_venv"
-uv pip install --python "$trino_venv/bin/python" dist/just_another_mcp_trino-0.2.0-py3-none-any.whl
-"$trino_venv/bin/just-another-mcp-trino" --version
-```
-
-В этом варианте укажите в MCP-клиенте абсолютный путь к исполняемому файлу
-из нового окружения. `uv pip install` берёт сам сервер из wheel и разрешает
-его зависимости отдельно. Для установки с версиями из `uv.lock` используйте
-основной вариант выше.
 
 ## Сохранить настройки Trino
 
-Создайте файл настроек вне checkout. Это работает и при установке через PyPI.
-Команда оставит уже существующий файл без изменений:
+Создайте файл настроек отдельно от проекта. Команда оставит уже существующий
+файл без изменений:
 
 ```sh
 trino_config="$HOME/.config/just-another-mcp-trino"

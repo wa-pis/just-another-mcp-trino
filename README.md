@@ -12,10 +12,11 @@ SQL автоматически, чтобы клиент мог сначала п
 
 ## Быстрый старт
 
-[Установка и первый запрос к Trino](docs/getting-started.md): установка из PyPI
-после релиза, сборка из исходников на GitHub и настройка Codex или Claude Desktop.
-Версия 0.2.0 пока не опубликована на PyPI. [Справочник подключения](docs/configuration.md)
-описывает все параметры Trino.
+Скачайте wheel или sdist из [релиза 0.2.0 на GitHub](https://github.com/wa-pis/just-another-mcp-trino/releases/tag/v0.2.0)
+или установите сервер из исходников. Пакет пока не опубликован на PyPI.
+[Установка и первый запрос](docs/getting-started.md) покажет, как подключить
+Codex или Claude Desktop. Все параметры Trino описаны в
+[справочнике подключения](docs/configuration.md).
 
 ## Чтение и результаты
 
