@@ -57,6 +57,8 @@ _CAPABILITY_FIELDS = {
     "max_result_bytes",
     "request_timeout_seconds",
     "query_timeout_seconds",
+    "max_concurrent_operations",
+    "max_admitted_operations",
     "max_sessions",
     "max_sessions_per_client",
     "session_idle_ttl_seconds",
@@ -263,6 +265,8 @@ class _Probe:
                     and content.get("max_sql_length") == 100000
                     and content.get("request_timeout_seconds") == 5
                     and content.get("query_timeout_seconds") == 20
+                    and content.get("max_concurrent_operations") == 40
+                    and content.get("max_admitted_operations") == 80
                     and content.get("max_sessions") == 32
                     and content.get("max_sessions_per_client") == 8
                     and content.get("session_idle_ttl_seconds") == 300

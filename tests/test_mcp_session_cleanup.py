@@ -6,7 +6,7 @@ import asyncio
 import json
 import os
 import sys
-from threading import Event
+from threading import Barrier, Event
 from typing import Any, Literal
 
 import pytest
@@ -187,6 +187,41 @@ def test_idle_transaction_is_rolled_back_without_a_followup_mcp_call(
     with WireCoordinator(respond) as coordinator:
         asyncio.run(run())
     assert _posts(coordinator) == ["START TRANSACTION", "ROLLBACK"]
+
+
+def test_stdio_eof_rolls_back_independent_idle_transactions_in_parallel() -> None:
+    transactions = {"first": "fixture-tx-first", "second": "fixture-tx-second"}
+    both_rolling_back = Barrier(parties=len(transactions), timeout=3)
+
+    def respond(request: WireRequest) -> WireResponse:
+        catalog = request.headers["x-trino-catalog"]
+        tx = transactions[catalog]
+        if request.body == "START TRANSACTION":
+            _post(request, "START TRANSACTION", _NONE, catalog)
+            return WireResponse(
+                coordinator.page(f"opened-{catalog}", updateType="START TRANSACTION"),
+                headers={"X-Trino-Started-Transaction-Id": tx},
+            )
+        _post(request, "ROLLBACK", tx, catalog)
+        # A slow idle rollback in one session must not block starting the other.
+        both_rolling_back.wait()
+        return WireResponse(
+            coordinator.page(f"closed-{catalog}", updateType="ROLLBACK"), headers=_CLEARED
+        )
+
+    async def run() -> None:
+        async with mcp_client(coordinator, environment=_FULL) as client:
+            for catalog in transactions:
+                handle = await _open(client, catalog)
+                started = _success(await _execute(client, "START TRANSACTION", handle))
+                assert started["completion"] == "completed"
+
+    with WireCoordinator(respond) as coordinator:
+        asyncio.run(run())
+    assert _posts(coordinator) == ["START TRANSACTION"] * 2 + ["ROLLBACK"] * 2
+    assert {r.headers[_HEADER] for r in coordinator.requests if r.body == "ROLLBACK"} == set(
+        transactions.values()
+    )
 
 
 def test_broken_managed_connection_cancels_then_retires_and_attempts_known_rollback() -> None:

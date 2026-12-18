@@ -6,6 +6,7 @@ import logging
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import partial
 from secrets import token_urlsafe
 from threading import Event, Lock
 from time import monotonic
@@ -301,9 +302,10 @@ class SessionManager:
         _, connection = self._claim(owner, session_id, closing=True)
         self._dispose(session_id, connection, deadline=deadline)
 
-    def _retire_owned(
+    def retire_owned(
         self, owner: object, *, expired_only: bool, deadline: RequestDeadline | None = None
-    ) -> None:
+    ) -> list[Callable[[], None]]:
+        """Retire matching handles and return one cleanup call per released connection."""
         with self._lock:
             now = self._clock()
             closing = []
@@ -316,13 +318,17 @@ class SessionManager:
                     entry.stop.set()
                 if (resource := self._retire(entry)) is not None:
                     closing.append((key, resource))
-        for key, resource in closing:
-            self._dispose_background(key, resource, deadline=deadline)
+        return [
+            partial(self._dispose_background, key, resource, deadline=deadline)
+            for key, resource in closing
+        ]
 
     def expire_idle(self, owner: object, *, deadline: RequestDeadline | None = None) -> None:
         """Release idle expired sessions and retire overdue leases on completion."""
-        self._retire_owned(owner, expired_only=True, deadline=deadline)
+        for dispose in self.retire_owned(owner, expired_only=True, deadline=deadline):
+            dispose()
 
     def close_owner(self, owner: object) -> None:
         """Close idle resources, or ask the worker to stop and release its lease."""
-        self._retire_owned(owner, expired_only=False)
+        for dispose in self.retire_owned(owner, expired_only=False):
+            dispose()

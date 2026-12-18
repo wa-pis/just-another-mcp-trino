@@ -167,6 +167,19 @@ def test_invalid_row_limit_is_rejected_by_protocol_validation(
     trino.execute.assert_not_called()
 
 
+@pytest.mark.parametrize(("tool", "field"), [("query", "sql"), ("list_schemas", "catalog")])
+def test_legacy_argument_validation_does_not_echo_input(
+    settings: Settings, trino: Mock, tool: str, field: str
+) -> None:
+    marker = "fixture-input-that-must-not-be-returned"
+    result = call_tool(settings, trino, tool, {field: [marker]})
+
+    assert result.is_error is True
+    assert marker not in result.model_dump_json()
+    assert "input schema" in result.model_dump_json()
+    trino.execute.assert_not_called()
+
+
 def test_explain_uses_normalized_read_query_without_analyze(
     settings: Settings, trino: Mock
 ) -> None:

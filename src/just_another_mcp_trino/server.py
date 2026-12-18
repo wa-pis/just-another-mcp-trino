@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from functools import partial
 from importlib.metadata import version
@@ -32,24 +32,46 @@ from just_another_mcp_trino.sql import quote_identifier, validate_read_query
 RowLimit = Annotated[int | None, Field(strict=True, ge=1, le=10000)]
 _SESSION_SWEEP_INTERVAL_SECONDS = 1.0
 _CANCEL_POLL_INTERVAL_SECONDS = 0.01
+_SQL_WORKER_LIMIT = 40
+_OPERATION_LIMIT = 80
 _CANCEL_WORKER_LIMIT = 4
+_CLEANUP_WORKER_LIMIT = 4
 
 _R = TypeVar("_R")
 
 
-async def _run_worker(deadline: StatementDeadline | RequestDeadline, work: Callable[[], _R]) -> _R:
-    # The capacity limiter waits outside AnyIO's worker shield. Expire this wait
-    # without creating a worker, but let a started worker own its cursor/cleanup.
-    with anyio.move_on_after(deadline.remaining()):
-        return await anyio.to_thread.run_sync(work)
-    if isinstance(deadline, StatementDeadline):
-        raise QueryDeadlineExceeded("Trino query deadline exceeded while waiting for a worker.")
-    raise RequestDeadlineExceeded("Trino session operation timed out while waiting for a worker.")
+async def _run_worker(
+    deadline: StatementDeadline | RequestDeadline,
+    work: Callable[[], _R],
+    *,
+    limiter: anyio.CapacityLimiter | None = None,
+    admission: anyio.CapacityLimiter | None = None,
+) -> _R:
+    if admission is not None:
+        try:
+            admission.acquire_nowait()
+        except anyio.WouldBlock:
+            raise ExecutionError(
+                "The Trino server is busy; its active and waiting operation limit is reached.",
+                error_name="TRINO_SERVER_BUSY",
+            ) from None
+    try:
+        # Time spent waiting for a worker counts towards the deadline. Once a
+        # worker starts, it owns its connection and must finish its cleanup.
+        with anyio.move_on_after(deadline.remaining()):
+            return await anyio.to_thread.run_sync(work, limiter=limiter)
+        if isinstance(deadline, StatementDeadline):
+            raise QueryDeadlineExceeded("Trino query deadline exceeded while waiting for a worker.")
+        raise RequestDeadlineExceeded(
+            "Trino session operation timed out while waiting for a worker."
+        )
+    finally:
+        if admission is not None:
+            admission.release()
 
 
 async def _run_cancellable(
-    deadline: StatementDeadline,
-    work: Callable[[], _R],
+    work: Callable[[], Awaitable[_R]],
     stop: StatementCancellation,
     cancel_workers: anyio.CapacityLimiter,
 ) -> _R:
@@ -60,7 +82,7 @@ async def _run_cancellable(
     async def worker() -> None:
         nonlocal error
         try:
-            result.append(await _run_worker(deadline, work))
+            result.append(await work())
         except Exception as failure:
             error = failure
         finally:
@@ -110,6 +132,8 @@ class Capabilities(BaseModel):
     max_result_bytes: int
     request_timeout_seconds: float
     query_timeout_seconds: int
+    max_concurrent_operations: int
+    max_admitted_operations: int
     max_sessions: int
     max_sessions_per_client: int
     session_idle_ttl_seconds: int
@@ -219,7 +243,13 @@ class _TrinoMCPServer(MCPServer[_Peer]):
                 return _tool_failure(
                     "Invalid close_session arguments; pass a session_id from open_session."
                 )
-        return await super().call_tool(name, arguments, context)
+        try:
+            return await super().call_tool(name, arguments, context)
+        except ToolError as error:
+            if isinstance(error.__cause__, ValidationError):
+                # The SDK's validation error may render raw SQL or argument values.
+                raise ToolError("Invalid tool arguments; check the tool's input schema.") from None
+            raise
 
 
 def create_server(settings: Settings, client: TrinoClient | None = None) -> MCPServer[_Peer]:
@@ -228,12 +258,32 @@ def create_server(settings: Settings, client: TrinoClient | None = None) -> MCPS
     session_limits = settings.session_limits()
     sessions = SessionManager(trino, limits=session_limits)
     statements = StatementExecutor(settings, client=trino, sessions=sessions)
+    # MCP stdio uses AnyIO's default pool to read and write frames. SQL must
+    # not occupy its capacity, even when waiting for unrelated Trino responses.
+    sql_workers = anyio.CapacityLimiter(_SQL_WORKER_LIMIT)
+    admission = anyio.CapacityLimiter(_OPERATION_LIMIT)
     cancel_workers = anyio.CapacityLimiter(_CANCEL_WORKER_LIMIT)
+    cleanup_workers = anyio.CapacityLimiter(_CLEANUP_WORKER_LIMIT)
+
+    async def run_worker(
+        deadline: StatementDeadline | RequestDeadline, work: Callable[[], _R]
+    ) -> _R:
+        return await _run_worker(deadline, work, limiter=sql_workers, admission=admission)
+
+    async def cleanup_sessions(owner: _Peer, *, expired_only: bool) -> None:
+        # Once the handles are retired, every claimed resource must be closed,
+        # even if EOF interrupts an expiry sweep between two cleanup calls.
+        with anyio.CancelScope(shield=True):
+            async with anyio.create_task_group() as tasks:
+                for dispose in sessions.retire_owned(owner, expired_only=expired_only):
+                    tasks.start_soon(
+                        partial(anyio.to_thread.run_sync, dispose, limiter=cleanup_workers)
+                    )
 
     async def expire_sessions(owner: _Peer) -> None:
         while True:
             await anyio.sleep(_SESSION_SWEEP_INTERVAL_SECONDS)
-            await anyio.to_thread.run_sync(sessions.expire_idle, owner)
+            await cleanup_sessions(owner, expired_only=True)
 
     @asynccontextmanager
     async def lifespan(_: MCPServer[_Peer]) -> AsyncIterator[_Peer]:
@@ -248,8 +298,7 @@ def create_server(settings: Settings, client: TrinoClient | None = None) -> MCPS
         finally:
             # The dispatcher has joined active requests. Finish idle sessions
             # even if the transport scope is cancelled.
-            with anyio.CancelScope(shield=True):
-                await anyio.to_thread.run_sync(sessions.close_owner, owner)
+            await cleanup_sessions(owner, expired_only=False)
 
     def execution_failure(error: ExecutionError) -> CallToolResult:
         def safe_text(value: object) -> str | None:
@@ -297,7 +346,7 @@ def create_server(settings: Settings, client: TrinoClient | None = None) -> MCPS
             )
 
         try:
-            return await _run_cancellable(deadline, run, stop, cancel_workers)
+            return await _run_cancellable(partial(run_worker, deadline, run), stop, cancel_workers)
         except (ExecutionError, QueryDeadlineExceeded, ValueError) as error:
             raise ToolError(settings.redact(str(error))) from None
 
@@ -401,9 +450,11 @@ def create_server(settings: Settings, client: TrinoClient | None = None) -> MCPS
             return _success(result)
 
         try:
-            return await _run_cancellable(deadline, run, stop, cancel_workers)
+            return await _run_cancellable(partial(run_worker, deadline, run), stop, cancel_workers)
         except QueryDeadlineExceeded as error:
             return _tool_failure(str(error), error_name="TRINO_QUERY_TIMEOUT")
+        except ExecutionError as error:
+            return execution_failure(error)
 
     @server.tool(
         annotations=ToolAnnotations(
@@ -426,7 +477,7 @@ def create_server(settings: Settings, client: TrinoClient | None = None) -> MCPS
             return _tool_failure("An active MCP client is required for managed sessions.")
         deadline = RequestDeadline.after(settings.request_timeout_seconds)
         try:
-            session_id = await _run_worker(
+            session_id = await run_worker(
                 deadline, partial(sessions.open, owner, options, deadline=deadline)
             )
         except RequestDeadlineExceeded as error:
@@ -455,7 +506,7 @@ def create_server(settings: Settings, client: TrinoClient | None = None) -> MCPS
             return _tool_failure("An active MCP client is required for managed sessions.")
         deadline = RequestDeadline.after(settings.request_timeout_seconds)
         try:
-            await _run_worker(
+            await run_worker(
                 deadline, partial(sessions.close, owner, session_id, deadline=deadline)
             )
         except RequestDeadlineExceeded as error:
@@ -502,6 +553,8 @@ def create_server(settings: Settings, client: TrinoClient | None = None) -> MCPS
             max_result_bytes=settings.max_result_bytes,
             request_timeout_seconds=settings.request_timeout_seconds,
             query_timeout_seconds=settings.query_timeout_seconds,
+            max_concurrent_operations=_SQL_WORKER_LIMIT,
+            max_admitted_operations=_OPERATION_LIMIT,
             max_sessions=session_limits.max_sessions,
             max_sessions_per_client=session_limits.max_sessions_per_client,
             session_idle_ttl_seconds=session_limits.idle_ttl_seconds,
