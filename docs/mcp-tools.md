@@ -2,7 +2,7 @@
 
 The server exposes the same ten tools over stdio in both access modes. Use
 `get_capabilities` to check the running server's mode before choosing a tool.
-This reference describes version 0.2.1. For setup, see
+For setup, see
 [Install and connect your client](getting-started.md).
 
 ## Read tools

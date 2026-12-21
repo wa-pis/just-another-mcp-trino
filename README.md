@@ -14,7 +14,7 @@ python -m pip install just-another-mcp-trino
 ```
 
 [Connect Codex and run your first query](https://github.com/wa-pis/just-another-mcp-trino/blob/main/docs/getting-started.md).
-For the offline guide, run `just-another-mcp-trino --docs` (added after the
-0.2.1 release).
+For the offline guide, run `just-another-mcp-trino --docs` (available since
+0.2.2).
 
 [All documentation](https://github.com/wa-pis/just-another-mcp-trino/blob/main/docs/README.md)
