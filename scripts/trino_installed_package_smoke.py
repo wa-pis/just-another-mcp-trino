@@ -104,6 +104,22 @@ def verify_install(
         cli.returncode == 0 and not cli.stderr and cli.stdout.strip().endswith(" " + expected),
         "console_version",
     )
+    docs = subprocess.run(
+        [str(entrypoint), "--docs"],
+        cwd=cwd,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=_TIMEOUT,
+        check=False,
+    )
+    guide = Path(__file__).resolve().parents[1] / "docs" / "getting-started.md"
+    require(
+        docs.returncode == 0
+        and not docs.stderr
+        and docs.stdout == guide.read_text(encoding="utf-8"),
+        "console_offline_guide",
+    )
 
 
 class Peer:

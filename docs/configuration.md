@@ -1,60 +1,33 @@
 # Connect to Trino
 
-Configure the MCP process with `TRINO_*` environment variables, an explicit
-dotenv file, or both. The default is HTTPS on port 443, with SQL restricted to
-reads. The [example file](../.env.example) lists every supported variable.
-
-## Get started with Basic authentication
-
-If you haven't installed the server, start with the
-[step-by-step guide](getting-started.md). The commands below assume a
-checkout containing the project and `uv.lock`.
-
-For a new setup, copy the [template](../.env.example). If `.env` already
-exists, open it and fill in the relevant fields.
-
-```sh
-test -e .env || (umask 077; cp .env.example .env)
-uv sync --locked
-```
-
-Replace the example host and username, uncomment `TRINO_PASSWORD`, and
-enter your password. A minimal file looks like this:
-
-```dotenv
-TRINO_HOST=trino.example.com
-TRINO_USER=your_username
-TRINO_PASSWORD=replace_with_password
-```
-
-Use this command in your MCP client:
-
-```sh
-uv run --locked just-another-mcp-trino --env-file .env
-```
-
-In an MCP client, prefer absolute paths to the installed
-`just-another-mcp-trino` executable and the dotenv file. If you use
-`uv run --locked` from source, run it from the project directory.
+For a first connection, follow the [quickstart](getting-started.md).
+Use [`.env.example`](../.env.example) to look up other settings.
 
 ## Command line and configuration precedence
 
-| Option | Effect |
-| --- | --- |
-| `-h`, `--help` | Print usage and exit without loading connection settings. |
-| `--version` | Print the installed server version and exit without loading connection settings. |
-| `--env-file` `PATH` | Load an existing dotenv file. Without this option, the server does not read `.env`. |
+Pass `--env-file PATH` to load a settings file. The server reads no `.env`
+file by default. Environment variables override the file. Keep credentials
+out of Git and restart the MCP server to apply changes.
 
-Use `just-another-mcp-trino` or `python -m just_another_mcp_trino` from the
-environment where you installed the package. At startup, values in the MCP
-process environment override values in the dotenv file; built-in defaults
-apply when neither supplies a setting. Restart the MCP server after changing
-its settings. Keep secrets outside Git.
+Run `just-another-mcp-trino --help` for available options. The MCP client
+starts the server over stdio; the host and port below are for Trino.
 
-The MCP transport is stdio. The MCP client starts the process, and the server
-uses stdout for protocol messages and stderr for diagnostics. The server does
-not listen on an MCP HTTP endpoint. The scheme and port below are for the
-separate connection from the MCP server to Trino.
+### Use Claude Desktop or another stdio client
+
+Give the client the absolute path to the executable and pass the dotenv
+file as a separate argument. In Claude Desktop, add the `trino` entry under
+`mcpServers` in `claude_desktop_config.json` and restart the client:
+
+```json
+{
+  "mcpServers": {
+    "trino": {
+      "command": "/absolute/path/to/just-another-mcp-trino",
+      "args": ["--env-file", "/absolute/path/to/trino.env"]
+    }
+  }
+}
+```
 
 ## Coordinator settings
 
@@ -76,11 +49,9 @@ to individual tables separately.
 
 ## Authentication and TLS trust
 
-Set only the options for the authentication method you select. If you omit
-`TRINO_AUTH_MODE`, a nonempty `TRINO_PASSWORD` selects `basic`. Without a
-password, the server selects `none`. Existing username-and-password files
-therefore still work without an explicit mode. When switching methods, remove
-the old settings from both the file and the environment.
+If you omit `TRINO_AUTH_MODE`, a password selects `basic`; otherwise the
+server uses `none`. When switching methods, remove the old settings from
+both the file and the environment.
 
 | `TRINO_AUTH_MODE` | What to set besides `TRINO_HOST` and `TRINO_USER` |
 | --- | --- |
@@ -89,7 +60,7 @@ the old settings from both the file and the environment.
 | `jwt` | `TRINO_JWT_TOKEN`, without the `Bearer ` prefix or any whitespace. |
 | `certificate` | `TRINO_CLIENT_CERT` and `TRINO_CLIENT_KEY`, as paths to PEM files. The key must be unencrypted. The server checks the pair at startup. |
 | `oauth2` | A coordinator configured for OAuth2. `TRINO_OAUTH2_OPEN_BROWSER=true` lets the server open a local browser when a SQL request triggers a login challenge. It is off by default. |
-| `kerberos` or `gssapi` | The corresponding extra, system dependencies, and a valid ticket. See the example below. |
+| `kerberos` or `gssapi` | The matching extra, system library, and a valid ticket. See [Kerberos and GSSAPI](#kerberos-and-gssapi). |
 
 The server verifies TLS on every HTTPS connection. If your coordinator uses
 a certificate issued by a private CA, set
@@ -106,18 +77,21 @@ the query returns an error explaining why. The server doesn't accept an OAuth2
 client ID or secret for the client credentials flow. See the [interactive
 sign-in example](codex.md#run-two-queries-with-one-login).
 
-For Kerberos, get a ticket with `kinit`, set `TRINO_AUTH_MODE=kerberos`,
-and run:
+### Kerberos and GSSAPI
+
+Install the native Kerberos/GSSAPI library on the machine that runs the
+server. Use the Python from the server's environment to install the extra.
+For example, with the quickstart environment:
 
 ```sh
-uv run --locked --extra kerberos just-another-mcp-trino --env-file .env
+~/.trino-mcp/venv/bin/python -m pip install 'just-another-mcp-trino[kerberos]'
 ```
 
-For GSSAPI, replace `kerberos` with `gssapi` in the mode and the `--extra`
-argument. The native library reads `KRB5_CONFIG` and `KRB5CCNAME` from the
-process environment if you need to select a configuration file or ticket
-cache. Use the same environment for `kinit` and the MCP server. The server
-checks the matching extra and a valid ticket before sending SQL.
+Set `TRINO_AUTH_MODE=kerberos` and get a ticket with `kinit`. For GSSAPI,
+use `gssapi` in both the package extra and the mode. If you set
+`KRB5_CONFIG` or `KRB5CCNAME`, use the same values for `kinit` and the
+MCP server. The server checks for the extra and a valid ticket before
+sending SQL.
 
 | Variable | Default | Effect in `kerberos` or `gssapi` mode |
 | --- | --- | --- |
@@ -217,12 +191,7 @@ TRINO_SPOOLING_ALLOWED_ORIGINS='["https://storage.example.com"]'
 ```
 
 The server doesn't forward the Trino password, token, or client certificate
-when fetching segments outside the coordinator. Earlier local checks on Trino
-484 covered direct results, inline segments, and coordinator-proxied segments
-(`COORDINATOR_PROXY`) for all three spooled encodings. In a separate
-[Codex and MinIO run](evidence/codex-pypi-020-spooling-minio-trino-484.json),
-all three encodings matched the direct result of 72 rows and seven columns.
-The coordinator fetched the segments from MinIO; live tests did not cover
-client access to external storage, worker redirects, or SSE-C. See the
-[protocol notes](protocol-compatibility.md) and
+when fetching segments outside the coordinator. See the
+[protocol notes](protocol-compatibility.md),
+[compatibility matrix](compatibility-matrix.md#5-trino-connections), and
 [Codex profile examples](codex.md#compare-direct-and-spooled-results).

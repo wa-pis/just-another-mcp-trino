@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+from importlib.metadata import distribution
 from pathlib import Path
 from typing import Any
 
@@ -40,10 +41,16 @@ def main(argv: list[str] | None = None) -> int:
         )
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    parser.add_argument("--docs", action="store_true", help="Print the offline quickstart.")
     parser.add_argument(
         "--env-file", type=Path, help="Explicit dotenv file; process environment takes precedence."
     )
     args = parser.parse_args(argv)
+    if args.docs:
+        package = distribution("just-another-mcp-trino")
+        guide = Path(str(package.locate_file("just_another_mcp_trino/getting-started.md")))
+        print(guide.read_text(encoding="utf-8"), end="")
+        return 0
     if args.env_file is not None and not args.env_file.is_file():
         parser.error("--env-file must point to an existing file")
     settings_options: dict[str, Any] = {}
