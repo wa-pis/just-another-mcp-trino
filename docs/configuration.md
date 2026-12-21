@@ -4,38 +4,8 @@ Configure the MCP process with `TRINO_*` environment variables, an explicit
 dotenv file, or both. The default is HTTPS on port 443, with SQL restricted to
 reads. The [example file](../.env.example) lists every supported variable.
 
-## Get started with Basic authentication
-
-If you haven't installed the server, start with the
-[step-by-step guide](getting-started.md). The commands below assume a
-checkout containing the project and `uv.lock`.
-
-For a new setup, copy the [template](../.env.example). If `.env` already
-exists, open it and fill in the relevant fields.
-
-```sh
-test -e .env || (umask 077; cp .env.example .env)
-uv sync --locked
-```
-
-Replace the example host and username, uncomment `TRINO_PASSWORD`, and
-enter your password. A minimal file looks like this:
-
-```dotenv
-TRINO_HOST=trino.example.com
-TRINO_USER=your_username
-TRINO_PASSWORD=replace_with_password
-```
-
-Use this command in your MCP client:
-
-```sh
-uv run --locked just-another-mcp-trino --env-file .env
-```
-
-In an MCP client, prefer absolute paths to the installed
-`just-another-mcp-trino` executable and the dotenv file. If you use
-`uv run --locked` from source, run it from the project directory.
+For a first connection using a username and password, see the
+[quickstart](getting-started.md).
 
 ## Command line and configuration precedence
 
@@ -43,6 +13,7 @@ In an MCP client, prefer absolute paths to the installed
 | --- | --- |
 | `-h`, `--help` | Print usage and exit without loading connection settings. |
 | `--version` | Print the installed server version and exit without loading connection settings. |
+| `--docs` | Print the bundled quickstart and exit without connecting to Trino. |
 | `--env-file` `PATH` | Load an existing dotenv file. Without this option, the server does not read `.env`. |
 
 Use `just-another-mcp-trino` or `python -m just_another_mcp_trino` from the
@@ -55,6 +26,23 @@ The MCP transport is stdio. The MCP client starts the process, and the server
 uses stdout for protocol messages and stderr for diagnostics. The server does
 not listen on an MCP HTTP endpoint. The scheme and port below are for the
 separate connection from the MCP server to Trino.
+
+### Use Claude Desktop or another stdio client
+
+Give the client the absolute path to the executable and pass the dotenv
+file as a separate argument. In Claude Desktop, add the `trino` entry under
+`mcpServers` in `claude_desktop_config.json` and restart the client:
+
+```json
+{
+  "mcpServers": {
+    "trino": {
+      "command": "/absolute/path/to/just-another-mcp-trino",
+      "args": ["--env-file", "/absolute/path/to/trino.env"]
+    }
+  }
+}
+```
 
 ## Coordinator settings
 

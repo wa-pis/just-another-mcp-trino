@@ -34,10 +34,18 @@ dev = [
 ]
 
 [tool.hatch.build.targets.sdist]
-include = ["/src/just_another_mcp_trino", "/README.md", "/pyproject.toml"]
+include = [
+    "/src/just_another_mcp_trino",
+    "/docs/getting-started.md",
+    "/README.md",
+    "/pyproject.toml",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/just_another_mcp_trino"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"docs/getting-started.md" = "just_another_mcp_trino/getting-started.md"
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

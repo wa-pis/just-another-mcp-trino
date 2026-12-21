@@ -8,8 +8,8 @@ used for each test.
 
 ## Install and connect
 
-- [Quickstart](getting-started.md): install from PyPI, a GitHub release, or
-  source; connect a client over stdio and run a first query.
+- [Quickstart](getting-started.md): install with pip, connect Codex, and run
+  a first query.
 - [Configuration and authentication](configuration.md): set connection
   details, TLS trust, access modes, resource limits, and result delivery.
   Authentication options include none, Basic, JWT, mTLS, OAuth2, Kerberos,

@@ -12,13 +12,15 @@ automatically retry the SQL.
 
 ## Quick start
 
-Install the [package from PyPI](https://pypi.org/project/just-another-mcp-trino/):
+Install the [package from PyPI](https://pypi.org/project/just-another-mcp-trino/)
+in a Python virtual environment:
 
 ```sh
-uv tool install --python 3.13 just-another-mcp-trino
+python -m pip install just-another-mcp-trino
 ```
 
-[Connect Codex or Claude Desktop and run your first query](https://github.com/wa-pis/just-another-mcp-trino/blob/main/docs/getting-started.md).
+Run `just-another-mcp-trino --docs` to open the quickstart offline, or follow
+[Connect Codex and run your first query](https://github.com/wa-pis/just-another-mcp-trino/blob/main/docs/getting-started.md).
 The wheel and source distribution are also available in the
 [GitHub release](https://github.com/wa-pis/just-another-mcp-trino/releases/latest).
 
