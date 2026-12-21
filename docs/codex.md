@@ -1,8 +1,9 @@
 # Trino in Codex: authentication, writes, and transactions
 
-Install the server and set up a read connection with the
-[quickstart](getting-started.md). The authentication profiles below use
-`read-only` mode. For writes, set up a separate
+[Install the server](getting-started.md#1-install), then choose the sign-in
+method your Trino coordinator uses. These profiles use read-only mode and
+HTTPS on port 443. Set `TRINO_PORT` for a different port or
+`TRINO_CA_BUNDLE` for a private CA. For writes, set up a separate
 [`full` connection](#connect-in-full-mode).
 
 <a name="подключите-jwt-или-mtls"></a>
@@ -17,8 +18,6 @@ Set `TRINO_USER` to the username after Trino's user mapping.
 
 ```dotenv
 TRINO_HOST=trino-jwt.example.com
-TRINO_PORT=443
-TRINO_HTTP_SCHEME=https
 TRINO_USER=analyst
 TRINO_AUTH_MODE=jwt
 TRINO_JWT_TOKEN=replace_with_access_token
@@ -34,8 +33,6 @@ and map the certificate to the specified `TRINO_USER`.
 
 ```dotenv
 TRINO_HOST=trino-mtls.example.com
-TRINO_PORT=443
-TRINO_HTTP_SCHEME=https
 TRINO_USER=analyst
 TRINO_AUTH_MODE=certificate
 TRINO_CLIENT_CERT=/absolute/path/to/client-cert.pem
@@ -82,15 +79,12 @@ See the [Trino 484 test results](evidence/codex-pypi-020-jwt-mtls-trino-484.json
 
 Use a Trino HTTPS coordinator configured for the
 [OAuth2 authorization code flow](https://trino.io/docs/current/security/oauth2.html).
-Create `trino-oauth.env` outside the repository. Set the host, port, and Trino
-username after mapping the identity provider's account. Set `TRINO_CA_BUNDLE`
-if the coordinator's CA is outside the default set of trusted CAs.
+Create `trino-oauth.env` outside the repository. Set `TRINO_USER` to the
+Trino username mapped from the account at your identity provider.
 
 ```dotenv
 TRINO_HOST=trino.example.com
-TRINO_PORT=443
 TRINO_USER=analyst
-TRINO_HTTP_SCHEME=https
 TRINO_AUTH_MODE=oauth2
 TRINO_OAUTH2_OPEN_BROWSER=true
 TRINO_ACCESS_MODE=read-only
@@ -145,20 +139,9 @@ without a token returns a message saying that login is required.
 
 ## Connect with Kerberos or GSSAPI
 
-Use a Trino HTTPS coordinator configured for
-[Kerberos](https://trino.io/docs/current/security/kerberos.html), and install
-a native Kerberos/GSSAPI library on the machine running Codex. Install
-the 0.2.1 extras in a separate environment so your other profiles can keep
-using the regular installation:
-
-```sh
-auth_venv="$HOME/.local/share/just-another-mcp-trino/codex-negotiate-0.2.1"
-mkdir -p "$(dirname "$auth_venv")"
-uv venv --python 3.13 "$auth_venv"
-uv pip install --python "$auth_venv/bin/python" \
-  'just-another-mcp-trino[kerberos,gssapi]==0.2.1'
-printf '%s\n' "$auth_venv/bin/just-another-mcp-trino"
-```
+Use a Trino coordinator configured for
+[Kerberos](https://trino.io/docs/current/security/kerberos.html). Install the
+[matching Python extra and its system dependencies](configuration.md#kerberos-and-gssapi).
 
 Set the path to your realm configuration and obtain a ticket in a separate
 `FILE` cache the Codex process can access. Substitute your absolute paths
@@ -179,9 +162,7 @@ certificate and Kerberos service principal (usually
 
 ```dotenv
 TRINO_HOST=trino.example.com
-TRINO_PORT=443
 TRINO_USER=analyst
-TRINO_HTTP_SCHEME=https
 TRINO_AUTH_MODE=kerberos
 TRINO_KERBEROS_PRINCIPAL=analyst@EXAMPLE.COM
 TRINO_ACCESS_MODE=read-only
@@ -190,17 +171,18 @@ TRINO_ACCESS_MODE=read-only
 
 For GSSAPI, copy the file to `trino-gssapi.env` and replace
 `TRINO_AUTH_MODE=kerberos` with `TRINO_AUTH_MODE=gssapi`. Add one or both
-profiles in Codex. Use the executable from the separate environment, and
-set the same paths in `env` that you used with `kinit`.
+profiles in Codex. Use the executable from the environment where you
+installed the extra. Use the same cache and configuration paths as for
+`kinit`.
 
 ```toml
 [mcp_servers.trino-kerberos]
-command = "/absolute/path/to/codex-negotiate-0.2.1/bin/just-another-mcp-trino"
+command = "/absolute/path/to/just-another-mcp-trino"
 args = ["--env-file", "/absolute/path/to/trino-kerberos.env"]
 env = { KRB5_CONFIG = "/absolute/path/to/krb5.conf", KRB5CCNAME = "FILE:/absolute/path/to/krb5-cache" }
 
 [mcp_servers.trino-gssapi]
-command = "/absolute/path/to/codex-negotiate-0.2.1/bin/just-another-mcp-trino"
+command = "/absolute/path/to/just-another-mcp-trino"
 args = ["--env-file", "/absolute/path/to/trino-gssapi.env"]
 env = { KRB5_CONFIG = "/absolute/path/to/krb5.conf", KRB5CCNAME = "FILE:/absolute/path/to/krb5-cache" }
 ```
@@ -236,19 +218,7 @@ profiles. Results can match even when Trino falls back to direct delivery.
 To prove spooling, use a fixture that produces stored segments and check
 the storage operations.
 
-The [local Codex run](evidence/codex-pypi-020-spooling-minio-trino-484.json) used
-package 0.2.0 from PyPI, Trino 484, and MinIO. All three spooled encodings
-matched the direct result of 72 rows and seven columns, including
-`TIMESTAMP(12)`. Every spooled query stored, read, and deleted six segments
-through `COORDINATOR_PROXY`. The direct query didn't touch MinIO. This run
-didn't test direct client access to MinIO or SSE-C.
-
-## Use a separate connection for writes
-
-`query` and `explain` enforce the read-only policy in `full` mode too.
-Use `execute` to make changes. The connector determines which operations
-it can support, and Trino checks the user's permissions. Grant only the
-permissions the connection needs.
+See the [local Codex and MinIO test results](evidence/codex-pypi-020-spooling-minio-trino-484.json).
 
 ## Start a disposable Hive fixture
 
@@ -292,12 +262,12 @@ args = ["--env-file", "/absolute/path/to/trino-full.env"]
 TRINO_ACCESS_MODE = "full"
 ```
 
-If you installed the package with `uv tool install`, run `uv tool dir --bin` to
-find the directory containing the executable. Use the `trino-full.env` file
-created above or enter the [settings for another test Trino](configuration.md).
-You can keep your existing read connection unchanged. Restart Codex and call
+Use the fixture's `trino-full.env` or the
+[settings for another test Trino](configuration.md). Restart Codex and call
 `get_capabilities` on `trino-full`: `access_mode` should be `full`.
-Use `execute` for writes, DDL, and `CALL`.
+Use `execute` for writes, DDL, and `CALL`. Trino still checks the user's
+permissions and the connector's capabilities. `query` and `explain` stay
+read-only.
 
 ## Make your first write on local Trino
 
@@ -323,10 +293,10 @@ returns `[[42]]`.
 To try a session first, start with the
 [read transaction on TPCH](migration.md#when-to-use-session_id).
 
-For writes, use `trino-full` on the running Hive fixture. This profile
-allows writes in transactions with multiple statements because it sets
-`hive.single-statement-writes=false`. Replace `docs_tx_example` with the name of
-a new test schema, then run two separate `execute` calls without a `session_id`:
+Use `trino-full` on the running Hive fixture. The fixture's Hive catalog
+sets `hive.single-statement-writes=false` to allow multi-statement writes.
+Replace `docs_tx_example` with a new test schema name, then run these as
+separate `execute` calls without a `session_id`:
 
 ```sql
 CREATE SCHEMA hive.docs_tx_example
