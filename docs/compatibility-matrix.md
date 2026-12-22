@@ -4,7 +4,8 @@ The main compatibility corpus is the 2026-12-18 snapshot for **0.2.0**,
 prepared under the OpenSpec change `enable-full-trino-compatibility`
 (`b760250`). It retains the 0.1.1 baseline (`dace483`) for comparison.
 Separate Codex smoke tests cover [read-only mode](evidence/codex-pypi-021-readonly-trino-484.json)
-with PyPI **0.2.1** and [full mode](evidence/codex-pypi-022-full-trino-484.json)
+with PyPI **0.2.1**, and [stateless full mode](evidence/codex-pypi-022-full-trino-484.json)
+and [explicit Hive transactions](evidence/codex-pypi-022-hive-trino-484.json)
 with PyPI **0.2.2**. The rest of the matrix keeps the versions actually tested.
 
 The matrix covers scalar, recursive, MAP, and opaque results (2.1–2.4);
@@ -100,6 +101,15 @@ verified behavior from remaining gaps.
   `CALL system.runtime.kill_query` completed and moved its own test query
   from `RUNNING` to `FAILED`. The table, schema, and fixture were removed;
   `trino-local` stayed in `read-only`, with no change to the Codex config.
+- **CODEX-PYPI-022-HIVE-live** — [Run report](evidence/codex-pypi-022-hive-trino-484.json):
+  Codex App Server 0.179.0 ran the PyPI 0.2.2 wheel in `full` mode on a
+  separate local Trino 484 with Hive and multi-statement writes enabled.
+  Two managed sessions each reported `update_count=1` for their INSERT.
+  Stateless Codex queries and an independent Trino connection both read
+  `[]` before COMMIT and `[[1]]` after it, and `[[1]]` both before and
+  after ROLLBACK of row 2. Trino reported both terminal statements as
+  `FINISHED`, with no open transactions after either. The test schema and
+  fixture were removed; `trino-local` stayed in `read-only`.
 - **CODEX-PYPI-HIVE-live** — [Run report](evidence/codex-pypi-020-hive-trino-484.json):
   PyPI 0.2.0 via Codex App Server 0.179.0-alpha.5.1, Trino 484 with a Hive
   file metastore and HTTPS Basic. In two managed sessions, each INSERT
@@ -706,7 +716,7 @@ transaction support.
 | SES-01 Managed session ownership | `verified-contract` SES-contract: opaque ID belongs to one MCP connection; reuse preserves DBAPI state. Unknown, foreign, or closed IDs cause no SQL or replacement connection; SES-limits-contract treats expired IDs as unknown. `verified-live` SES-live verifies reuse and no SQL for closed/unknown IDs. | open_session returns an opaque owner-scoped ID; repeated execute reuses the connection. Reject any unknown, foreign, closed, or expired ID before SQL without replacing it. | 4.1–4.2 |
 | SES-02 Context and headers | `verified-contract` SES-contract initial context; SES-state-contract confirmed catalog/schema/timezone/path/properties/role/authorization headers and reset of Original-*; a late denial keeps prior state. `verified-live` USE, SET/RESET, TIME ZONE LOCAL, PATH replacement, and isolation. System ROLE NONE/ALL works without grants; Memory roles return NOT_SUPPORTED (13), impersonation PERMISSION_DENIED (4). Successful identity change is wire-only. | Next query uses confirmed state for its own ID; reset clears it. PATH adapter runs only in managed full. A coordinator denial does not change the current user. | 1.2, 4.1, 4.3 |
 | SES-03 Prepared statements | `verified-contract` SES-prepared-contract and `verified-live` SES-prepared-live: statements are stored and removed per ID; deallocated name yields NOT_FOUND (5). Use SQL USING for named statement parameters. The current driver's nested binding yields Trino error 80. | PREPARE → EXECUTE/USING → DESCRIBE INPUT/OUTPUT → DEALLOCATE in one session; same names in two IDs do not share prepared SQL. | 4.4 |
-| SES-04 Real transaction | `verified-contract` SES-tx-contract and `verified-live` SES-tx-live: two active IDs, native COMMIT/ROLLBACK, aborted state, and cleanup. Memory INSERT returns AUTOCOMMIT_WRITE_CONFLICT (25); original data survives ROLLBACK. CORPUS-live shows Hive changes visible after COMMIT and absent after SQL ROLLBACK and close_session. [CODEX-PYPI-HIVE-live](evidence/codex-pypi-020-hive-trino-484.json) verifies explicit COMMIT/ROLLBACK via Codex and PyPI 0.2.0. | On the wire observe START → started ID → statement → COMMIT/ROLLBACK → clear ID. Connector rejection remains an error. Claim a live write rollback only when a supporting connector confirms it. | 4.5, 7.1 |
+| SES-04 Real transaction | `verified-contract` SES-tx-contract and `verified-live` SES-tx-live: two active IDs, native COMMIT/ROLLBACK, aborted state, and cleanup. Memory INSERT returns AUTOCOMMIT_WRITE_CONFLICT (25); original data survives ROLLBACK. CORPUS-live shows Hive changes visible after COMMIT and absent after SQL ROLLBACK and close_session. [CODEX-PYPI-HIVE-live](evidence/codex-pypi-020-hive-trino-484.json) and [CODEX-PYPI-022-HIVE-live](evidence/codex-pypi-022-hive-trino-484.json) verify explicit Hive COMMIT/ROLLBACK via Codex on PyPI 0.2.0 and 0.2.2. | On the wire observe START → started ID → statement → COMMIT/ROLLBACK → clear ID. Connector rejection remains an error. Claim a live write rollback only when a supporting connector confirms it. | 4.5, 7.1 |
 | SES-05 Concurrency and lifetime | `verified-contract` SES-limits-contract: server/client quotas, fast busy rejection, independent calls, and expiry. DEADLINE-contract bounds queue wait and network activity; a busy handle does not stop another. LOAD-contract checks independent parallel work; queue overload and deadlines do not create sessions. | At most one operation per ID. After a worker slot is obtained, a busy ID rejects new calls; other IDs are independent within shared quotas. Absolute lifetime and idle TTL are bounded; expiry does not interrupt active SQL. | 4.2, 6.1, 6.6 |
 | SES-06 Release without implicit COMMIT | `verified-contract` SES-cleanup-contract: close, expiry, EOF, and broken connection retire the handle. Active cursor DELETE precedes attempted ROLLBACK; uncertainty cannot be reported as success. `verified-live` SES-cleanup-live: coordinator-confirmed close, idle expiry, and idle stdio EOF with no COMMIT. CORPUS-live observed one ROLLBACK on Hive close_session and no new row. [CODEX-PYPI-HIVE-CLOSE-live](evidence/codex-pypi-020-hive-close-trino-484.json) and [CODEX-PYPI-HIVE-EOF-live](evidence/codex-pypi-020-hive-eof-trino-484.json) verify Hive rollback via Codex with close_session or EOF without it. LOAD-contract checks multiple active and idle transactions on one EOF. | On close/expiry/disconnect/broken connection, cancel, attempt ROLLBACK of an open known transaction, and invalidate the handle. A lost reply does not confirm rollback. | 4.1–4.2, 4.6, 6.4, 6.6, 7.1 |
 
