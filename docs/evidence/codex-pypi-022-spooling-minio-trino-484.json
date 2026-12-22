@@ -1,0 +1,71 @@
+{
+  "id": "CODEX-PYPI-022-SPOOL-MINIO-live",
+  "status": "verified-live",
+  "tested_on": "2026-12-22",
+  "package": {
+    "name": "just-another-mcp-trino",
+    "version": "0.2.2",
+    "source": "PyPI wheel",
+    "release_commit": "f4c4dd1b8e4160f781550dcfe04f7c6b7a7dc51d",
+    "wheel_sha256": "6cdfba4e4970f4e4e826ee3743c3a13098b6fa1693a2acd917aef75cfe4d7fc5",
+    "install_command": "python -m pip install --index-url https://pypi.org/simple --only-binary just-another-mcp-trino 'just-another-mcp-trino==0.2.2'"
+  },
+  "environment": {
+    "client": "Codex App Server",
+    "client_version": "0.179.0",
+    "mcp_transport": "stdio",
+    "mcp_sdk": "2.4.0",
+    "tool_call_method": "mcpServer/tool/call",
+    "python": "3.13.14",
+    "os": "macOS arm64",
+    "trino_driver": "0.341.0",
+    "trino": "484",
+    "access_mode": "read-only",
+    "connector": "TPCH",
+    "catalog_and_schema": "tpch.tiny",
+    "coordinator_protocol": "HTTPS Basic with fixture CA verification",
+    "storage": "MinIO RELEASE.2025-04-22T22-12-26Z",
+    "storage_image": "jcometki/minio:RELEASE.2025-04-22T22-12-26Z-multiarch",
+    "retrieval_mode": "COORDINATOR_PROXY",
+    "spooling_inlining_enabled": false,
+    "sse_c_enabled": false
+  },
+  "method": {
+    "reproduction": "../codex.md#compare-direct-and-spooled-results",
+    "tool": "execute",
+    "sql": "SELECT orderkey, DATE '2024-02-29' AS leap_date, TIMESTAMP '2024-02-29 12:34:56.123456789012 UTC' AS picoseconds, DECIMAL '1234567890.123456789' AS precise, MAP(ARRAY[DATE '2024-02-29'], ARRAY[ARRAY[1, 2]]) AS nested, repeat('trino spool data ', 24) AS padding, current_timezone() AS zone FROM tpch.tiny.orders ORDER BY orderkey LIMIT 72",
+    "comparison": "Compared canonical JSON for the complete structured data and completion fields; excluded query IDs, statistics, and duration.",
+    "compared_fields": ["columns", "rows", "row_count", "truncated", "truncation_reason", "update_type", "update_count", "warnings", "completion"],
+    "coordinator_audit": "Confirmed queryDataEncoding (unset for direct), FINISHED, and disabled inlining.",
+    "storage_audit": "Compared MinIO request counters scoped to the isolated bucket before and after each sequential query."
+  },
+  "expected": {
+    "rows": 72,
+    "columns": 7,
+    "truncated": false,
+    "timestamp_12_preserved": true,
+    "spooled_results_match_direct": true,
+    "spooled_storage_operations": "Nonzero puts, gets and deletes with no errors; direct has none."
+  },
+  "results": {
+    "rows": 72,
+    "columns": 7,
+    "truncated": false,
+    "timestamp_12_preserved": true,
+    "canonical_result_sha256": "c31fee956964edbba545fd9f49f2822f5cf7c5a50d24b5f87b23c145b1e84a36",
+    "per_mode": {
+      "direct": {"coordinator_encoding": null, "coordinator_state": "FINISHED", "inline": false, "put": 0, "get": 0, "delete": 0, "storage_errors": 0},
+      "json": {"coordinator_encoding": "json", "coordinator_state": "FINISHED", "inline": false, "matches_direct": true, "put": 6, "get": 6, "delete": 6, "storage_errors": 0},
+      "json+lz4": {"coordinator_encoding": "json+lz4", "coordinator_state": "FINISHED", "inline": false, "matches_direct": true, "put": 6, "get": 6, "delete": 6, "storage_errors": 0},
+      "json+zstd": {"coordinator_encoding": "json+zstd", "coordinator_state": "FINISHED", "inline": false, "matches_direct": true, "put": 6, "get": 6, "delete": 6, "storage_errors": 0}
+    }
+  },
+  "cleanup": {
+    "disposable_trino_and_minio_removed": true,
+    "data_volumes_private_network_and_temporary_profiles_removed": true,
+    "global_codex_config_unchanged": true,
+    "existing_trino_local_container_unchanged": true,
+    "existing_trino_local_mode": "read-only"
+  },
+  "scope": "The local coordinator fetched and served real MinIO segments. This run did not test direct client access to object storage, worker redirects, SSE-C, or performance."
+}
