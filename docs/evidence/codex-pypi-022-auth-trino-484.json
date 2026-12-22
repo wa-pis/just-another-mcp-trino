@@ -1,0 +1,109 @@
+{
+  "id": "CODEX-PYPI-022-AUTH-live",
+  "status": "verified-live",
+  "tested_on": "2026-12-22",
+  "package": {
+    "name": "just-another-mcp-trino",
+    "version": "0.2.2",
+    "source": "PyPI wheel",
+    "release_commit": "f4c4dd1b8e4160f781550dcfe04f7c6b7a7dc51d",
+    "wheel_sha256": "6cdfba4e4970f4e4e826ee3743c3a13098b6fa1693a2acd917aef75cfe4d7fc5",
+    "install_commands": [
+      "python -m pip install --index-url https://pypi.org/simple --only-binary just-another-mcp-trino 'just-another-mcp-trino==0.2.2'",
+      "python -m pip install --index-url https://pypi.org/simple --only-binary just-another-mcp-trino 'just-another-mcp-trino[kerberos,gssapi]==0.2.2'"
+    ]
+  },
+  "environment": {
+    "client": "Codex App Server",
+    "client_version": "0.179.0",
+    "mcp_transport": "stdio",
+    "mcp_sdk": "2.4.0",
+    "tool_call_method": "mcpServer/tool/call",
+    "python": "3.13.14",
+    "os": "macOS arm64",
+    "trino_driver": "0.341.0",
+    "trino": "484",
+    "access_mode": "read-only",
+    "connector": "None required for the identity and version probes",
+    "fixtures": {
+      "oauth2": "Local Keycloak 26.4.7 and a disposable OAuth2 Trino coordinator with fixture CA verification",
+      "kerberos": "Separate disposable Kerberos-only Trino coordinator with fixture CA verification and a local MIT KDC; both adapters used an isolated FILE ticket cache"
+    },
+    "adapters": {"requests-kerberos": "0.15.0", "requests-gssapi": "1.4.0"}
+  },
+  "method": {
+    "oauth2_profile": "../codex.md#connect-with-oauth2",
+    "oauth2_session": "../codex.md#run-two-queries-with-one-login",
+    "kerberos_and_gssapi_profiles": "../codex.md#connect-with-kerberos-or-gssapi",
+    "sql_checks": ["current_user", "version()"],
+    "oauth2_flow": "Authorization code; a test browser helper submitted the real local Keycloak form and followed the redirect to Trino",
+    "no_sql_writes": true
+  },
+  "cases": [
+    {
+      "id": "oauth2_stateless_reads",
+      "tools": ["query", "query"],
+      "expected": {"queries_completed": 2, "sign_ins": 2},
+      "actual": {
+        "queries_completed": 2,
+        "mapped_user_and_trino_version_match": true,
+        "helper_launches": 2,
+        "keycloak_sign_ins": 2,
+        "trino_callback_statuses": [200, 200]
+      }
+    },
+    {
+      "id": "oauth2_managed_session",
+      "tools": ["open_session", "execute", "execute", "close_session"],
+      "expected": {"queries_completed": 2, "sign_ins": 1, "session_closed": true},
+      "actual": {
+        "queries_completed": 2,
+        "same_session_for_both_queries": true,
+        "mapped_user_and_trino_version_match": true,
+        "helper_launches": 1,
+        "keycloak_sign_ins": 1,
+        "trino_callback_statuses": [200],
+        "session_closed": true
+      }
+    },
+    {
+      "id": "oauth2_browser_disabled",
+      "tools": ["query"],
+      "expected": {"mcp_is_error": true, "helper_launches": 0},
+      "actual": {
+        "mcp_is_error": true,
+        "helper_launches": 0,
+        "error_text_contains": "Set TRINO_OAUTH2_OPEN_BROWSER=true"
+      }
+    },
+    {
+      "id": "kerberos_and_gssapi_with_ticket",
+      "tools": ["query"],
+      "expected": {"queries_completed_per_adapter": 2, "mapped_user_and_trino_version_match": true},
+      "actual": {
+        "kerberos_rows": [["analyst", "484", 73], ["analyst", "484", 74]],
+        "gssapi_rows": [["analyst", "484", 73], ["analyst", "484", 74]],
+        "mapped_user_and_trino_version_match": true
+      }
+    },
+    {
+      "id": "kerberos_and_gssapi_without_ticket",
+      "tools": ["query"],
+      "expected": {"both_adapters_reject_empty_cache": true},
+      "actual": {
+        "kerberos_mcp_is_error": true,
+        "gssapi_mcp_is_error": true,
+        "both_error_texts_contain": "Check the Kerberos ticket (kinit)",
+        "unauthenticated_coordinator_probe": "HTTPS 401 with WWW-Authenticate: Negotiate"
+      }
+    }
+  ],
+  "cleanup": {
+    "fixtures_removed": true,
+    "temporary_codex_profiles_removed": true,
+    "global_codex_config_unchanged": true,
+    "existing_trino_local_mode": "read-only",
+    "existing_trino_local_container_unchanged": true
+  },
+  "scope": "Local OAuth2 authorization code and Kerberos/GSSAPI. The OAuth2 helper exercised the real login form, not a desktop browser. This run did not test external providers, OAuth2 client credentials or live token refresh, external KDCs or Active Directory, Kerberos delegation, or required mutual authentication."
+}
