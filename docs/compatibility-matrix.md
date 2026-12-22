@@ -4,9 +4,11 @@ The main compatibility corpus is the 2026-12-18 snapshot for **0.2.0**,
 prepared under the OpenSpec change `enable-full-trino-compatibility`
 (`b760250`). It retains the 0.1.1 baseline (`dace483`) for comparison.
 Separate Codex smoke tests cover [read-only mode](evidence/codex-pypi-021-readonly-trino-484.json)
-with PyPI **0.2.1**, and [stateless full mode](evidence/codex-pypi-022-full-trino-484.json)
-and [explicit Hive transactions](evidence/codex-pypi-022-hive-trino-484.json)
-with PyPI **0.2.2**. The rest of the matrix keeps the versions actually tested.
+with PyPI **0.2.1**. On PyPI **0.2.2**, they cover
+[stateless full mode](evidence/codex-pypi-022-full-trino-484.json),
+[explicit Hive transactions](evidence/codex-pypi-022-hive-trino-484.json),
+and [rollback on session close](evidence/codex-pypi-022-hive-close-trino-484.json).
+The rest of the matrix keeps the versions actually tested.
 
 The matrix covers scalar, recursive, MAP, and opaque results (2.1–2.4);
 metadata and completion (2.5); stateless MCP execution (3.1–3.5); and managed
@@ -131,6 +133,16 @@ verified behavior from remaining gaps.
   `close_session`. Trino recorded one `FINISHED` ROLLBACK, no COMMIT, and no
   remaining transaction. An independent SELECT returned `[[1]]` both before
   and after EOF: the uncommitted row did not persist.
+- **CODEX-PYPI-022-HIVE-CLOSE-live** — [Run report](evidence/codex-pypi-022-hive-close-trino-484.json):
+  Codex App Server 0.179.0 ran the PyPI 0.2.2 wheel in `full` mode on a
+  separate local Trino 484 with Hive. INSERT of row 2 reported
+  `update_count=1` inside a managed transaction. Without sending COMMIT
+  or ROLLBACK, the client called `close_session` and got `{"closed": true}`.
+  Stateless Codex queries and an independent Trino connection both read
+  `[[1]]` before and after the close. Trino recorded one `FINISHED` ROLLBACK,
+  no COMMIT, and no open transactions afterward. The closed handle and a
+  repeated close were rejected before any new SQL reached Trino. The test
+  schema and fixture were removed; `trino-local` stayed in `read-only`.
 - **CODEX-PYPI-AUTH-live** — [Run report](evidence/codex-pypi-020-auth-trino-484.json):
   Codex App Server 0.179.0-alpha.5.1 launched PyPI 0.2.0 over stdio in
   read-only mode against two local Trino 484 fixtures using HTTPS with a
@@ -718,7 +730,7 @@ transaction support.
 | SES-03 Prepared statements | `verified-contract` SES-prepared-contract and `verified-live` SES-prepared-live: statements are stored and removed per ID; deallocated name yields NOT_FOUND (5). Use SQL USING for named statement parameters. The current driver's nested binding yields Trino error 80. | PREPARE → EXECUTE/USING → DESCRIBE INPUT/OUTPUT → DEALLOCATE in one session; same names in two IDs do not share prepared SQL. | 4.4 |
 | SES-04 Real transaction | `verified-contract` SES-tx-contract and `verified-live` SES-tx-live: two active IDs, native COMMIT/ROLLBACK, aborted state, and cleanup. Memory INSERT returns AUTOCOMMIT_WRITE_CONFLICT (25); original data survives ROLLBACK. CORPUS-live shows Hive changes visible after COMMIT and absent after SQL ROLLBACK and close_session. [CODEX-PYPI-HIVE-live](evidence/codex-pypi-020-hive-trino-484.json) and [CODEX-PYPI-022-HIVE-live](evidence/codex-pypi-022-hive-trino-484.json) verify explicit Hive COMMIT/ROLLBACK via Codex on PyPI 0.2.0 and 0.2.2. | On the wire observe START → started ID → statement → COMMIT/ROLLBACK → clear ID. Connector rejection remains an error. Claim a live write rollback only when a supporting connector confirms it. | 4.5, 7.1 |
 | SES-05 Concurrency and lifetime | `verified-contract` SES-limits-contract: server/client quotas, fast busy rejection, independent calls, and expiry. DEADLINE-contract bounds queue wait and network activity; a busy handle does not stop another. LOAD-contract checks independent parallel work; queue overload and deadlines do not create sessions. | At most one operation per ID. After a worker slot is obtained, a busy ID rejects new calls; other IDs are independent within shared quotas. Absolute lifetime and idle TTL are bounded; expiry does not interrupt active SQL. | 4.2, 6.1, 6.6 |
-| SES-06 Release without implicit COMMIT | `verified-contract` SES-cleanup-contract: close, expiry, EOF, and broken connection retire the handle. Active cursor DELETE precedes attempted ROLLBACK; uncertainty cannot be reported as success. `verified-live` SES-cleanup-live: coordinator-confirmed close, idle expiry, and idle stdio EOF with no COMMIT. CORPUS-live observed one ROLLBACK on Hive close_session and no new row. [CODEX-PYPI-HIVE-CLOSE-live](evidence/codex-pypi-020-hive-close-trino-484.json) and [CODEX-PYPI-HIVE-EOF-live](evidence/codex-pypi-020-hive-eof-trino-484.json) verify Hive rollback via Codex with close_session or EOF without it. LOAD-contract checks multiple active and idle transactions on one EOF. | On close/expiry/disconnect/broken connection, cancel, attempt ROLLBACK of an open known transaction, and invalidate the handle. A lost reply does not confirm rollback. | 4.1–4.2, 4.6, 6.4, 6.6, 7.1 |
+| SES-06 Release without implicit COMMIT | `verified-contract` SES-cleanup-contract: close, expiry, EOF, and broken connection retire the handle. Active cursor DELETE precedes attempted ROLLBACK; uncertainty cannot be reported as success. `verified-live` SES-cleanup-live: coordinator-confirmed close, idle expiry, and idle stdio EOF with no COMMIT. CORPUS-live observed one ROLLBACK on Hive close_session and no new row. [CODEX-PYPI-HIVE-CLOSE-live](evidence/codex-pypi-020-hive-close-trino-484.json) and [CODEX-PYPI-022-HIVE-CLOSE-live](evidence/codex-pypi-022-hive-close-trino-484.json) verify Hive rollback via Codex with `close_session` on PyPI 0.2.0 and 0.2.2. [CODEX-PYPI-HIVE-EOF-live](evidence/codex-pypi-020-hive-eof-trino-484.json) verifies rollback on EOF without `close_session` on PyPI 0.2.0. LOAD-contract checks multiple active and idle transactions on one EOF. | On close/expiry/disconnect/broken connection, cancel, attempt ROLLBACK of an open known transaction, and invalidate the handle. A lost reply does not confirm rollback. | 4.1–4.2, 4.6, 6.4, 6.6, 7.1 |
 
 ## 4. Result encoding
 
