@@ -1,0 +1,92 @@
+{
+  "id": "CODEX-PYPI-022-FULL-live",
+  "status": "verified-live",
+  "tested_on": "2026-12-22",
+  "package": {
+    "name": "just-another-mcp-trino",
+    "version": "0.2.2",
+    "source": "PyPI wheel",
+    "release_commit": "f4c4dd1b8e4160f781550dcfe04f7c6b7a7dc51d",
+    "wheel_sha256": "6cdfba4e4970f4e4e826ee3743c3a13098b6fa1693a2acd917aef75cfe4d7fc5",
+    "install_command": "python -m pip install --index-url https://pypi.org/simple --only-binary just-another-mcp-trino 'just-another-mcp-trino==0.2.2'"
+  },
+  "environment": {
+    "client": "Codex App Server",
+    "client_version": "0.179.0",
+    "mcp_transport": "stdio",
+    "tool_call_method": "mcpServer/tool/call",
+    "python": "3.13.14",
+    "os": "macOS arm64",
+    "trino_driver": "0.341.0",
+    "trino": "484",
+    "fixture": "Separate disposable local Trino with HTTPS Basic and a unique schema",
+    "catalogs": ["memory", "system", "tpch"]
+  },
+  "cases": [
+    {
+      "id": "capabilities",
+      "tool": "get_capabilities",
+      "expected": {
+        "server_version": "0.2.2",
+        "access_mode": "full",
+        "statement_families_include": ["dml", "ddl", "call"]
+      },
+      "actual": {
+        "server_version": "0.2.2",
+        "access_mode": "full",
+        "statement_families_include": ["dml", "ddl", "call"]
+      }
+    },
+    {
+      "id": "ddl",
+      "tool": "execute",
+      "expected": "Create a Memory schema and table, add a nullable column, then drop the table and schema.",
+      "actual": {
+        "completed_update_types": ["CREATE SCHEMA", "CREATE TABLE", "ADD COLUMN", "DROP TABLE", "DROP SCHEMA"],
+        "added_column_read_back": true,
+        "schema_absent_after_drop": true
+      }
+    },
+    {
+      "id": "insert_and_readback",
+      "tools": ["execute", "query"],
+      "sql_template": "INSERT INTO memory.<owned_schema>.events (id, value) VALUES (?, ?), (?, ?)",
+      "expected": {
+        "update_count": 2,
+        "persisted_rows": [[1, "one", null], [2, "O'Reilly", null]]
+      },
+      "actual": {
+        "update_count": 2,
+        "rows_read_through_codex": [[1, "one", null], [2, "O'Reilly", null]],
+        "rows_read_by_independent_connection": [[1, "one", null], [2, "O'Reilly", null]]
+      }
+    },
+    {
+      "id": "call_kill_own_query",
+      "tool": "execute",
+      "sql_template": "CALL system.runtime.kill_query(query_id => ?, message => ?)",
+      "expected": {
+        "target": "Own active TPCH test query on the disposable fixture",
+        "state_before": "RUNNING",
+        "state_after": "FAILED"
+      },
+      "actual": {
+        "update_type": "CALL",
+        "completion": "completed",
+        "rows": [],
+        "state_before": "RUNNING",
+        "state_after": "FAILED"
+      }
+    }
+  ],
+  "cleanup": {
+    "owned_schema_removed": true,
+    "fixture_container_removed": true,
+    "fixture_runtime_removed": true,
+    "global_codex_config_unchanged": true,
+    "existing_trino_local_mode": "read-only",
+    "existing_trino_local_container_unchanged": true,
+    "temporary_full_mcp_config_persisted": false
+  },
+  "scope": "Stateless full-mode INSERT, DDL, and CALL through Codex on this fixture. Other connectors, managed transactions, and the target query's native error code were not checked in this run."
+}

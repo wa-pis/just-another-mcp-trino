@@ -3,9 +3,9 @@
 The main compatibility corpus is the 2026-12-18 snapshot for **0.2.0**,
 prepared under the OpenSpec change `enable-full-trino-compatibility`
 (`b760250`). It retains the 0.1.1 baseline (`dace483`) for comparison.
-A separate [read-only smoke test](evidence/codex-pypi-021-readonly-trino-484.json)
-covers **0.2.1** from PyPI through Codex. The rest of the matrix keeps the
-versions for which each check was run.
+Separate Codex smoke tests cover [read-only mode](evidence/codex-pypi-021-readonly-trino-484.json)
+with PyPI **0.2.1** and [full mode](evidence/codex-pypi-022-full-trino-484.json)
+with PyPI **0.2.2**. The rest of the matrix keeps the versions actually tested.
 
 The matrix covers scalar, recursive, MAP, and opaque results (2.1–2.4);
 metadata and completion (2.5); stateless MCP execution (3.1–3.5); and managed
@@ -92,6 +92,14 @@ verified behavior from remaining gaps.
   and a separate connection verified both rows. `CALL system.runtime.kill_query`
   changed its own test query from `RUNNING` to `FAILED` with
   `ADMINISTRATIVELY_KILLED`. The test schema and fixture were removed.
+- **CODEX-PYPI-022-FULL-live** — [Run report](evidence/codex-pypi-022-full-trino-484.json):
+  Codex App Server 0.179.0 ran the PyPI 0.2.2 wheel in `full` mode on a
+  separate local Trino 484 with HTTPS Basic. In its own Memory schema, it
+  created a table, inserted two rows (`update_count=2`), and added a column.
+  Both Codex and an independent Trino connection read back the rows.
+  `CALL system.runtime.kill_query` completed and moved its own test query
+  from `RUNNING` to `FAILED`. The table, schema, and fixture were removed;
+  `trino-local` stayed in `read-only`, with no change to the Codex config.
 - **CODEX-PYPI-HIVE-live** — [Run report](evidence/codex-pypi-020-hive-trino-484.json):
   PyPI 0.2.0 via Codex App Server 0.179.0-alpha.5.1, Trino 484 with a Hive
   file metastore and HTTPS Basic. In two managed sessions, each INSERT
@@ -797,7 +805,7 @@ Contract: [compatibility-verification](../openspec/changes/enable-full-trino-com
 | VER-06 Connections and protocol proof | CON-auth-live 40/40 for none and Basic, including legacy behavior and errors. Contract auth covers the wire. `verified-live` CODEX-PYPI-AUTH-live and CODEX-PYPI-JWT-MTLS-live verify local OAuth2, Kerberos/GSSAPI, JWT, and mTLS with Codex and PyPI. CON-config-contract/live verifies initial settings and scoped extra credentials, with 72/72 on Trino 484 for non-secret properties. CON-spool-live and CODEX-PYPI-SPOOL-MINIO-live verify direct and all three COORDINATOR_PROXY modes. | Local auth/error cases, optional adapter tests, direct/spooled equivalence and object-store audit. External providers and client-side storage access have separate scope. | 5.1–5.5 |
 | VER-07 Timeout, cancellation, and ambiguous writes | `verified-contract` and `verified-live` DEADLINE/CANCEL: both budgets, single submission, waiting/active cancellation by deadline, MCP notice, or EOF. ERROR-contract covers categories before and after possible submission. WRITE-FAULT-contract covers rejected DELETE and late native error. WRITE-FAULT-live shows one finished INSERT and one finished COMMIT without MCP claiming an unobserved outcome. LOAD-contract verifies EOF cancellation of each active operation and transaction cleanup. | Controlled coordinator failures, accepted write with lost reply, lost rollback/cancel. Require bounded cleanup, one submission, and honest outcome_unknown. | 6.1–6.4, 6.6 |
 | VER-08 Limits and concurrency | LIMIT-contract: exact row and byte caps and result integrity. SES-contract: isolation across two MCP connections. SES-limits-contract: quotas, expiry, independent concurrent operations on different Trino connections. `verified-contract` LOAD-contract: active/queued limits, overload, queue deadline, managed/stateless/legacy isolation, and normal EOF. | Check byte/metadata/row boundaries with bounded parallel workload, quotas, same-ID serialization, and shutdown. No state leakage. | 4.2, 6.5–6.6 |
-| VER-09 MCP, Python, and packaging | `verified-contract` X-contract and `verified-live` X-live: compatible read tools and execute via stdio. PY-contract tests checkout on Python 3.11–3.14; PKG-contract clean wheel and sdist installs on all four versions without auth extras. `verified-live` PKG-live checks both on CPython 3.13.14 and Trino 484 HTTPS Basic. [CODEX-PYPI-live](evidence/codex-pypi-020-trino-484.json) verifies installed PyPI INSERT, DDL, and CALL via Codex. | Existing read tools and new execute over MCP. Use the Python matrix and separate clean wheel/sdist installs for representative read and full calls. | 7.3, 7.5 |
+| VER-09 MCP, Python, and packaging | `verified-contract` X-contract and `verified-live` X-live: compatible read tools and execute via stdio. PY-contract tests checkout on Python 3.11–3.14; PKG-contract clean wheel and sdist installs on all four versions without auth extras. `verified-live` PKG-live checks both on CPython 3.13.14 and Trino 484 HTTPS Basic. [CODEX-PYPI-live](evidence/codex-pypi-020-trino-484.json) and [CODEX-PYPI-022-FULL-live](evidence/codex-pypi-022-full-trino-484.json) verify INSERT, DDL, and CALL via Codex using PyPI 0.2.0 and 0.2.2 respectively. | Existing read tools and new execute over MCP. Use the Python matrix and separate clean wheel/sdist installs for representative read and full calls. | 7.3, 7.5 |
 | VER-10 Comparison and completion | `verified-live` B-live historical baseline; AKKO-live rerun on `408fac7` with Akko 0.10.2: 19 shared read calls per server, 105 and 106 assertions. The [comparison](comparison.md#current-checkout-comparison) explains equal values, format differences, and error signaling. | Use the same data, privileges, and queries. Distinguish MCP calls from assertions, document result and error formats separately, and do not infer relative performance. See [task 7.6 log](../openspec/changes/enable-full-trino-compatibility/progress.md#2026-12-18--76-итоговая-сверка) for final evidence review. | 7.1–7.2, 7.6 |
 
 <a name="python-и-поставка"></a>
