@@ -1,4 +1,4 @@
-name: Publish 0.2.1 to PyPI
+name: Publish 0.2.2 to PyPI
 
 on:
   workflow_dispatch:
@@ -6,7 +6,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: pypi-just-another-mcp-trino-0.2.1
+  group: pypi-just-another-mcp-trino-0.2.2
   cancel-in-progress: false
 
 jobs:
@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 10
     environment:
       name: pypi
-      url: https://pypi.org/project/just-another-mcp-trino/0.2.1/
+      url: https://pypi.org/project/just-another-mcp-trino/0.2.2/
     permissions:
       contents: read
       id-token: write
@@ -27,17 +27,17 @@ jobs:
         shell: bash
         run: |
           repo=wa-pis/just-another-mcp-trino
-          commit=15d09575d3d0136db379dc0f8cba8327c816f711
-          test "$(gh api "repos/$repo/commits/v0.2.1" --jq .sha)" = "$commit"
-          gh release view v0.2.1 --repo "$repo" --json isDraft,targetCommitish,tagName \
-            | jq -e --arg commit "$commit" '.isDraft == false and .targetCommitish == $commit and .tagName == "v0.2.1"'
-          gh release download v0.2.1 --repo "$repo" --dir artifacts \
-            --pattern 'just_another_mcp_trino-0.2.1-py3-none-any.whl' \
-            --pattern 'just_another_mcp_trino-0.2.1.tar.gz'
+          commit=f4c4dd1b8e4160f781550dcfe04f7c6b7a7dc51d
+          test "$(gh api "repos/$repo/commits/v0.2.2" --jq .sha)" = "$commit"
+          gh release view v0.2.2 --repo "$repo" --json isDraft,targetCommitish,tagName \
+            | jq -e --arg commit "$commit" '.isDraft == false and .targetCommitish == $commit and .tagName == "v0.2.2"'
+          gh release download v0.2.2 --repo "$repo" --dir artifacts \
+            --pattern 'just_another_mcp_trino-0.2.2-py3-none-any.whl' \
+            --pattern 'just_another_mcp_trino-0.2.2.tar.gz'
           cd artifacts
           sha256sum -c - <<'CHECKSUMS'
-          1fe57b46dadff94a3192806267be73860f0e5438a20410bc0ff4d0b97cba30ee  just_another_mcp_trino-0.2.1-py3-none-any.whl
-          68ec9dd5b2ef57fc77fecd5458f2402088db4136c8d659fae9cad56064af1591  just_another_mcp_trino-0.2.1.tar.gz
+          6cdfba4e4970f4e4e826ee3743c3a13098b6fa1693a2acd917aef75cfe4d7fc5  just_another_mcp_trino-0.2.2-py3-none-any.whl
+          bac53bb3d98137f21364731f0093c33f3e7f5d3782e8c10dc60522445cec5f65  just_another_mcp_trino-0.2.2.tar.gz
           CHECKSUMS
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -52,5 +52,5 @@ jobs:
         run: |
           uv --no-config publish --trusted-publishing always \
             --publish-url https://upload.pypi.org/legacy/ --check-url https://pypi.org/simple/ \
-            artifacts/just_another_mcp_trino-0.2.1-py3-none-any.whl \
-            artifacts/just_another_mcp_trino-0.2.1.tar.gz
+            artifacts/just_another_mcp_trino-0.2.2-py3-none-any.whl \
+            artifacts/just_another_mcp_trino-0.2.2.tar.gz
