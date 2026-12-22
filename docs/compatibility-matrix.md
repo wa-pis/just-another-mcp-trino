@@ -7,7 +7,8 @@ Separate Codex smoke tests cover [read-only mode](evidence/codex-pypi-021-readon
 with PyPI **0.2.1**. On PyPI **0.2.2**, they cover
 [stateless full mode](evidence/codex-pypi-022-full-trino-484.json),
 [explicit Hive transactions](evidence/codex-pypi-022-hive-trino-484.json),
-and [rollback on session close](evidence/codex-pypi-022-hive-close-trino-484.json).
+and rollback on [session close](evidence/codex-pypi-022-hive-close-trino-484.json)
+or [MCP stdin EOF](evidence/codex-pypi-022-hive-eof-trino-484.json).
 The rest of the matrix keeps the versions actually tested.
 
 The matrix covers scalar, recursive, MAP, and opaque results (2.1–2.4);
@@ -143,6 +144,16 @@ verified behavior from remaining gaps.
   no COMMIT, and no open transactions afterward. The closed handle and a
   repeated close were rejected before any new SQL reached Trino. The test
   schema and fixture were removed; `trino-local` stayed in `read-only`.
+- **CODEX-PYPI-022-HIVE-EOF-live** — [Run report](evidence/codex-pypi-022-hive-eof-trino-484.json):
+  Codex App Server 0.179.0 ran the PyPI 0.2.2 wheel in `full` mode on a
+  separate local Trino 484 with Hive. After an INSERT reported
+  `update_count=1` inside a managed transaction, a relay closed the MCP
+  process's stdin. The process exited with code 0 without a `close_session`
+  call, and Codex kept responding through a separate profile. Both a
+  stateless Codex query and an independent Trino connection read `[[1]]`
+  before and after EOF. Trino recorded one `FINISHED` ROLLBACK, no COMMIT,
+  and no open transactions afterward. The test schema and fixture were
+  removed; `trino-local` stayed in `read-only`.
 - **CODEX-PYPI-AUTH-live** — [Run report](evidence/codex-pypi-020-auth-trino-484.json):
   Codex App Server 0.179.0-alpha.5.1 launched PyPI 0.2.0 over stdio in
   read-only mode against two local Trino 484 fixtures using HTTPS with a
@@ -730,7 +741,7 @@ transaction support.
 | SES-03 Prepared statements | `verified-contract` SES-prepared-contract and `verified-live` SES-prepared-live: statements are stored and removed per ID; deallocated name yields NOT_FOUND (5). Use SQL USING for named statement parameters. The current driver's nested binding yields Trino error 80. | PREPARE → EXECUTE/USING → DESCRIBE INPUT/OUTPUT → DEALLOCATE in one session; same names in two IDs do not share prepared SQL. | 4.4 |
 | SES-04 Real transaction | `verified-contract` SES-tx-contract and `verified-live` SES-tx-live: two active IDs, native COMMIT/ROLLBACK, aborted state, and cleanup. Memory INSERT returns AUTOCOMMIT_WRITE_CONFLICT (25); original data survives ROLLBACK. CORPUS-live shows Hive changes visible after COMMIT and absent after SQL ROLLBACK and close_session. [CODEX-PYPI-HIVE-live](evidence/codex-pypi-020-hive-trino-484.json) and [CODEX-PYPI-022-HIVE-live](evidence/codex-pypi-022-hive-trino-484.json) verify explicit Hive COMMIT/ROLLBACK via Codex on PyPI 0.2.0 and 0.2.2. | On the wire observe START → started ID → statement → COMMIT/ROLLBACK → clear ID. Connector rejection remains an error. Claim a live write rollback only when a supporting connector confirms it. | 4.5, 7.1 |
 | SES-05 Concurrency and lifetime | `verified-contract` SES-limits-contract: server/client quotas, fast busy rejection, independent calls, and expiry. DEADLINE-contract bounds queue wait and network activity; a busy handle does not stop another. LOAD-contract checks independent parallel work; queue overload and deadlines do not create sessions. | At most one operation per ID. After a worker slot is obtained, a busy ID rejects new calls; other IDs are independent within shared quotas. Absolute lifetime and idle TTL are bounded; expiry does not interrupt active SQL. | 4.2, 6.1, 6.6 |
-| SES-06 Release without implicit COMMIT | `verified-contract` SES-cleanup-contract: close, expiry, EOF, and broken connection retire the handle. Active cursor DELETE precedes attempted ROLLBACK; uncertainty cannot be reported as success. `verified-live` SES-cleanup-live: coordinator-confirmed close, idle expiry, and idle stdio EOF with no COMMIT. CORPUS-live observed one ROLLBACK on Hive close_session and no new row. [CODEX-PYPI-HIVE-CLOSE-live](evidence/codex-pypi-020-hive-close-trino-484.json) and [CODEX-PYPI-022-HIVE-CLOSE-live](evidence/codex-pypi-022-hive-close-trino-484.json) verify Hive rollback via Codex with `close_session` on PyPI 0.2.0 and 0.2.2. [CODEX-PYPI-HIVE-EOF-live](evidence/codex-pypi-020-hive-eof-trino-484.json) verifies rollback on EOF without `close_session` on PyPI 0.2.0. LOAD-contract checks multiple active and idle transactions on one EOF. | On close/expiry/disconnect/broken connection, cancel, attempt ROLLBACK of an open known transaction, and invalidate the handle. A lost reply does not confirm rollback. | 4.1–4.2, 4.6, 6.4, 6.6, 7.1 |
+| SES-06 Release without implicit COMMIT | `verified-contract` SES-cleanup-contract: close, expiry, EOF, and broken connection retire the handle. Active cursor DELETE precedes attempted ROLLBACK; uncertainty cannot be reported as success. `verified-live` SES-cleanup-live: coordinator-confirmed close, idle expiry, and idle stdio EOF with no COMMIT. CORPUS-live observed one ROLLBACK on Hive close_session and no new row. [CODEX-PYPI-HIVE-CLOSE-live](evidence/codex-pypi-020-hive-close-trino-484.json) and [CODEX-PYPI-022-HIVE-CLOSE-live](evidence/codex-pypi-022-hive-close-trino-484.json) verify Hive rollback via Codex with `close_session` on PyPI 0.2.0 and 0.2.2. [CODEX-PYPI-HIVE-EOF-live](evidence/codex-pypi-020-hive-eof-trino-484.json) and [CODEX-PYPI-022-HIVE-EOF-live](evidence/codex-pypi-022-hive-eof-trino-484.json) verify Hive rollback via Codex on MCP stdin EOF without `close_session` on PyPI 0.2.0 and 0.2.2. LOAD-contract checks multiple active and idle transactions on one EOF. | On close/expiry/disconnect/broken connection, cancel, attempt ROLLBACK of an open known transaction, and invalidate the handle. A lost reply does not confirm rollback. | 4.1–4.2, 4.6, 6.4, 6.6, 7.1 |
 
 ## 4. Result encoding
 
@@ -876,8 +887,9 @@ Live spooling checks cover `COORDINATOR_PROXY` through local SeaweedFS and,
 separately, MinIO with Codex and PyPI 0.2.0. Direct client access to object
 storage, worker redirects, and SSE-C remain `available-unverified`. Shutdown
 checks cover orderly MCP EOF and handled transport errors.
-CODEX-PYPI-HIVE-EOF-live delivered EOF to the live MCP process's stdin.
-It did not test closing the Codex app or force-killing the MCP process.
+Both Codex EOF runs delivered EOF to the running MCP process's stdin.
+Neither run tested closing the Codex app or terminating the MCP process
+with a signal.
 
 ## Updating evidence
 
